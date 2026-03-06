@@ -1,0 +1,487 @@
+<template>
+  <div class="chat-page">
+    <div class="chat-layout">
+      <div class="session-sidebar">
+        <SessionList
+          :sessions="sessions"
+          :current-session-id="currentSessionId"
+          @create="createSession"
+          @select="selectSession"
+          @delete="deleteSession"
+          @rename="renameSession"
+          @export="exportSession"
+          @pin="pinSession"
+        />
+      </div>
+      
+      <div class="chat-main">
+        <div class="chat-header">
+          <div class="header-left">
+            <h2>智能医疗问答</h2>
+            <el-select
+              v-model="selectedKB"
+              placeholder="选择知识库"
+              size="small"
+              class="kb-select"
+            >
+              <el-option
+                v-for="kb in knowledgeBaseList"
+                :key="kb.id"
+                :label="kb.name"
+                :value="kb.id"
+              ></el-option>
+            </el-select>
+          </div>
+          <div class="header-right">
+            <el-button
+              type="text"
+              icon="el-icon-setting"
+              @click="goToModelConfig"
+            >模型配置</el-button>
+          </div>
+        </div>
+        
+        <div class="chat-content">
+          <MessageList
+            :messages="currentMessages"
+            :is-streaming="isStreaming"
+            :streaming-content="streamingContent"
+            @source-click="handleSourceClick"
+            @regenerate="handleRegenerate"
+            @feedback="handleFeedback"
+          />
+        </div>
+        
+        <div class="chat-input-area">
+          <div class="input-wrapper">
+            <el-input
+              v-model="inputMessage"
+              type="textarea"
+              :rows="3"
+              placeholder="输入您的问题，按 Enter 发送，Shift + Enter 换行..."
+              @keydown.enter.native="handleKeyDown"
+              :disabled="isStreaming"
+            ></el-input>
+            <div class="input-actions">
+              <div class="quick-actions">
+                <el-tag
+                  v-for="q in quickQuestions"
+                  :key="q"
+                  size="small"
+                  class="quick-tag"
+                  @click="selectQuickQuestion(q)"
+                >{{ q }}</el-tag>
+              </div>
+              <el-button
+                type="primary"
+                :loading="isStreaming"
+                :disabled="!inputMessage.trim() || !selectedKB"
+                @click="sendMessage"
+              >
+                <i v-if="!isStreaming" class="el-icon-s-promotion"></i>
+                {{ isStreaming ? '生成中...' : '发送' }}
+              </el-button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <el-dialog
+      title="引用来源"
+      :visible.sync="sourceDialogVisible"
+      width="600px"
+    >
+      <div v-if="selectedSource" class="source-detail">
+        <h4>{{ selectedSource.fileName }}</h4>
+        <p class="source-relevance">相关度: {{ (selectedSource.relevance * 100).toFixed(0) }}%</p>
+        <el-divider></el-divider>
+        <div class="source-content">
+          {{ selectedSource.content || '暂无内容预览' }}
+        </div>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script>
+import { mock } from '@/mock'
+import SessionList from '@/components/chat/SessionList.vue'
+import MessageList from '@/components/chat/MessageList.vue'
+import { mockStreamResponse } from '@/utils/sse'
+
+export default {
+  name: 'Chat',
+  components: {
+    SessionList,
+    MessageList
+  },
+  data() {
+    return {
+      sessions: [],
+      currentSessionId: '',
+      messages: {},
+      inputMessage: '',
+      selectedKB: '',
+      knowledgeBaseList: [],
+      isStreaming: false,
+      streamingContent: '',
+      sourceDialogVisible: false,
+      selectedSource: null,
+      quickQuestions: [
+        '高血压如何诊断？',
+        '糖尿病饮食建议',
+        '心律不齐原因'
+      ]
+    }
+  },
+  computed: {
+    currentMessages() {
+      return this.messages[this.currentSessionId] || []
+    }
+  },
+  methods: {
+    async loadData() {
+      try {
+        const [kbRes, sessionRes] = await Promise.all([
+          mock.knowledgeBase.mockGetKbList(),
+          mock.chat.mockGetSessions()
+        ])
+        
+        if (kbRes.code === 200) {
+          this.knowledgeBaseList = kbRes.data.list
+          if (this.knowledgeBaseList.length > 0) {
+            this.selectedKB = this.knowledgeBaseList[0].id
+          }
+        }
+        
+        if (sessionRes.code === 200) {
+          this.sessions = sessionRes.data.list || []
+          if (this.sessions.length > 0) {
+            this.currentSessionId = this.sessions[0].id
+            await this.loadSessionMessages(this.currentSessionId)
+          }
+        }
+      } catch (e) {
+        console.error('加载数据失败:', e)
+      }
+    },
+    
+    async loadSessionMessages(sessionId) {
+      try {
+        const res = await mock.chat.mockGetChatHistory({ sessionId })
+        if (res.code === 200) {
+          const messages = (res.data.list || []).map(chat => ({
+            id: chat.id,
+            role: 'user',
+            content: chat.question,
+            timestamp: chat.timestamp
+          })).concat((res.data.list || []).map(chat => ({
+            id: `answer_${chat.id}`,
+            role: 'assistant',
+            content: chat.answer,
+            sources: chat.sources,
+            timestamp: chat.timestamp,
+            feedback: chat.helpful ? 'like' : null
+          }))).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+          
+          this.$set(this.messages, sessionId, messages)
+        }
+      } catch (e) {
+        console.error('加载消息失败:', e)
+      }
+    },
+    
+    createSession() {
+      const newSession = {
+        id: `session_${Date.now()}`,
+        title: '新对话',
+        kbId: this.selectedKB,
+        kbName: this.knowledgeBaseList.find(k => k.id === this.selectedKB)?.name || '',
+        createTime: new Date().toISOString(),
+        updateTime: new Date().toISOString()
+      }
+      
+      this.sessions.unshift(newSession)
+      this.currentSessionId = newSession.id
+      this.$set(this.messages, newSession.id, [])
+      
+      mock.chat.mockCreateSession(newSession)
+    },
+    
+    selectSession(session) {
+      this.currentSessionId = session.id
+      this.selectedKB = session.kbId
+      if (!this.messages[session.id]) {
+        this.loadSessionMessages(session.id)
+      }
+    },
+    
+    async deleteSession(session) {
+      try {
+        await mock.chat.mockDeleteSession({ sessionId: session.id })
+        this.sessions = this.sessions.filter(s => s.id !== session.id)
+        this.$delete(this.messages, session.id)
+        
+        if (this.currentSessionId === session.id && this.sessions.length > 0) {
+          this.currentSessionId = this.sessions[0].id
+        }
+        this.$message.success('对话已删除')
+      } catch (e) {
+        this.$message.error('删除失败')
+      }
+    },
+    
+    async renameSession({ session, newTitle }) {
+      session.title = newTitle
+      session.updateTime = new Date().toISOString()
+      this.$message.success('重命名成功')
+    },
+    
+    pinSession(session) {
+      session.pinned = !session.pinned
+      session.updateTime = new Date().toISOString()
+      this.$message.success(session.pinned ? '已置顶' : '已取消置顶')
+    },
+    
+    exportSession(session) {
+      const messages = this.messages[session.id] || []
+      const content = messages.map(m => 
+        `${m.role === 'user' ? '用户' : 'AI'}: ${m.content}`
+      ).join('\n\n')
+      
+      const blob = new Blob([content], { type: 'text/plain' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${session.title}.txt`
+      a.click()
+      URL.revokeObjectURL(url)
+    },
+    
+    handleKeyDown(e) {
+      if (e.shiftKey) return
+      e.preventDefault()
+      this.sendMessage()
+    },
+    
+    selectQuickQuestion(q) {
+      this.inputMessage = q
+    },
+    
+    async sendMessage() {
+      if (!this.inputMessage.trim() || this.isStreaming) return
+      if (!this.selectedKB) {
+        this.$message.warning('请先选择知识库')
+        return
+      }
+      
+      if (!this.currentSessionId) {
+        this.createSession()
+      }
+      
+      const userMessage = {
+        id: `msg_${Date.now()}`,
+        role: 'user',
+        content: this.inputMessage.trim(),
+        timestamp: new Date().toISOString()
+      }
+      
+      this.currentMessages.push(userMessage)
+      const questionText = this.inputMessage.trim()
+      this.inputMessage = ''
+      
+      this.isStreaming = true
+      this.streamingContent = ''
+      
+      try {
+        const res = await mock.chat.mockChat({
+          sessionId: this.currentSessionId,
+          question: questionText,
+          kbId: this.selectedKB
+        })
+        
+        if (res.code === 200 && res.data.answer) {
+          await mockStreamResponse(
+            res.data.answer,
+            (chunk) => {
+              this.streamingContent += chunk
+            },
+            30
+          )
+          
+          const aiMessage = {
+            id: `msg_${Date.now()}`,
+            role: 'assistant',
+            content: res.data.answer,
+            sources: res.data.sources || [],
+            timestamp: new Date().toISOString(),
+            feedback: null
+          }
+          
+          this.currentMessages.push(aiMessage)
+        }
+      } catch (e) {
+        console.error('发送消息失败:', e)
+        this.$message.error('发送失败，请重试')
+      } finally {
+        this.isStreaming = false
+        this.streamingContent = ''
+        
+        const session = this.sessions.find(s => s.id === this.currentSessionId)
+        if (session) {
+          session.updateTime = new Date().toISOString()
+          if (session.title === '新对话' && questionText) {
+            session.title = questionText.slice(0, 20) + (questionText.length > 20 ? '...' : '')
+          }
+        }
+      }
+    },
+    
+    handleSourceClick(source) {
+      this.selectedSource = source
+      this.sourceDialogVisible = true
+    },
+    
+    async handleRegenerate(message) {
+      const index = this.currentMessages.findIndex(m => m.id === message.id)
+      if (index > 0) {
+        const userMessage = this.currentMessages[index - 1]
+        if (userMessage.role === 'user') {
+          this.currentMessages.splice(index)
+          this.inputMessage = userMessage.content
+          await this.sendMessage()
+        }
+      }
+    },
+    
+    handleFeedback({ message, type }) {
+      message.feedback = type
+      this.$message.success(type === 'like' ? '感谢您的反馈' : '我们会持续改进')
+    },
+    
+    goToModelConfig() {
+      this.$router.push('/model-config')
+    }
+  },
+  mounted() {
+    this.loadData()
+    
+    const kbId = this.$route.query.kbId
+    if (kbId) {
+      this.selectedKB = kbId
+    }
+  }
+}
+</script>
+
+<style scoped lang="stylus">
+.chat-page {
+  height: 100vh;
+  display: flex;
+  background-color: #f5f7fa;
+}
+
+.chat-layout {
+  display: flex;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.session-sidebar {
+  width: 280px;
+  flex-shrink: 0;
+}
+
+.chat-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background-color: #fff;
+  min-width: 0;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e4e7ed;
+  
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #303133;
+    }
+    
+    .kb-select {
+      width: 200px;
+    }
+  }
+}
+
+.chat-content {
+  flex: 1;
+  overflow: hidden;
+}
+
+.chat-input-area {
+  border-top: 1px solid #e4e7ed;
+  padding: 16px 20px;
+  background-color: #fafafa;
+  
+  .input-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .input-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    
+    .quick-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      
+      .quick-tag {
+        cursor: pointer;
+        
+        &:hover {
+          background-color: #ecf5ff;
+          color: #409eff;
+        }
+      }
+    }
+  }
+}
+
+.source-detail {
+  h4 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    color: #303133;
+  }
+  
+  .source-relevance {
+    font-size: 13px;
+    color: #909399;
+    margin: 0;
+  }
+  
+  .source-content {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #606266;
+    white-space: pre-wrap;
+  }
+}
+</style>

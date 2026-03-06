@@ -1,0 +1,1252 @@
+<template>
+  <div class="knowledge-base-container">
+    <div class="header-section">
+      <h1>知识库管理</h1>
+      <el-button v-if="canCreate" type="primary" icon="el-icon-plus" @click="showCreateDialog">创建知识库</el-button>
+    </div>
+
+    <div class="kb-list-section">
+      <div v-if="loading" class="loading-state">
+        <i class="el-icon-loading"></i>
+        <p>加载中...</p>
+      </div>
+      <div v-else-if="knowledgeBaseList && knowledgeBaseList.length > 0" class="kb-list">
+        <div 
+          v-for="kb in knowledgeBaseList" 
+          :key="kb.id" 
+          class="kb-card"
+          @click="viewKBDetails(kb)"
+          @contextmenu.prevent="showContextMenu($event, kb)"
+        >
+          <div class="kb-card-content">
+            <div class="kb-icon-wrapper">
+              <div class="kb-icon">
+                <i class="el-icon-reading"></i>
+              </div>
+            </div>
+            
+            <div class="kb-main">
+              <div class="kb-header">
+                <h3 class="kb-title">{{ kb.name }}</h3>
+                <div class="kb-badges">
+                  <el-tag 
+                    v-if="kb.status !== 'ready'" 
+                    :type="kb.status === 'ready' ? 'success' : 'warning'" 
+                    size="mini" 
+                    effect="dark"
+                    class="status-tag-inline"
+                  >
+                    <i :class="kb.status === 'ready' ? 'el-icon-success' : 'el-icon-loading'"></i>
+                    {{ kb.status === 'ready' ? '就绪' : '处理中' }}
+                  </el-tag>
+                  <el-tag size="mini" :type="getVisibilityType(kb.visibility)" effect="plain" class="visibility-tag">
+                    <i class="el-icon-view"></i>
+                    {{ getVisibilityName(kb.visibility) }}
+                  </el-tag>
+                </div>
+              </div>
+              
+              <p class="kb-description">{{ kb.description }}</p>
+              
+              <div class="kb-stats">
+                <div class="stat-item">
+                  <i class="el-icon-document"></i>
+                  <span class="stat-value">{{ kb.fileCount }}</span>
+                  <span class="stat-label">文件</span>
+                </div>
+                <div class="stat-item">
+                  <i class="el-icon-folder"></i>
+                  <span class="stat-value">{{ formatSize(kb.size) }}</span>
+                  <span class="stat-label">大小</span>
+                </div>
+                <div class="stat-item">
+                  <i class="el-icon-time"></i>
+                  <span class="stat-value">{{ formatDate(kb.createdTime) }}</span>
+                  <span class="stat-label">创建</span>
+                </div>
+              </div>
+              
+              <div class="kb-footer">
+                <div class="kb-meta">
+                  <span class="owner">
+                    <i class="el-icon-user"></i>
+                    {{ kb.owner }}
+                  </span>
+                </div>
+                
+                <div class="kb-actions">
+                  <el-button size="mini" type="primary" icon="el-icon-connection" @click.stop="associateFiles(kb)">关联</el-button>
+                  <el-button size="mini" icon="el-icon-chat-dot-round" @click.stop="goToChat(kb)">问答</el-button>
+                  <el-dropdown v-if="canEdit(kb)" trigger="click" @command="(cmd) => handleCommand(cmd, kb)" @click.native.stop>
+                    <el-button size="mini" icon="el-icon-more"></el-button>
+                    <el-dropdown-menu slot="dropdown">
+                      <el-dropdown-item command="edit" icon="el-icon-edit">编辑</el-dropdown-item>
+                      <el-dropdown-item command="delete" icon="el-icon-delete" divided>删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </el-dropdown>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="empty-state">
+        <i class="el-icon-folder-opened"></i>
+        <p>暂无知识库</p>
+        <p class="hint" v-if="canCreate">点击上方按钮创建新的知识库</p>
+      </div>
+    </div>
+    
+    <!-- 右键菜单 -->
+    <transition name="el-fade-in-linear">
+      <ul
+        v-show="contextMenuVisible"
+        :style="`top: ${contextMenuTop}px; left: ${contextMenuLeft}px;`"
+        class="right-menu-list"
+        id="kbRightMenuList"
+      >
+        <li class="right-menu-item" @click="handleContextMenuCommand('view')">
+          <i class="el-icon-view"></i> 查看详情
+        </li>
+        <li class="right-menu-item" @click="handleContextMenuCommand('chat')">
+          <i class="el-icon-chat-dot-round"></i> 智能问答
+        </li>
+        <template v-if="canEdit(contextMenuKB)">
+          <div class="el-divider el-divider--horizontal"></div>
+          <li class="right-menu-item" @click="handleContextMenuCommand('associate')">
+            <i class="el-icon-connection"></i> 关联文件
+          </li>
+          <li class="right-menu-item" @click="handleContextMenuCommand('edit')">
+            <i class="el-icon-edit"></i> 编辑
+          </li>
+          <li class="right-menu-item" style="color: #f56c6c;" @click="handleContextMenuCommand('delete')">
+            <i class="el-icon-delete"></i> 删除
+          </li>
+        </template>
+      </ul>
+    </transition>
+
+    <!-- 编辑知识库对话框 -->
+    <EditKnowledgeDialog
+      ref="editKnowledgeDialog"
+      :knowledge-base="editingKB"
+    />
+
+    <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="700px" @close="resetCreateForm">
+      <el-form ref="createForm" :model="newKB" :rules="rules" label-width="100px">
+        <el-form-item label="库名称" prop="name">
+          <el-input v-model="newKB.name" placeholder="请输入知识库名称"></el-input>
+        </el-form-item>
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="newKB.description" type="textarea" rows="3" placeholder="请输入知识库描述"></el-input>
+        </el-form-item>
+        <el-form-item label="可见性" prop="visibility">
+          <el-radio-group v-model="newKB.visibility">
+            <el-radio label="private">私有</el-radio>
+            <el-radio label="shared">共享</el-radio>
+            <el-radio label="public">公开</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        
+        <el-divider content-position="left">解析模式</el-divider>
+        <el-form-item label="解析模式" prop="parseMode">
+          <ParseModeSelect v-model="newKB.parseMode" />
+        </el-form-item>
+        
+        <el-divider content-position="left">RAG 配置</el-divider>
+        <el-form-item label="嵌入模型">
+          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型">
+            <el-option
+              v-for="model in embeddingModels"
+              :key="model.value"
+              :label="model.label"
+              :value="model.value"
+            >
+              <span>{{ model.label }}</span>
+              <span style="float: right; color: #8492a6; font-size: 12px">{{ model.dimension }} 维</span>
+            </el-option>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分块大小">
+          <el-input-number v-model="newKB.chunkSize" :min="128" :max="2048" :step="64"></el-input-number>
+          <span class="form-hint">每个文本块的最大 Token 数</span>
+        </el-form-item>
+        <el-form-item label="重叠大小">
+          <el-input-number v-model="newKB.chunkOverlap" :min="0" :max="512" :step="16"></el-input-number>
+          <span class="form-hint">相邻文本块之间的重叠 Token 数</span>
+        </el-form-item>
+      </el-form>
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="createDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="createKB" :loading="creating">创建</el-button>
+      </span>
+    </el-dialog>
+
+    <el-dialog title="知识库详情" :visible.sync="detailDialogVisible" width="800px" custom-class="kb-detail-dialog">
+      <div v-if="selectedKB" class="kb-detail-beauty">
+        <div class="kb-header">
+          <div class="kb-icon">
+            <i class="el-icon-reading"></i>
+          </div>
+          <div class="kb-title-section">
+            <h2 class="kb-name">{{ selectedKB.name }}</h2>
+            <p class="kb-description">{{ selectedKB.description }}</p>
+            <div class="kb-tags">
+              <el-tag :type="selectedKB.status === 'ready' ? 'success' : 'warning'" size="small" effect="dark">
+                <i :class="selectedKB.status === 'ready' ? 'el-icon-success' : 'el-icon-loading'"></i>
+                {{ selectedKB.status === 'ready' ? '就绪' : '处理中' }}
+              </el-tag>
+              <el-tag type="info" size="small" effect="plain">
+                <i class="el-icon-view"></i>
+                {{ getVisibilityName(selectedKB.visibility) }}
+              </el-tag>
+            </div>
+          </div>
+        </div>
+        
+        <div class="kb-stats">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+              <i class="el-icon-document"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ selectedKB.fileCount }}</div>
+              <div class="stat-label">文件数量</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+              <i class="el-icon-folder"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ formatSize(selectedKB.size) }}</div>
+              <div class="stat-label">总大小</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+              <i class="el-icon-time"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ selectedKB.createdTime }}</div>
+              <div class="stat-label">创建时间</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
+              <i class="el-icon-user"></i>
+            </div>
+            <div class="stat-content">
+              <div class="stat-value">{{ selectedKB.owner }}</div>
+              <div class="stat-label">创建者</div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="kb-config-section">
+          <div class="section-header">
+            <div class="section-title">
+              <i class="el-icon-setting"></i>
+              RAG 配置
+            </div>
+            <el-button type="primary" size="mini" icon="el-icon-edit" @click="editKnowledge(selectedKB)">编辑配置</el-button>
+          </div>
+          <div class="config-cards">
+            <div class="config-item">
+              <div class="config-label">嵌入模型</div>
+              <div class="config-value">
+                <i class="el-icon-cpu"></i>
+                {{ selectedKB.embeddingModel || 'bge-large-zh' }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">LLM 模型</div>
+              <div class="config-value">
+                <i class="el-icon-magic-stick"></i>
+                {{ selectedKB.llmModel || 'qwen:7b' }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Top K</div>
+              <div class="config-value">
+                <i class="el-icon-data-line"></i>
+                {{ selectedKB.topK || 5 }}
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="kb-files-section">
+          <div class="section-header">
+            <div class="section-title">
+              <i class="el-icon-files"></i>
+              关联文件
+              <span class="file-count">{{ kbFiles.length }}</span>
+            </div>
+            <el-button type="primary" size="mini" icon="el-icon-plus" @click="openAssociateDialog">添加文件</el-button>
+          </div>
+          
+          <div v-if="kbFiles.length === 0" class="empty-files">
+            <i class="el-icon-document-add"></i>
+            <p>暂无关联文件</p>
+            <el-button type="text" @click="openAssociateDialog">立即添加</el-button>
+          </div>
+          
+          <div v-else class="file-list">
+            <div v-for="file in kbFiles" :key="file.id" class="file-item">
+              <div class="file-icon">
+                <i :class="getFileIcon(file.fileName)"></i>
+              </div>
+              <div class="file-info">
+                <div class="file-name">{{ file.fileName }}</div>
+                <div class="file-meta">
+                  <span>{{ file.sizeFormat || '未知大小' }}</span>
+                  <span>·</span>
+                  <span>{{ file.indexedTime || '未索引' }}</span>
+                </div>
+              </div>
+              <el-tag :type="file.status === 'indexed' ? 'success' : 'warning'" size="mini" effect="plain">
+                {{ file.status === 'indexed' ? '已索引' : '处理中' }}
+              </el-tag>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <el-dialog title="关联文件到知识库" :visible.sync="associateDialogVisible" width="600px">
+      <div v-if="selectedKB">
+        <p style="margin-bottom: 15px;">选择要关联到 "<strong>{{ selectedKB.name }}</strong>" 的文件：</p>
+        <el-checkbox-group v-model="selectedFileIds">
+          <div v-for="file in availableFiles" :key="file.id" class="file-checkbox-item">
+            <el-checkbox :label="file.id">
+              <span class="file-name">{{ file.name }}</span>
+              <span class="file-size">{{ file.sizeFormat }}</span>
+            </el-checkbox>
+          </div>
+        </el-checkbox-group>
+      </div>
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="associateDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmAssociate" :loading="associating">确认关联</el-button>
+      </span>
+    </el-dialog>
+  </div>
+</template>
+
+<script>
+import { mock } from '@/mock'
+import { mapGetters } from 'vuex'
+import common from '@/libs/globalFunction/common.js'
+import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
+import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
+import { embeddingModels, defaultRagConfig } from '@/data/ragConfig'
+
+export default {
+  name: 'KnowledgeBase',
+  components: {
+    ParseModeSelect,
+    EditKnowledgeDialog
+  },
+  data() {
+    return {
+      loading: false,
+      knowledgeBaseList: [],
+      availableFiles: [],
+      kbFiles: [],
+      createDialogVisible: false,
+      detailDialogVisible: false,
+      associateDialogVisible: false,
+      selectedKB: null,
+      selectedFileIds: [],
+      creating: false,
+      associating: false,
+      embeddingModels: embeddingModels,
+      contextMenuVisible: false,
+      contextMenuLeft: 0,
+      contextMenuTop: 0,
+      contextMenuKB: null,
+      editingKB: null,
+      newKB: {
+        name: '',
+        description: '',
+        visibility: 'private',
+        parseMode: defaultRagConfig.parseMode,
+        embeddingModel: defaultRagConfig.embeddingModel,
+        chunkSize: defaultRagConfig.chunkSize,
+        chunkOverlap: defaultRagConfig.chunkOverlap
+      },
+      rules: {
+        name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
+        description: [{ required: true, message: '请输入知识库描述', trigger: 'blur' }],
+        parseMode: [{ required: true, message: '请选择解析模式', trigger: 'change' }]
+      }
+    }
+  },
+  computed: {
+    ...mapGetters(['userInfo', 'role', 'isAdmin', 'isDoctor']),
+    canCreate() {
+      return this.isDoctor || this.isAdmin
+    }
+  },
+  methods: {
+    async loadData() {
+      this.loading = true
+      try {
+        const [kbRes, fileRes] = await Promise.all([
+          mock.knowledgeBase.mockGetKbList(),
+          mock.file.mockGetFileList()
+        ])
+        if (kbRes.code === 200) {
+          this.knowledgeBaseList = kbRes.data.list
+          console.log('知识库列表:', this.knowledgeBaseList)
+        } else {
+          this.$message.error(kbRes.message || '获取知识库列表失败')
+        }
+        if (fileRes.code === 200) {
+          this.availableFiles = fileRes.data.list
+        }
+      } catch (e) {
+        console.error('加载知识库数据失败:', e)
+        this.$message.error('加载数据失败')
+      } finally {
+        this.loading = false
+      }
+    },
+    canEdit(kb) {
+      if (this.isAdmin) return true
+      if (this.isDoctor && kb.ownerId === this.userInfo?.id) return true
+      return false
+    },
+    getVisibilityType(visibility) {
+      const types = { private: 'info', shared: 'warning', public: 'success' }
+      return types[visibility] || 'info'
+    },
+    getVisibilityName(visibility) {
+      const names = { private: '私有', shared: '共享', public: '公开' }
+      return names[visibility] || visibility
+    },
+    formatSize(bytes) {
+      return common.calculateFileSize(bytes || 0)
+    },
+    getFileIcon(fileName) {
+      if (!fileName) return 'el-icon-document'
+      const ext = fileName.split('.').pop().toLowerCase()
+      const iconMap = {
+        pdf: 'el-icon-document',
+        doc: 'el-icon-document',
+        docx: 'el-icon-document',
+        xls: 'el-icon-s-grid',
+        xlsx: 'el-icon-s-grid',
+        ppt: 'el-icon-data-board',
+        pptx: 'el-icon-data-board',
+        jpg: 'el-icon-picture',
+        jpeg: 'el-icon-picture',
+        png: 'el-icon-picture',
+        gif: 'el-icon-picture',
+        txt: 'el-icon-document',
+        md: 'el-icon-document'
+      }
+      return iconMap[ext] || 'el-icon-document'
+    },
+    openAssociateDialog() {
+      if (this.selectedKB) {
+        this.associateFiles(this.selectedKB)
+      }
+    },
+    showContextMenu(event, kb) {
+      this.contextMenuVisible = true
+      this.contextMenuLeft = event.clientX
+      this.contextMenuTop = event.clientY
+      this.contextMenuKB = kb
+      document.addEventListener('click', this.hideContextMenu)
+    },
+    hideContextMenu() {
+      this.contextMenuVisible = false
+      document.removeEventListener('click', this.hideContextMenu)
+    },
+    handleContextMenuCommand(command) {
+      this.hideContextMenu()
+      if (!this.contextMenuKB) return
+      
+      switch (command) {
+        case 'view':
+          this.viewKBDetails(this.contextMenuKB)
+          break
+        case 'chat':
+          this.goToChat(this.contextMenuKB)
+          break
+        case 'associate':
+          this.associateFiles(this.contextMenuKB)
+          break
+        case 'edit':
+          this.editKnowledge(this.contextMenuKB)
+          break
+        case 'delete':
+          this.deleteKB(this.contextMenuKB)
+          break
+      }
+    },
+    handleCommand(command, kb) {
+      switch (command) {
+        case 'edit':
+          this.editKnowledge(kb)
+          break
+        case 'delete':
+          this.deleteKB(kb)
+          break
+      }
+    },
+    editKnowledge(kb) {
+      this.editingKB = kb
+      this.$nextTick(() => {
+        if (this.$refs.editKnowledgeDialog) {
+          this.$refs.editKnowledgeDialog.visible = true
+          this.$refs.editKnowledgeDialog.callback = (action) => {
+            if (action === 'confirm') {
+              this.loadKnowledgeBases()
+            }
+          }
+        }
+      })
+    },
+    formatDate(dateStr) {
+      if (!dateStr) return ''
+      return dateStr.split(' ')[0]
+    },
+    showCreateDialog() {
+      this.createDialogVisible = true
+    },
+    async createKB() {
+      this.$refs.createForm.validate(async (valid) => {
+        if (valid) {
+          this.creating = true
+          try {
+            const res = await mock.knowledgeBase.mockCreateKb(this.newKB)
+            if (res.code === 200) {
+              this.$message.success('知识库创建成功')
+              this.createDialogVisible = false
+              this.resetCreateForm()
+              this.loadData()
+            } else {
+              this.$message.error(res.message || '创建失败')
+            }
+          } catch (e) {
+            this.$message.error('创建失败')
+          } finally {
+            this.creating = false
+          }
+        }
+      })
+    },
+    resetCreateForm() {
+      this.newKB = {
+        name: '',
+        description: '',
+        visibility: 'private',
+        parseMode: defaultRagConfig.parseMode,
+        embeddingModel: defaultRagConfig.embeddingModel,
+        chunkSize: defaultRagConfig.chunkSize,
+        chunkOverlap: defaultRagConfig.chunkOverlap
+      }
+      if (this.$refs.createForm) {
+        this.$refs.createForm.clearValidate()
+      }
+    },
+    async viewKBDetails(kb) {
+      this.selectedKB = kb
+      try {
+        const res = await mock.knowledgeBase.mockGetKbFiles(kb.id)
+        if (res.code === 200) {
+          this.kbFiles = res.data.files
+        }
+      } catch (e) {
+        this.kbFiles = []
+      }
+      this.detailDialogVisible = true
+    },
+    goToChat(kb) {
+      this.$router.push({ path: '/chat', query: { kbId: kb.id } })
+    },
+    associateFiles(kb) {
+      this.selectedKB = kb
+      this.selectedFileIds = [...(kb.files || [])]
+      this.associateDialogVisible = true
+    },
+    async confirmAssociate() {
+      this.associating = true
+      try {
+        const res = await mock.knowledgeBase.mockAssociateFiles(this.selectedKB.id, this.selectedFileIds)
+        if (res.code === 200) {
+          this.$message.success('文件关联成功')
+          this.associateDialogVisible = false
+          this.loadData()
+        } else {
+          this.$message.error(res.message || '关联失败')
+        }
+      } catch (e) {
+        this.$message.error('关联失败')
+      } finally {
+        this.associating = false
+      }
+    },
+    async deleteKB(kb) {
+      this.$confirm('确定删除该知识库吗？此操作不可恢复。', '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(async () => {
+        try {
+          const res = await mock.knowledgeBase.mockDeleteKb(kb.id)
+          if (res.code === 200) {
+            this.$message.success('知识库删除成功')
+            this.loadData()
+          }
+        } catch (e) {
+          this.$message.error('删除失败')
+        }
+      }).catch(() => {})
+    }
+  },
+  mounted() {
+    this.loadData()
+  }
+}
+</script>
+
+<style scoped lang="stylus">
+.knowledge-base-container
+  padding 0
+  display flex
+  flex-direction column
+  align-items flex-start
+  width 100%
+  
+.header-section
+  display flex
+  justify-content space-between
+  align-items center
+  margin-bottom 30px
+  padding 20px
+  min-height 60px
+  width 100%
+  
+  h1
+    margin 0
+    font-size 24px
+    color #333
+    flex-shrink 0
+
+.kb-list-section
+    padding 0 20px 20px 20px
+    width 100%
+    
+    .kb-list
+      display grid
+      grid-template-columns repeat(auto-fill, minmax(340px, 1fr))
+      gap 16px
+      width 100%
+      
+    .kb-card
+      border 1px solid #e4e7ed
+      border-radius 12px
+      background linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%)
+      transition all 0.3s cubic-bezier(0.4, 0, 0.2, 1)
+      overflow hidden
+      cursor pointer
+      position relative
+      
+      &::before
+        content ''
+        position absolute
+        top 0
+        left 0
+        right 0
+        height 3px
+        background linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%)
+        opacity 0
+        transition opacity 0.3s
+      
+      &:hover
+        box-shadow 0 12px 30px rgba(102, 126, 234, 0.15)
+        transform translateY(-4px)
+        border-color transparent
+        
+        &::before
+          opacity 1
+        
+        .kb-icon
+          transform scale(1.05) rotate(-5deg)
+      
+      .kb-card-content
+        display flex
+        padding 16px
+        position relative
+        z-index 1
+      
+      .kb-icon-wrapper
+        position relative
+        margin-right 14px
+        flex-shrink 0
+        
+        .kb-icon
+          width 52px
+          height 52px
+          background linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+          border-radius 12px
+          display flex
+          align-items center
+          justify-content center
+          box-shadow 0 4px 12px rgba(102, 126, 234, 0.3)
+          transition all 0.3s ease
+          
+          i
+            font-size 26px
+            color #fff
+      
+      .kb-main
+        flex 1
+        min-width 0
+        
+        .kb-header
+          display flex
+          justify-content space-between
+          align-items flex-start
+          margin-bottom 8px
+          
+          .kb-title
+            margin 0
+            font-size 16px
+            font-weight 600
+            color #1a202c
+            white-space nowrap
+            overflow hidden
+            text-overflow ellipsis
+            flex 1
+            margin-right 12px
+          
+          .kb-badges
+            display flex
+            gap 6px
+            flex-shrink 0
+            
+            .status-tag-inline, .visibility-tag
+              font-size 11px
+              padding 2px 8px
+              height 22px
+              line-height 20px
+              font-weight 500
+        
+        .kb-description
+          color #718096
+          margin 0 0 12px
+          font-size 12px
+          line-height 1.5
+          display -webkit-box
+          -webkit-line-clamp 2
+          -webkit-box-orient vertical
+          overflow hidden
+          min-height 36px
+        
+        .kb-stats
+          display flex
+          gap 12px
+          margin-bottom 12px
+          flex-wrap wrap
+          
+          .stat-item
+            display flex
+            align-items center
+            font-size 12px
+            color #718096
+            background linear-gradient(135deg, rgba(247, 250, 252, 0.8) 0%, rgba(255, 255, 255, 0.8) 100%)
+            padding 5px 8px
+            border-radius 8px
+            transition all 0.2s
+            border 1px solid rgba(226, 232, 240, 0.6)
+            
+            &:hover
+              background linear-gradient(135deg, rgba(237, 242, 248, 1) 0%, rgba(255, 255, 255, 1) 100%)
+              transform translateY(-1px)
+              border-color rgba(102, 126, 234, 0.3)
+            
+            i
+              margin-right 4px
+              font-size 13px
+              color #667eea
+            
+            .stat-value
+              font-weight 600
+              color #2d3748
+              margin-right 4px
+              font-size 13px
+            
+            .stat-label
+              color #a0aec0
+              font-size 11px
+        
+        .kb-footer
+          display flex
+          justify-content space-between
+          align-items center
+          padding-top 12px
+          border-top 1px solid #edf2f7
+          background linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(248, 250, 252, 0.4) 100%)
+          margin 0 -16px -16px
+          padding 12px 16px
+          
+          .kb-meta
+            display flex
+            align-items center
+            gap 8px
+            
+            .owner
+              font-size 11px
+              color #718096
+              display flex
+              align-items center
+              background rgba(247, 250, 252, 0.5)
+              padding 3px 8px
+              border-radius 6px
+              
+              i
+                margin-right 4px
+                color #a0aec0
+          
+          .kb-actions
+            display flex
+            gap 6px
+            
+            .el-button
+              font-size 11px
+              padding 6px 10px
+              border-radius 8px
+              transition all 0.2s
+              
+              &:hover
+                transform translateY(-1px)
+                box-shadow 0 4px 12px rgba(102, 126, 234, 0.2)
+              
+              &.el-button--primary
+                background linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+                border none
+                box-shadow 0 3px 10px rgba(102, 126, 234, 0.3)
+                
+                &:hover
+                  box-shadow 0 6px 16px rgba(102, 126, 234, 0.4)
+
+.empty-state
+  text-align center
+  padding 60px 20px
+  color #ccc
+  
+  p
+    font-size 16px
+
+.loading-state
+  text-align center
+  padding 60px 20px
+  color #909399
+  
+  i
+    font-size 48px
+    margin-bottom 16px
+  
+  p
+    font-size 16px
+    margin 0
+
+.context-menu
+  position fixed
+  background #fff
+  border-radius 8px
+  box-shadow 0 4px 20px rgba(0, 0, 0, 0.15)
+  padding 8px 0
+  min-width 140px
+  z-index 9999
+  list-style none
+  margin 0
+  
+  li
+    padding 10px 16px
+    font-size 14px
+    color #303133
+    cursor pointer
+    display flex
+    align-items center
+    
+    i
+      margin-right 8px
+      color #909399
+    
+    &:hover
+      background #f5f7fa
+      color #409eff
+      
+      i
+        color #409eff
+    
+    &.divider
+      padding 0
+      height 1px
+      background #e4e7ed
+      margin 4px 0
+    
+    &.danger
+      color #f56c6c
+      
+      i
+        color #f56c6c
+      
+      &:hover
+        background #fef0f0
+
+.right-menu-list
+  position fixed
+  display flex
+  flex-direction column
+  background #fff
+  border 1px solid #e4e7ed
+  border-radius 6px
+  box-shadow 0 2px 12px 0 rgba(0, 0, 0, 0.1)
+  z-index 9999
+  padding 8px 0
+  color #606266
+  list-style none
+  margin 0
+  min-width 140px
+  
+  .right-menu-item
+    padding 0 16px
+    height 36px
+    line-height 36px
+    cursor pointer
+    display flex
+    align-items center
+    font-size 14px
+    
+    i
+      margin-right 8px
+    
+    &:hover
+      background #ecf5ff
+      color #409eff
+    
+  .el-divider
+    margin 4px 0
+
+.empty-state
+    text-align center
+    padding 80px 20px
+    color #a0aec0
+    background linear-gradient(180deg, rgba(247, 250, 252, 0.5) 0%, rgba(255, 255, 255, 0) 100%)
+    border-radius 16px
+    border 2px dashed #e2e8f0
+    
+    i
+      font-size 64px
+      margin-bottom 20px
+      color #cbd5e0
+      animation float 3s ease-in-out infinite
+    
+    p
+      font-size 16px
+      margin 0 0 8px
+      color #718096
+      
+      &.hint
+        font-size 14px
+        color #a0aec0
+    
+    @keyframes float
+      0%, 100%
+        transform translateY(0)
+      50%
+        transform translateY(-10px)
+
+  .loading-state
+    text-align center
+    padding 80px 20px
+    color #a0aec0
+    
+    i
+      font-size 56px
+      margin-bottom 20px
+      color #667eea
+      animation spin 1.5s linear infinite
+    
+    p
+      font-size 16px
+      margin 0
+      color #718096
+    
+    @keyframes spin
+      from
+        transform rotate(0deg)
+      to
+        transform rotate(360deg)
+
+.kb-detail
+  .el-row
+    margin-bottom 15px
+    
+  p
+    margin 0 0 10px 0
+    font-size 14px
+    
+  hr
+    margin 20px 0
+    border none
+    border-top 1px solid #eee
+    
+  h4
+    margin 10px 0
+    font-size 14px
+    color #333
+  
+  .file-list
+    max-height 200px
+    overflow-y auto
+    
+    .file-item
+      display flex
+      align-items center
+      padding 8px
+      background #f5f5f5
+      border-radius 4px
+      margin-bottom 8px
+      
+      .file-icon
+        margin-right 8px
+        font-size 16px
+        
+      .file-name
+        flex 1
+        font-size 13px
+        color #333
+
+  .form-hint
+    font-size 12px
+    color #909399
+    margin-left 8px
+
+.kb-detail-beauty
+  .kb-header
+    display flex
+    align-items flex-start
+    margin-bottom 24px
+    padding-bottom 20px
+    border-bottom 1px solid #f0f0f0
+    
+    .kb-icon
+      width 64px
+      height 64px
+      background linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+      border-radius 16px
+      display flex
+      align-items center
+      justify-content center
+      margin-right 20px
+      
+      i
+        font-size 32px
+        color #fff
+    
+    .kb-title-section
+      flex 1
+      
+      .kb-name
+        margin 0 0 8px
+        font-size 20px
+        font-weight 600
+        color #303133
+      
+      .kb-description
+        margin 0 0 12px
+        font-size 14px
+        color #606266
+        line-height 1.5
+      
+      .kb-tags
+        display flex
+        gap 8px
+        
+        .el-tag i
+          margin-right 4px
+  
+  .kb-stats
+    display grid
+    grid-template-columns repeat(4, 1fr)
+    gap 16px
+    margin-bottom 24px
+    
+    .stat-card
+      background #fff
+      border 1px solid #e4e7ed
+      border-radius 12px
+      padding 16px
+      display flex
+      align-items center
+      transition all 0.3s
+      
+      &:hover
+        transform translateY(-2px)
+        box-shadow 0 4px 12px rgba(0, 0, 0, 0.08)
+      
+      .stat-icon
+        width 48px
+        height 48px
+        border-radius 12px
+        display flex
+        align-items center
+        justify-content center
+        margin-right 12px
+        
+        i
+          font-size 24px
+          color #fff
+      
+      .stat-content
+        .stat-value
+          font-size 18px
+          font-weight 600
+          color #303133
+          margin-bottom 4px
+        
+        .stat-label
+          font-size 12px
+          color #909399
+  
+  .kb-config-section
+    margin-bottom 24px
+    
+    .section-header
+      display flex
+      justify-content space-between
+      align-items center
+      margin-bottom 16px
+      
+      .section-title
+        font-size 15px
+        font-weight 500
+        color #303133
+        display flex
+        align-items center
+        margin-bottom 0
+        
+        i
+          margin-right 8px
+          color #409eff
+    
+    .config-cards
+      display grid
+      grid-template-columns repeat(3, 1fr)
+      gap 12px
+      
+      .config-item
+        background #f5f7fa
+        border-radius 8px
+        padding 16px
+        
+        .config-label
+          font-size 12px
+          color #909399
+          margin-bottom 8px
+        
+        .config-value
+          font-size 14px
+          font-weight 500
+          color #303133
+          display flex
+          align-items center
+          
+          i
+            margin-right 8px
+            color #409eff
+  
+  .kb-files-section
+    .section-header
+      display flex
+      justify-content space-between
+      align-items center
+      margin-bottom 16px
+      
+      .section-title
+        font-size 15px
+        font-weight 500
+        color #303133
+        display flex
+        align-items center
+        
+        i
+          margin-right 8px
+          color #409eff
+        
+        .file-count
+          background #409eff
+          color #fff
+          font-size 12px
+          padding 2px 8px
+          border-radius 10px
+          margin-left 8px
+    
+    .empty-files
+      text-align center
+      padding 40px 0
+      color #909399
+      
+      i
+        font-size 48px
+        margin-bottom 16px
+        color #c0c4cc
+      
+      p
+        margin 0 0 12px
+        font-size 14px
+    
+    .file-list
+      max-height 300px
+      overflow-y auto
+      
+      .file-item
+        display flex
+        align-items center
+        padding 12px
+        border 1px solid #e4e7ed
+        border-radius 8px
+        margin-bottom 8px
+        transition all 0.2s
+        
+        &:hover
+          background #f5f7fa
+          border-color #409eff
+        
+        .file-icon
+          width 40px
+          height 40px
+          background #f0f2f5
+          border-radius 8px
+          display flex
+          align-items center
+          justify-content center
+          margin-right 12px
+          
+          i
+            font-size 20px
+            color #409eff
+        
+        .file-info
+          flex 1
+          
+          .file-name
+            font-size 14px
+            color #303133
+            margin-bottom 4px
+          
+          .file-meta
+            font-size 12px
+            color #909399
+            
+            span
+              margin-right 4px
+</style>
