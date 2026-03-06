@@ -50,6 +50,10 @@ htmlcov/
 *.temp
 *.bak
 
+# Project specific - documents folders (should not be committed)
+documents/
+qiwen-file-web-master/documents/
+
 # Lock files (keep package-lock.json but ignore others)
 # pnpm-lock.yaml
 # yarn.lock
