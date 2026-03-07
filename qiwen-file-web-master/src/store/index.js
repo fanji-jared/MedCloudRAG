@@ -15,10 +15,6 @@ export default new Vuex.Store({
 		//
 	},
 	getters: {
-		// 登录状态
-		isLogin: (state) => state.user.isLogin,
-		// 用户姓名
-		username: (state) => state.user.userInfoObj.username,
 		// 用户ID
 		userId: (state) => state.user.userInfoObj.userId,
 		// 表格显示列

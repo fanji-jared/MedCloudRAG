@@ -54,6 +54,9 @@ htmlcov/
 documents/
 qiwen-file-web-master/documents/
 
+# Development documentation
+二次开发指导文档/
+
 # Lock files (keep package-lock.json but ignore others)
 # pnpm-lock.yaml
 # yarn.lock

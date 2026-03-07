@@ -57,7 +57,8 @@ import {
   Tag,
   Tabs,
   TabPane,
-  Switch
+  Switch,
+  Link
 } from 'element-ui'
 
 const element = {
@@ -117,6 +118,7 @@ const element = {
 		Vue.use(Tabs)
 		Vue.use(TabPane)
 		Vue.use(Switch)
+		Vue.use(Link)
 		Vue.prototype.$loading = Loading.service
 		Vue.prototype.$msgbox = MessageBox
 		Vue.prototype.$alert = MessageBox.alert
