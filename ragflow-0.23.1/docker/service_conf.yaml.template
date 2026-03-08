@@ -17,8 +17,8 @@ minio:
   user: '${MINIO_USER:-rag_flow}'
   password: '${MINIO_PASSWORD:-infini_rag_flow}'
   host: '${MINIO_HOST:-minio}:9000'
-  bucket: '${MINIO_BUCKET:-}'
-  prefix_path: '${MINIO_PREFIX_PATH:-}'
+  bucket: 'medcloud-files'
+  prefix_path: 'files'
 es:
   hosts: 'http://${ES_HOST:-es01}:1200'
   username: '${ES_USER:-elastic}'

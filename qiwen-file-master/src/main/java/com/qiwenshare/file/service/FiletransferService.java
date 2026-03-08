@@ -83,6 +83,10 @@ public class FiletransferService implements IFiletransferService {
 
     @Resource
     PictureFileMapper pictureFileMapper;
+
+    @Resource
+    UnifiedStorageService unifiedStorageService;
+
     public static Executor exec = Executors.newFixedThreadPool(20);
 
     @Override
@@ -184,8 +188,38 @@ public class FiletransferService implements IFiletransferService {
             }
 
             if (UploadFileStatusEnum.SUCCESS.equals(uploadFileResult.getStatus())){
-                FileBean fileBean = new FileBean(uploadFileResult);
+                String tempPath = uploadFileResult.getFileUrl();
+                String userFileId = cn.hutool.core.util.IdUtil.getSnowflakeNextIdStr();
+                String fileName = qiwenFile.getNameNotExtend() + "." + qiwenFile.getExtendName();
+                String newPath = unifiedStorageService.generateFilePath(userFileId, fileName);
+
+                int counter = 0;
+                String originalNewPath = newPath;
+                while (unifiedStorageService.fileExists(newPath)) {
+                    counter++;
+                    String newFileName = qiwenFile.getNameNotExtend() + "_" + counter + "." + qiwenFile.getExtendName();
+                    newPath = unifiedStorageService.generateFilePath(userFileId, newFileName);
+                    fileName = newFileName;
+                }
+
+                try {
+                    unifiedStorageService.moveFile(tempPath, newPath);
+                    log.info("文件移动到统一路径: {} -> {}", tempPath, newPath);
+                } catch (Exception e) {
+                    log.error("文件移动失败，使用原路径: {}", tempPath, e);
+                    newPath = tempPath;
+                }
+
+                FileBean fileBean = new FileBean();
+                fileBean.setFileId(cn.hutool.core.util.IdUtil.getSnowflakeNextIdStr());
+                fileBean.setFileUrl(newPath);
+                fileBean.setFileSize(uploadFileResult.getFileSize());
+                fileBean.setFileStatus(1);
+                fileBean.setStorageType(2);
+                fileBean.setIdentifier(uploadFileResult.getIdentifier());
+                fileBean.setCreateTime(com.qiwenshare.common.util.DateUtil.getCurrentTime());
                 fileBean.setCreateUserId(userId);
+
                 try {
                     fileMapper.insert(fileBean);
                 } catch (Exception e) {
@@ -194,6 +228,7 @@ public class FiletransferService implements IFiletransferService {
                 }
 
                 UserFile userFile = new UserFile(qiwenFile, userId, fileBean.getFileId());
+                userFile.setUserFileId(userFileId);
 
 
                 try {
@@ -296,6 +331,24 @@ public class FiletransferService implements IFiletransferService {
         if (userFile.isFile()) {
 
             FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+            String fileUrl = fileBean.getFileUrl();
+
+            if (fileUrl != null && fileUrl.startsWith(unifiedStorageService.getPrefixPath() + "/")) {
+                try {
+                    InputStream inputStream = unifiedStorageService.downloadFile(fileUrl);
+                    httpServletResponse.setContentLengthLong(fileBean.getFileSize());
+                    httpServletResponse.setContentType("application/octet-stream");
+                    String fileName = userFile.getFileName() + "." + userFile.getExtendName();
+                    httpServletResponse.setHeader("Content-Disposition", "attachment; filename=" + fileName);
+                    IOUtils.copy(inputStream, httpServletResponse.getOutputStream());
+                    inputStream.close();
+                    log.info("使用统一存储服务下载文件: {}", fileUrl);
+                    return;
+                } catch (Exception e) {
+                    log.error("统一存储服务下载文件失败，尝试使用UFOP: {}", fileUrl, e);
+                }
+            }
+
             Downloader downloader = ufopFactory.getDownloader(fileBean.getStorageType());
             if (downloader == null) {
                 log.error("下载失败，文件存储类型不支持下载，storageType:{}", fileBean.getStorageType());
@@ -303,7 +356,7 @@ public class FiletransferService implements IFiletransferService {
             }
             DownloadFile downloadFile = new DownloadFile();
 
-            downloadFile.setFileUrl(fileBean.getFileUrl());
+            downloadFile.setFileUrl(fileUrl);
             httpServletResponse.setContentLengthLong(fileBean.getFileSize());
             downloader.download(httpServletResponse, downloadFile);
         } else {
@@ -417,13 +470,40 @@ public class FiletransferService implements IFiletransferService {
     public void previewFile(HttpServletResponse httpServletResponse, PreviewDTO previewDTO) {
         UserFile userFile = userFileMapper.selectById(previewDTO.getUserFileId());
         FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+        String fileUrl = fileBean.getFileUrl();
+
+        if (fileUrl != null && fileUrl.startsWith(unifiedStorageService.getPrefixPath() + "/")) {
+            try {
+                InputStream inputStream = unifiedStorageService.downloadFile(fileUrl);
+                if ("true".equals(previewDTO.getIsMin())) {
+                    BufferedImage originalImage = javax.imageio.ImageIO.read(inputStream);
+                    if (originalImage != null) {
+                        int width = 150;
+                        int height = 150;
+                        BufferedImage thumbnail = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+                        java.awt.Graphics2D g = thumbnail.createGraphics();
+                        g.drawImage(originalImage, 0, 0, width, height, null);
+                        g.dispose();
+                        javax.imageio.ImageIO.write(thumbnail, "jpg", httpServletResponse.getOutputStream());
+                    }
+                } else {
+                    IOUtils.copy(inputStream, httpServletResponse.getOutputStream());
+                }
+                inputStream.close();
+                log.info("使用统一存储服务预览文件: {}", fileUrl);
+                return;
+            } catch (Exception e) {
+                log.error("统一存储服务预览文件失败，尝试使用UFOP: {}", fileUrl, e);
+            }
+        }
+
         Previewer previewer = ufopFactory.getPreviewer(fileBean.getStorageType());
         if (previewer == null) {
             log.error("预览失败，文件存储类型不支持预览，storageType:{}", fileBean.getStorageType());
             throw new UploadException("预览失败");
         }
         PreviewFile previewFile = new PreviewFile();
-        previewFile.setFileUrl(fileBean.getFileUrl());
+        previewFile.setFileUrl(fileUrl);
         try {
             if ("true".equals(previewDTO.getIsMin())) {
                 previewer.imageThumbnailPreview(httpServletResponse, previewFile);
@@ -484,12 +564,24 @@ public class FiletransferService implements IFiletransferService {
 
     @Override
     public void deleteFile(FileBean fileBean) {
-        Deleter deleter = null;
-
-        deleter = ufopFactory.getDeleter(fileBean.getStorageType());
-        DeleteFile deleteFile = new DeleteFile();
-        deleteFile.setFileUrl(fileBean.getFileUrl());
-        deleter.delete(deleteFile);
+        String fileUrl = fileBean.getFileUrl();
+        if (fileUrl != null && fileUrl.startsWith(unifiedStorageService.getPrefixPath() + "/")) {
+            try {
+                unifiedStorageService.deleteFile(fileUrl);
+                log.info("使用统一存储服务删除文件: {}", fileUrl);
+            } catch (Exception e) {
+                log.error("统一存储服务删除文件失败，尝试使用UFOP: {}", fileUrl, e);
+                Deleter deleter = ufopFactory.getDeleter(fileBean.getStorageType());
+                DeleteFile deleteFile = new DeleteFile();
+                deleteFile.setFileUrl(fileUrl);
+                deleter.delete(deleteFile);
+            }
+        } else {
+            Deleter deleter = ufopFactory.getDeleter(fileBean.getStorageType());
+            DeleteFile deleteFile = new DeleteFile();
+            deleteFile.setFileUrl(fileUrl);
+            deleter.delete(deleteFile);
+        }
     }
 
 
