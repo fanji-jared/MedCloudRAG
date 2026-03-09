@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 @Slf4j
 @Component
@@ -181,5 +182,51 @@ public class RAGFlowApiClient {
             log.error("创建RAGFlow知识库异常: name={}", name, e);
             throw new RuntimeException("创建RAGFlow知识库异常: " + e.getMessage(), e);
         }
+    }
+
+    public void chat(String kbId, String question, Consumer<String> chunkConsumer) {
+        String url = ragflowUrl + "/v1/chat/completion";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("kb_id", kbId);
+        body.put("question", question);
+        body.put("stream", true);
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                String responseBody = response.getBody();
+                String[] lines = responseBody.split("\n");
+                for (String line : lines) {
+                    if (line.startsWith("data: ")) {
+                        String data = line.substring(6);
+                        if (!"[DONE]".equals(data)) {
+                            JSONObject chunk = JSON.parseObject(data);
+                            if (chunk.containsKey("answer")) {
+                                String answer = chunk.getString("answer");
+                                chunkConsumer.accept(answer);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("RAGFlow聊天请求异常: kbId={}, question={}", kbId, question, e);
+            throw new RuntimeException("RAGFlow聊天请求异常: " + e.getMessage(), e);
+        }
+    }
+
+    public String chatSync(String kbId, String question) {
+        StringBuilder result = new StringBuilder();
+        chat(kbId, question, result::append);
+        return result.toString();
     }
 }

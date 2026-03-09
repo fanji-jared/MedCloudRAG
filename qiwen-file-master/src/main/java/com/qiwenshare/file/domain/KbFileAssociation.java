@@ -25,14 +25,17 @@ public class KbFileAssociation {
     @Column(columnDefinition = "varchar(20) comment '用户文件ID'")
     private String userFileId;
 
-    @Column(columnDefinition = "varchar(32) comment 'RAGFlow文档ID'")
-    private String ragflowDocumentId;
-
-    @Column(columnDefinition = "varchar(20) comment '状态(pending/syncing/synced/failed/removed)'")
+    @Column(columnDefinition = "varchar(20) comment '索引状态(pending/indexing/indexed/failed)'")
     private String status;
 
-    @Column(columnDefinition = "varchar(25) comment '同步时间'")
-    private String syncTime;
+    @Column(columnDefinition = "varchar(25) comment '索引时间'")
+    private String indexedTime;
+
+    @Column(columnDefinition = "int comment '分块数量'")
+    private Integer chunkCount;
+
+    @Column(columnDefinition = "varchar(32) comment 'RAGFlow文档ID'")
+    private String ragflowDocumentId;
 
     @Column(columnDefinition = "varchar(500) comment '错误信息'")
     private String errorMessage;
@@ -42,4 +45,7 @@ public class KbFileAssociation {
 
     @Column(columnDefinition = "varchar(25) comment '更新时间'")
     private String updateTime;
+    
+    @Column(columnDefinition = "varchar(25) comment '同步时间'")
+    private String syncTime;
 }

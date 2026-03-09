@@ -9,8 +9,6 @@ import lombok.Data;
 public class UserLoginVo {
     @Schema(description = "用户id", example = "1")
     private String userId;
-    //    @Schema(description = "openId", example = "")
-//    private String openId;
     @Schema(description = "用户名", example = "奇文网盘")
     private String username;
     @Schema(description = "真实名", example = "张三")
@@ -49,5 +47,11 @@ public class UserLoginVo {
     private String token;
     @Schema(description = "是否微信认证")
     private boolean hasWxAuth;
+    @Schema(description = "角色", example = "admin")
+    private String role;
+    @Schema(description = "所属科室", example = "内科")
+    private String department;
+    @Schema(description = "所属医院", example = "XX医院")
+    private String hospital;
 
 }

@@ -1,0 +1,148 @@
+package com.qiwenshare.file.service;
+
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.file.client.RAGFlowApiClient;
+import com.qiwenshare.file.domain.KbFileAssociation;
+import com.qiwenshare.file.domain.KnowledgeBase;
+import com.qiwenshare.file.mapper.KbFileAssociationMapper;
+import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.annotation.Resource;
+import java.util.List;
+
+@Slf4j
+@Service
+public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, KnowledgeBase> {
+
+    @Resource
+    private RAGFlowApiClient ragflowApiClient;
+
+    @Resource
+    private KbFileAssociationMapper kbFileAssociationMapper;
+
+    public List<KnowledgeBase> listByUserId(String userId) {
+        return baseMapper.selectByUserId(userId);
+    }
+
+    @Transactional
+    public KnowledgeBase createKnowledgeBase(KnowledgeBase kb) {
+        kb.setStatus("ready");
+        kb.setFileCount(0);
+        kb.setDocumentCount(0);
+        kb.setTotalSize(0L);
+        kb.setVisibility(kb.getVisibility() != null ? kb.getVisibility() : "private");
+        kb.setCreateTime(DateUtil.getCurrentTime());
+        kb.setUpdateTime(DateUtil.getCurrentTime());
+
+        save(kb);
+
+        try {
+            String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(kb.getName());
+            kb.setRagflowDatasetId(ragflowDatasetId);
+            updateById(kb);
+            log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
+        } catch (Exception e) {
+            log.error("创建RAGFlow知识库失败: {}", e.getMessage(), e);
+            kb.setStatus("failed");
+            updateById(kb);
+        }
+
+        return kb;
+    }
+
+    @Transactional
+    public void deleteKnowledgeBase(String kbId) {
+        KnowledgeBase kb = getById(kbId);
+        if (kb != null && kb.getRagflowDatasetId() != null) {
+            try {
+                ragflowApiClient.deleteDocument(kb.getRagflowDatasetId(), kb.getRagflowDatasetId());
+                log.info("删除RAGFlow知识库成功: kbId={}", kbId);
+            } catch (Exception e) {
+                log.error("删除RAGFlow知识库失败: {}", e.getMessage(), e);
+            }
+        }
+        removeById(kbId);
+    }
+
+    @Transactional
+    public void associateFiles(String kbId, List<String> userFileIds) {
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null) {
+            throw new RuntimeException("知识库不存在: " + kbId);
+        }
+
+        for (String userFileId : userFileIds) {
+            KbFileAssociation existing = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+            if (existing != null) {
+                log.warn("文件已关联到知识库: userFileId={}, kbId={}", userFileId, kbId);
+                continue;
+            }
+
+            KbFileAssociation association = new KbFileAssociation();
+            association.setKbId(kbId);
+            association.setUserFileId(userFileId);
+            association.setStatus("pending");
+            association.setCreateTime(DateUtil.getCurrentTime());
+            association.setUpdateTime(DateUtil.getCurrentTime());
+            kbFileAssociationMapper.insert(association);
+
+            try {
+                String documentId = ragflowApiClient.uploadDocument(
+                        kb.getRagflowDatasetId(),
+                        userFileId,
+                        null
+                );
+                
+                ragflowApiClient.runParsing(kb.getRagflowDatasetId(), documentId);
+
+                association.setStatus("indexed");
+                association.setRagflowDocumentId(documentId);
+                association.setIndexedTime(DateUtil.getCurrentTime());
+                kbFileAssociationMapper.updateById(association);
+
+                baseMapper.updateFileCount(kbId, 1);
+            } catch (Exception e) {
+                log.error("文件同步失败: userFileId={}, kbId={}", userFileId, kbId, e);
+                association.setStatus("failed");
+                association.setErrorMessage(e.getMessage());
+                kbFileAssociationMapper.updateById(association);
+            }
+        }
+
+        kb.setUpdateTime(DateUtil.getCurrentTime());
+        updateById(kb);
+    }
+
+    @Transactional
+    public void removeFileAssociation(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association != null) {
+            KnowledgeBase kb = getById(kbId);
+            if (kb != null && association.getRagflowDocumentId() != null) {
+                try {
+                    ragflowApiClient.deleteDocument(kb.getRagflowDatasetId(), association.getRagflowDocumentId());
+                } catch (Exception e) {
+                    log.error("从RAGFlow删除文档失败: {}", e.getMessage(), e);
+                }
+            }
+
+            kbFileAssociationMapper.deleteById(association.getAssociationId());
+            baseMapper.updateFileCount(kbId, -1);
+        }
+    }
+
+    public List<KbFileAssociation> getFilesByKbId(String kbId) {
+        return kbFileAssociationMapper.selectList(
+            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KbFileAssociation>()
+                .eq(KbFileAssociation::getKbId, kbId)
+        );
+    }
+
+    public KbFileAssociation getFileStatus(String kbId, String userFileId) {
+        return kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+    }
+}

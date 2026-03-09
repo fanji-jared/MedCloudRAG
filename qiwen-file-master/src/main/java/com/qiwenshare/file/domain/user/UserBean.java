@@ -7,11 +7,6 @@ import lombok.Data;
 
 import javax.persistence.*;
 
-/**
- * 用户基础信息类
- *
- * @author ma116
- */
 @Data
 @Table(name = "user")
 @Entity
@@ -30,11 +25,26 @@ public class UserBean {
     @Column(columnDefinition = "varchar(35) comment '密码'")
     private String password;
 
+    @Column(columnDefinition = "varchar(50) comment '真实姓名'")
+    private String realName;
+
     @Column(columnDefinition = "varchar(15) comment '手机号'")
     private String telephone;
 
     @Column(columnDefinition = "varchar(100) comment '邮箱'")
     private String email;
+
+    @Column(columnDefinition = "varchar(20) comment '角色(admin/doctor/patient)'")
+    private String role;
+
+    @Column(columnDefinition = "varchar(100) comment '所属科室'")
+    private String department;
+
+    @Column(columnDefinition = "varchar(100) comment '所属医院'")
+    private String hospital;
+
+    @Column(columnDefinition = "varchar(20) comment '状态(active/inactive)'")
+    private String status;
 
     @Column(columnDefinition = "varchar(3) comment '性别'")
     private String sex;
@@ -72,14 +82,18 @@ public class UserBean {
     @Column(columnDefinition = "varchar(30) comment '最后登录时间'")
     private String lastLoginTime;
 
+    @Column(columnDefinition = "varchar(50) comment '最后登录IP'")
+    private String lastLoginIp;
+
     @Column(columnDefinition = "int(2) comment '是否可用(0-不可用,1-可用)'")
     private Integer available;
+
     @Column(columnDefinition = "varchar(30) comment '修改时间'")
     private String modifyTime;
+
     @Column(columnDefinition = "bigint(20) comment '修改用户id'")
     private Long modifyUserId;
+
     @Column(columnDefinition = "varchar(28) comment 'open id'")
     private String wxOpenId;
-
-
 }
