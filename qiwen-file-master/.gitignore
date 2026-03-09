@@ -1,5 +1,59 @@
-/.idea
-/release
-/*.log
-/target
-/file-web.iml
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*.swo
+*~
+
+# Build
+target/
+release/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Maven
+.mvn/
+mvnw
+mvnw.cmd
+
+# Spring Boot
+application-local.properties
+application-dev.properties
+application-prod.properties
+
+# Sensitive files
+*.pem
+*.key
+*.p12
+*.jks
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.cache
+
+# Package Files
+*.nar
+*.zip
+*.tar.gz
+*.rar
+
+# JVM
+hs_err_pid*
+replay_pid*

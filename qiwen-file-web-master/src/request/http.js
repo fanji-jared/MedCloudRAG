@@ -33,7 +33,13 @@ axios.defaults.withCredentials = true
 // 请求拦截器
 axios.interceptors.request.use(
 	(config) => {
-		config.headers['token'] = common.getCookies(globalConfig.tokenKeyName)
+		let token = localStorage.getItem('token')
+		if (!token) {
+			token = common.getCookies(globalConfig.tokenKeyName)
+		}
+		if (token && token !== 'undefined' && token !== 'null') {
+			config.headers['token'] = token
+		}
 		return config
 	},
 	(error) => {

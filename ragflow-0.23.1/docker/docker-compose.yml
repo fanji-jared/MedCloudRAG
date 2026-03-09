@@ -42,6 +42,18 @@ services:
       - ../history_data_agent:/ragflow/history_data_agent
       - ./service_conf.yaml.template:/ragflow/conf/service_conf.yaml.template
       - ./entrypoint.sh:/ragflow/entrypoint.sh
+      # === 开发模式：挂载代码目录，修改后重启容器即可生效 ===
+      - ../api:/ragflow/api
+      - ../rag:/ragflow/rag
+      - ../conf:/ragflow/conf
+      - ../common:/ragflow/common
+      - ../deepdoc:/ragflow/deepdoc
+      - ../agent:/ragflow/agent
+      - ../graphrag:/ragflow/graphrag
+      - ../admin:/ragflow/admin
+      - ../mcp:/ragflow/mcp
+      - ../plugin:/ragflow/plugin
+      - ../memory:/ragflow/memory
     env_file: .env
     networks:
       - ragflow
@@ -91,12 +103,24 @@ services:
       - ../history_data_agent:/ragflow/history_data_agent
       - ./service_conf.yaml.template:/ragflow/conf/service_conf.yaml.template
       - ./entrypoint.sh:/ragflow/entrypoint.sh
+      # === 开发模式：挂载代码目录，修改后重启容器即可生效 ===
+      - ../api:/ragflow/api
+      - ../rag:/ragflow/rag
+      - ../conf:/ragflow/conf
+      - ../common:/ragflow/common
+      - ../deepdoc:/ragflow/deepdoc
+      - ../agent:/ragflow/agent
+      - ../graphrag:/ragflow/graphrag
+      - ../admin:/ragflow/admin
+      - ../mcp:/ragflow/mcp
+      - ../plugin:/ragflow/plugin
+      - ../memory:/ragflow/memory
     env_file: .env
     networks:
       - ragflow
     restart: unless-stopped
     # https://docs.docker.com/engine/daemon/prometheus/#create-a-prometheus-configuration
-    # If you use Docker Desktop, the --add-host flag is optional. This flag ensures that the host's internal IP is exposed to the Prometheus container.
+    # If you're using Docker Desktop, the --add-host flag is optional. This flag ensures that the host's internal IP is exposed to the Prometheus container.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     deploy:

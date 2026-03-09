@@ -1,9 +1,12 @@
 package com.qiwenshare.file.service;
 
 import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.file.client.RAGFlowApiClient;
 import com.qiwenshare.file.domain.FileBean;
+import com.qiwenshare.file.domain.KbFileAssociation;
 import com.qiwenshare.file.domain.UserFile;
 import com.qiwenshare.file.mapper.FileMapper;
+import com.qiwenshare.file.mapper.KbFileAssociationMapper;
 import com.qiwenshare.file.mapper.UserFileMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

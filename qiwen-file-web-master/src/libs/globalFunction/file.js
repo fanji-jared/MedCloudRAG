@@ -10,6 +10,10 @@ import {
 } from '@/libs/map.js'
 import { officeFileType } from '@/libs/map.js'
 
+function getToken() {
+	return localStorage.getItem('token') || ''
+}
+
 // 全局函数 - 文件相关
 const fileFunction = {
 	/**
@@ -57,11 +61,12 @@ const fileFunction = {
 	 * @returns {string} 流式图片
 	 */
 	getMinImgStream(row) {
+		const token = getToken()
 		return `${config.baseContext}/filetransfer/preview?userFileId=${
 			row.userFileId
 		}&isMin=true&shareBatchNum=${
 			row.shareBatchNum == null ? '' : row.shareBatchNum
-		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}`
+		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}&token=${token}`
 	},
 	/**
 	 * 获取文件查看路径
@@ -69,11 +74,12 @@ const fileFunction = {
 	 * @returns {string} 文件路径
 	 */
 	getViewFilePath(row) {
+		const token = getToken()
 		return `${config.baseContext}/filetransfer/preview?userFileId=${
 			row.userFileId
 		}&isMin=false&shareBatchNum=${
 			row.shareBatchNum == null ? '' : row.shareBatchNum
-		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}`
+		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}&token=${token}`
 	},
 	/**
 	 * 获取文件下载路径
@@ -81,11 +87,12 @@ const fileFunction = {
 	 * @returns {string}  文件下载路径
 	 */
 	getDownloadFilePath(row) {
+		const token = getToken()
 		return `${config.baseContext}/filetransfer/downloadfile?userFileId=${
 			row.userFileId
 		}&shareBatchNum=${
 			row.shareBatchNum == null ? '' : row.shareBatchNum
-		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}`
+		}&extractionCode=${row.extractionCode == null ? '' : row.extractionCode}&token=${token}`
 	},
 	/**
 	 * 获取 Onlyoffice 文件创建路径

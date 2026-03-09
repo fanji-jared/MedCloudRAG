@@ -1,0 +1,59 @@
+{
+  "properties": [
+    {
+      "name": "storage.minio.endpoint",
+      "type": "java.lang.String",
+      "description": "MinIO endpoint URL"
+    },
+    {
+      "name": "storage.minio.access-key",
+      "type": "java.lang.String",
+      "description": "MinIO access key"
+    },
+    {
+      "name": "storage.minio.secret-key",
+      "type": "java.lang.String",
+      "description": "MinIO secret key"
+    },
+    {
+      "name": "storage.minio.bucket",
+      "type": "java.lang.String",
+      "description": "MinIO bucket name"
+    },
+    {
+      "name": "storage.prefix-path",
+      "type": "java.lang.String",
+      "description": "Storage path prefix"
+    },
+    {
+      "name": "ragflow.api.url",
+      "type": "java.lang.String",
+      "description": "RAGFlow API URL"
+    },
+    {
+      "name": "ragflow.api.key",
+      "type": "java.lang.String",
+      "description": "RAGFlow API key"
+    },
+    {
+      "name": "elasticsearch.host",
+      "type": "java.lang.String",
+      "description": "Elasticsearch host"
+    },
+    {
+      "name": "elasticsearch.port",
+      "type": "java.lang.Integer",
+      "description": "Elasticsearch port"
+    },
+    {
+      "name": "elasticsearch.username",
+      "type": "java.lang.String",
+      "description": "Elasticsearch username"
+    },
+    {
+      "name": "elasticsearch.password",
+      "type": "java.lang.String",
+      "description": "Elasticsearch password"
+    }
+  ]
+}

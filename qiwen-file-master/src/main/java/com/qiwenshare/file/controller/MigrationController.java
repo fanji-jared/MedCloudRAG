@@ -1,7 +1,6 @@
 package com.qiwenshare.file.controller;
 
-import com.qiwenshare.common.util.RestResult;
-import com.qiwenshare.common.util.RestResultUtils;
+import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.file.service.DataMigrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,7 +31,7 @@ public class MigrationController {
         dataMigrationService.migrateHistoricalFiles();
         Map<String, Object> result = new HashMap<>();
         result.put("message", "迁移任务已执行完成");
-        return RestResultUtils.success(result);
+        return RestResult.success().data(result);
     }
 
     @Operation(summary = "获取迁移状态", description = "获取文件迁移状态")
@@ -40,6 +39,6 @@ public class MigrationController {
     @PreAuthorize("hasRole('admin')")
     public RestResult<DataMigrationService.MigrationStatus> getMigrationStatus() {
         DataMigrationService.MigrationStatus status = dataMigrationService.getMigrationStatus();
-        return RestResultUtils.success(status);
+        return RestResult.success().data(status);
     }
 }

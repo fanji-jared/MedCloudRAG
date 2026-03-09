@@ -245,8 +245,8 @@ public class FiletransferService implements IFiletransferService {
                     FileBean file1 = fileMapper.selectById(userFile1.getFileId());
                     if (!StringUtils.equals(fileBean.getIdentifier(), file1.getIdentifier())) {
                         log.warn("文件冲突重命名处理: {}", JSON.toJSONString(userFile1));
-                        String fileName = fileDealComp.getRepeatFileName(userFile, userFile.getFilePath());
-                        userFile.setFileName(fileName);
+                        String fileNames = fileDealComp.getRepeatFileName(userFile, userFile.getFilePath());
+                        userFile.setFileName(fileNames);
                         userFileMapper.insert(userFile);
                         fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
                     }
