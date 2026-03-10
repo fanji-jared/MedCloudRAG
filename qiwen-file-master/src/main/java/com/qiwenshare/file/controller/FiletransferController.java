@@ -48,7 +48,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Tag(name = "filetransfer", description = "该接口为文件传输接口，主要用来做文件的上传、下载和预览")
 @RestController
-@RequestMapping("/filetransfer")
+@RequestMapping("/api/filetransfer")
 public class FiletransferController {
 
     @Resource

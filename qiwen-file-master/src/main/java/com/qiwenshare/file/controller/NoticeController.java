@@ -14,7 +14,7 @@ import javax.annotation.Resource;
 
 @Tag(name = "公告管理")
 @RestController
-@RequestMapping("/notice")
+@RequestMapping("/api/notice")
 public class NoticeController {
     public static final String CURRENT_MODULE = "公告管理";
     @Resource

@@ -54,10 +54,10 @@ import java.util.Locale;
 import java.util.Scanner;
 import java.util.UUID;
 
-@Tag(name = "office", description = "该接口为Onlyoffice文件操作接口，主要用来做一些文档的编辑，浏览等。")
+@Tag(name = "office", description = "该接口为 Onlyoffice 文件操作接口，主要用来做一些文档的编辑，浏览等。")
 @RestController
 @Slf4j
-@RequestMapping({"/office"})
+@RequestMapping({"/api/office"})
 public class OfficeController {
     public static final String CURRENT_MODULE = "Onlyoffice文件操作接口";
     @Resource

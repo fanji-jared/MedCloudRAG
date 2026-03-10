@@ -21,7 +21,7 @@ import java.util.Map;
 
 @Tag(name = "系统参数管理")
 @RestController
-@RequestMapping("/param")
+@RequestMapping("/api/param")
 public class SysParamController {
     @Resource
     ISysParamService sysParamService;

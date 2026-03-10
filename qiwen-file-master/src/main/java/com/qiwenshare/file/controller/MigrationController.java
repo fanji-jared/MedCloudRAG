@@ -17,7 +17,7 @@ import java.util.Map;
 
 @Slf4j
 @RestController
-@RequestMapping("/admin/migration")
+@RequestMapping("/api/admin/migration")
 @Tag(name = "migration", description = "数据迁移管理")
 public class MigrationController {
 

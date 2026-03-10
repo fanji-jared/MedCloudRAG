@@ -29,23 +29,18 @@ import java.util.List;
  */
 @Component
 public class JwtAuthenticationTokenFilter extends OncePerRequestFilter {
-    private String[] ignoreUri = {"/user/register",
-            "/user/login",
-            "/user/checkuserlogininfo",
-            "/filetransfer/downloadfile",
-            "/filetransfer/batchDownloadFile",
-            "/filetransfer/preview",
-            "/share/sharefileList",
-            "/share/sharetype",
-            "/share/checkextractioncode",
-            "/share/checkendtime",
-            "/notice/list",
-            "/notice/detail",
-            "/param/grouplist",
-            "/v3/api-docs",
-            "/swagger-ui.html",
-            "/office/IndexServlet"
-    };
+    private static final List<String> ignoreUriList = Arrays.asList(
+            "/api/user/register",
+            "/api/user/login",
+            "/api/user/checkuserlogininfo",
+            "/api/filetransfer/downloadfile",
+            "/api/filetransfer/preview",
+            "/api/share/sharefileList",
+            "/api/share/sharetype",
+            "/api/share/checkextractioncode",
+            "/api/share/checkendtime",
+            "/error"
+    );
     private String[] antWhiteUri = {"/*.html",
             "/**/*.html",
             "/**/*.css",
@@ -77,7 +72,6 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter {
             }
         }
 
-        List<String> ignoreUriList = Arrays.asList(ignoreUri);
         if (ignoreUriList.contains(request.getRequestURI())) {
             chain.doFilter(request, response);
             return;

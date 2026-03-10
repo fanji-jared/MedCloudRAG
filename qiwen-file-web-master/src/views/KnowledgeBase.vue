@@ -396,7 +396,7 @@ export default {
       try {
         const [kbRes, fileRes] = await Promise.all([
           knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 }),
-          getFileListByPath({ filePath: '/' })
+          getFileListByPath({ fileType: '0', filePath: '/', currentPage: 1, pageCount: 100 })
         ])
         if (kbRes.code === 200) {
           this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({

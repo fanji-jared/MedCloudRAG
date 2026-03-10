@@ -30,10 +30,13 @@ public class KnowledgeBaseController {
     @GetMapping("/list")
     @Operation(summary = "获取知识库列表")
     public RestResult<Map<String, Object>> list(
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "10") Integer pageCount,
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String keyword,
             HttpSession session) {
+
+        if (currentPage == null) currentPage = 1L;
+        if (pageCount == null) pageCount = 10L;
 
         UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
         if (userLoginVo == null) {
@@ -47,12 +50,12 @@ public class KnowledgeBaseController {
             list = list.stream()
                     .filter(kb -> kb.getName().contains(keyword) || 
                             (kb.getDescription() != null && kb.getDescription().contains(keyword)))
-                    .toList();
+                    .collect(java.util.stream.Collectors.toList());
         }
 
         int total = list.size();
-        int start = (currentPage - 1) * pageCount;
-        int end = Math.min(start + pageCount, total);
+        int start = (currentPage.intValue() - 1) * pageCount.intValue();
+        int end = Math.min(start + pageCount.intValue(), total);
         List<KnowledgeBase> pageList = list.subList(start, end);
 
         Map<String, Object> result = new HashMap<>();
@@ -118,21 +121,24 @@ public class KnowledgeBaseController {
     @Operation(summary = "获取知识库文件列表")
     public RestResult<Map<String, Object>> getFiles(
             @PathVariable String kbId,
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "10") Integer pageCount,
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String status) {
+
+        if (currentPage == null) currentPage = 1L;
+        if (pageCount == null) pageCount = 10L;
 
         List<KbFileAssociation> list = knowledgeBaseService.getFilesByKbId(kbId);
 
         if (status != null && !status.isEmpty()) {
             list = list.stream()
                     .filter(f -> status.equals(f.getStatus()))
-                    .toList();
+                    .collect(java.util.stream.Collectors.toList());
         }
 
         int total = list.size();
-        int start = (currentPage - 1) * pageCount;
-        int end = Math.min(start + pageCount, total);
+        int start = (currentPage.intValue() - 1) * pageCount.intValue();
+        int end = Math.min(start + pageCount.intValue(), total);
         List<KbFileAssociation> pageList = list.subList(start, end);
 
         Map<String, Object> result = new HashMap<>();

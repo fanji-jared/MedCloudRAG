@@ -57,14 +57,17 @@ public class ChatController {
     @Operation(summary = "获取问答历史")
     public RestResult<Map<String, Object>> history(
             @RequestParam String sessionId,
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "20") Integer pageCount) {
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "20") Long pageCount) {
+
+        if (currentPage == null) currentPage = 1L;
+        if (pageCount == null) pageCount = 20L;
 
         List<ChatHistory> list = chatHistoryService.listBySessionId(sessionId);
 
         int total = list.size();
-        int start = (currentPage - 1) * pageCount;
-        int end = Math.min(start + pageCount, total);
+        int start = (currentPage.intValue() - 1) * pageCount.intValue();
+        int end = Math.min(start + pageCount.intValue(), total);
         List<ChatHistory> pageList = list.subList(start, end);
 
         Map<String, Object> result = new HashMap<>();
@@ -78,9 +81,12 @@ public class ChatController {
     @Operation(summary = "获取会话列表")
     public RestResult<Map<String, Object>> sessions(
             @RequestParam(required = false) String kbId,
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "10") Integer pageCount,
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
             HttpSession session) {
+
+        if (currentPage == null) currentPage = 1L;
+        if (pageCount == null) pageCount = 10L;
 
         UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
         if (userLoginVo == null) {
@@ -96,8 +102,8 @@ public class ChatController {
         }
 
         int total = list.size();
-        int start = (currentPage - 1) * pageCount;
-        int end = Math.min(start + pageCount, total);
+        int start = (currentPage.intValue() - 1) * pageCount.intValue();
+        int end = Math.min(start + pageCount.intValue(), total);
         List<ChatSession> pageList = list.subList(start, end);
 
         Map<String, Object> result = new HashMap<>();

@@ -14,10 +14,7 @@ module.exports = {
 			'/api': {
 				target: 'http://localhost:8080', //  本地开发环境 - 连接后台服务，协议 + IP + 端口
 				ws: true, //是否跨域
-				changeOrigin: true,
-				pathRewrite: {
-					'^/api': '/'
-				}
+				changeOrigin: true
 			}
 		}
 	},

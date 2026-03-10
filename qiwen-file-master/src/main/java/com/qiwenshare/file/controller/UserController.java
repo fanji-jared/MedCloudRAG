@@ -28,10 +28,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 
-@Tag(name = "user", description = "该接口为用户接口，主要做用户登录，注册和校验token")
+@Tag(name = "user", description = "该接口为用户接口，主要做用户登录，注册和校验 token")
 @RestController
 @Slf4j
-@RequestMapping("/user")
+@RequestMapping("/api/user")
 public class UserController {
 
     @Resource
@@ -100,7 +100,13 @@ public class UserController {
     @Operation(summary = "检查用户登录信息", description = "验证token的有效性", tags = {"user"})
     @GetMapping("/checkuserlogininfo")
     @ResponseBody
-    public RestResult<UserLoginVo> checkUserLoginInfo(@RequestHeader("token") String token) {
+    public RestResult<UserLoginVo> checkUserLoginInfo(
+            @RequestHeader(value = "token", required = false) String token) {
+        
+        if (StringUtils.isEmpty(token)) {
+            return RestResult.fail().message("用户暂未登录");
+        }
+        
         UserLoginVo userLoginVo = new UserLoginVo();
         String userId = userService.getUserIdByToken(token);
 

@@ -36,8 +36,8 @@ public class AdminController {
     @GetMapping("/users")
     @Operation(summary = "获取用户列表")
     public RestResult<Map<String, Object>> users(
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "10") Integer pageCount,
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
@@ -47,7 +47,7 @@ public class AdminController {
             return RestResult.fail().message("权限不足");
         }
 
-        Page<UserBean> page = adminService.listUsers(currentPage, pageCount, role, status, keyword);
+        Page<UserBean> page = adminService.listUsers(currentPage.intValue(), pageCount.intValue(), role, status, keyword);
 
         Map<String, Object> result = new HashMap<>();
         result.put("total", page.getTotal());
@@ -278,8 +278,8 @@ public class AdminController {
     @GetMapping("/logs")
     @Operation(summary = "获取操作日志")
     public RestResult<Map<String, Object>> logs(
-            @RequestParam(defaultValue = "1") Integer currentPage,
-            @RequestParam(defaultValue = "10") Integer pageCount,
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String operationType,
             @RequestParam(required = false) String startTime,
@@ -290,7 +290,7 @@ public class AdminController {
             return RestResult.fail().message("权限不足");
         }
 
-        Page<OperationLogBean> page = adminService.listLogs(currentPage, pageCount, userId, operationType, startTime, endTime);
+        Page<OperationLogBean> page = adminService.listLogs(currentPage.intValue(), pageCount.intValue(), userId, operationType, startTime, endTime);
 
         Map<String, Object> result = new HashMap<>();
         result.put("total", page.getTotal());

@@ -98,15 +98,15 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                 .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                 //允许匿名及登录用户访问
-                .antMatchers("/user/register",
-                        "/user/login",
-                        "/user/checkuserlogininfo",
-                        "/filetransfer/downloadfile",
-                        "/filetransfer/preview",
-                        "/share/sharefileList",
-                        "/share/sharetype",
-                        "/share/checkextractioncode",
-                        "/share/checkendtime",
+                .antMatchers("/api/user/register",
+                        "/api/user/login",
+                        "/api/user/checkuserlogininfo",
+                        "/api/filetransfer/downloadfile",
+                        "/api/filetransfer/preview",
+                        "/api/share/sharefileList",
+                        "/api/share/sharetype",
+                        "/api/share/checkextractioncode",
+                        "/api/share/checkendtime",
                         "/error/**").permitAll()
 
 //                .antMatchers(HttpMethod.GET, "/essaysort/**", "/essay/**", "/remark/**", "/user/**").permitAll()

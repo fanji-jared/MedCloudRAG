@@ -31,7 +31,7 @@ import java.util.List;
 @Tag(name = "common", description = "该接口为文件共享接口")
 @RestController
 @Slf4j
-@RequestMapping("/common")
+@RequestMapping("/api/common")
 public class CommonFileController {
 
     public static final String CURRENT_MODULE = "文件共享";
