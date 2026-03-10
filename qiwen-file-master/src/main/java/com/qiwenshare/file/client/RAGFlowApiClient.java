@@ -13,10 +13,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
 import java.io.InputStream;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Consumer;
+import java.util.*;
 
 @Slf4j
 @Component
@@ -28,7 +25,196 @@ public class RAGFlowApiClient {
     @Value("${ragflow.api.key}")
     private String ragflowApiKey;
 
+    @Value("${storage.minio.bucket:medcloud-files}")
+    private String minioBucket;
+
     private final RestTemplate restTemplate = new RestTemplate();
+
+    private HttpHeaders createHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+        return headers;
+    }
+
+    public boolean syncDocument(String docId, String kbId, String name, String minioPath, long size, String fileType, Map<String, Object> metadata) {
+        String url = ragflowUrl + "/api/v1/document/sync";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("doc_id", docId);
+        body.put("kb_id", kbId);
+        body.put("name", name);
+        body.put("url", "minio://" + minioBucket + "/" + minioPath);
+        body.put("size", size);
+        body.put("type", fileType);
+        body.put("metadata", metadata != null ? metadata : Collections.emptyMap());
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("同步文档到RAGFlow成功: docId={}, kbId={}", docId, kbId);
+                    return true;
+                }
+            }
+            log.error("同步文档到RAGFlow失败: docId={}, kbId={}, response={}", docId, kbId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("同步文档到RAGFlow异常: docId={}, kbId={}", docId, kbId, e);
+            return false;
+        }
+    }
+
+    public JSONObject syncDocumentsBatch(String kbId, List<Map<String, Object>> documents) {
+        String url = ragflowUrl + "/api/v1/document/sync/batch";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("kb_id", kbId);
+        body.put("documents", documents);
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                return JSON.parseObject(response.getBody());
+            }
+        } catch (Exception e) {
+            log.error("批量同步文档到RAGFlow异常: kbId={}", kbId, e);
+        }
+        return null;
+    }
+
+    public boolean updateSyncedDocument(String docId, String name, Map<String, Object> metadata) {
+        String url = ragflowUrl + "/api/v1/document/sync/" + docId;
+
+        Map<String, Object> body = new HashMap<>();
+        if (name != null) {
+            body.put("name", name);
+        }
+        if (metadata != null) {
+            body.put("metadata", metadata);
+        }
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("更新同步文档成功: docId={}", docId);
+                    return true;
+                }
+            }
+            log.error("更新同步文档失败: docId={}, response={}", docId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("更新同步文档异常: docId={}", docId, e);
+            return false;
+        }
+    }
+
+    public boolean deleteSyncedDocument(String docId) {
+        String url = ragflowUrl + "/api/v1/document/sync/" + docId;
+
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("删除同步文档成功: docId={}", docId);
+                    return true;
+                }
+            }
+            log.error("删除同步文档失败: docId={}, response={}", docId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("删除同步文档异常: docId={}", docId, e);
+            return false;
+        }
+    }
+
+    public JSONObject getSyncStatus(String docId) {
+        String url = ragflowUrl + "/api/v1/document/sync/status/" + docId;
+
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    return jsonResponse.getJSONObject("data");
+                }
+            }
+        } catch (Exception e) {
+            log.error("获取同步状态异常: docId={}", docId, e);
+        }
+        return null;
+    }
+
+    public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
+        String url = ragflowUrl + "/api/v1/summary";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("doc_id", docId);
+        body.put("file_url", "minio://" + minioBucket + "/" + minioPath);
+        body.put("file_type", fileType);
+        body.put("max_length", maxLength);
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    if (data != null) {
+                        return data.getString("summary");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("生成摘要异常: docId={}", docId, e);
+        }
+        return null;
+    }
+
+    public JSONObject generateNamingSuggestion(String originalName, String fileType, Map<String, Object> metadata, String summary) {
+        String url = ragflowUrl + "/api/v1/naming_suggest";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("original_name", originalName);
+        body.put("file_type", fileType);
+        body.put("metadata", metadata != null ? metadata : Collections.emptyMap());
+        if (summary != null) {
+            body.put("summary", summary);
+        }
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    return jsonResponse.getJSONObject("data");
+                }
+            }
+        } catch (Exception e) {
+            log.error("生成命名建议异常: originalName={}", originalName, e);
+        }
+        return null;
+    }
 
     public String uploadDocument(String kbId, String fileName, InputStream inputStream) {
         String url = ragflowUrl + "/v1/document/upload";
