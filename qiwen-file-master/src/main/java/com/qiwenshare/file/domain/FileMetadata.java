@@ -49,6 +49,15 @@ public class FileMetadata {
     @Column(columnDefinition = "text comment '备注'")
     private String note;
 
+    @Column(columnDefinition = "text comment '文件摘要(AI生成)'")
+    private String fileSummary;
+
+    @Column(columnDefinition = "varchar(255) comment '建议文件名(AI生成)'")
+    private String suggestedName;
+
+    @Column(columnDefinition = "varchar(50) comment '文件分类'")
+    private String fileCategory;
+
     @Column(columnDefinition = "varchar(25) comment '创建时间'")
     private String createTime;
 
