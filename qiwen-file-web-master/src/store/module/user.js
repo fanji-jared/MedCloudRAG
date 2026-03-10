@@ -62,6 +62,19 @@ export default {
 					const userData = res.data || res
 					context.commit('changeIsLogin', true)
 					
+					// 优先使用后端返回的角色
+					let role = userData.role
+					if (!role) {
+						// 管理员判断
+						if (userData.username === 'admin' || userData.userName === 'admin' || userData.email?.includes('admin')) {
+							role = 'admin'
+						} else if (userData.department) {
+							role = 'doctor'
+						} else {
+							role = 'patient'
+						}
+					}
+					
 					// 将后端用户信息转换为前端格式
 					const userInfo = {
 						userId: userData.userId,
@@ -70,7 +83,7 @@ export default {
 						telephone: userData.telephone,
 						email: userData.email,
 						department: userData.department,
-						role: this._getters.determineUserRole ? this._getters.determineUserRole(userData) : 'patient',
+						role: role,
 						storageQuota: userData.storageQuota || 10737418240,
 						usedStorage: userData.usedStorage || 0,
 						status: userData.available === 0 ? 'inactive' : 'active'

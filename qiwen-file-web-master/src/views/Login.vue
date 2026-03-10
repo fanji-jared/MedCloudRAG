@@ -333,8 +333,12 @@ export default {
 		 * 这里可以根据用户的部门、职位等字段来判断角色
 		 */
 		determineUserRole(userData) {
+			// 优先使用后端返回的角色
+			if (userData.role) {
+				return userData.role
+			}
 			// 管理员判断：可以根据用户名、邮箱或其他标识
-			if (userData.userName === 'admin' || userData.email?.includes('admin')) {
+			if (userData.username === 'admin' || userData.userName === 'admin' || userData.email?.includes('admin')) {
 				return 'admin'
 			}
 			// 医生判断：可以根据部门字段
