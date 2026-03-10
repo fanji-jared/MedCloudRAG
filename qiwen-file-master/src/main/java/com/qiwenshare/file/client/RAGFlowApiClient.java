@@ -14,6 +14,7 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.InputStream;
 import java.util.*;
+import java.util.function.Consumer;
 
 @Slf4j
 @Component

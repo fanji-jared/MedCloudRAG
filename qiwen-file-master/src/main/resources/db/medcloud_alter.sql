@@ -103,3 +103,29 @@ INSERT IGNORE INTO `system_config` (`config_group`, `config_key`, `config_value`
 ('feature', 'smart_qa', 'true', '智能问答功能开关', NOW()),
 ('feature', 'file_summary', 'true', '文件摘要功能开关', NOW()),
 ('feature', 'operation_log', 'true', '操作日志功能开关', NOW());
+
+-- ==================== 文件元数据表字段修改 ====================
+
+DROP PROCEDURE IF EXISTS add_file_metadata_columns;
+DELIMITER $$
+CREATE PROCEDURE add_file_metadata_columns()
+BEGIN
+    -- 添加 file_summary 字段
+    IF NOT EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'file_metadata' AND column_name = 'file_summary') THEN
+        ALTER TABLE `file_metadata` ADD COLUMN `file_summary` text COMMENT '文件摘要(AI生成)' AFTER `note`;
+    END IF;
+    
+    -- 添加 suggested_name 字段
+    IF NOT EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'file_metadata' AND column_name = 'suggested_name') THEN
+        ALTER TABLE `file_metadata` ADD COLUMN `suggested_name` varchar(255) DEFAULT NULL COMMENT '建议文件名(AI生成)' AFTER `file_summary`;
+    END IF;
+    
+    -- 添加 file_category 字段
+    IF NOT EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'file_metadata' AND column_name = 'file_category') THEN
+        ALTER TABLE `file_metadata` ADD COLUMN `file_category` varchar(50) DEFAULT NULL COMMENT '文件分类' AFTER `suggested_name`;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL add_file_metadata_columns();
+DROP PROCEDURE IF EXISTS add_file_metadata_columns;

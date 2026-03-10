@@ -20,10 +20,10 @@ import { get, post } from './http'
  */
 
 // 用户登录
-export const login = (p) => get('/user/login', p)
+export const login = (p) => get('/api/user/login', p)
 // 获取登录状态及用户信息
-export const checkUserLoginInfo = (p) => get('/user/checkuserlogininfo', p)
+export const checkUserLoginInfo = (p) => get('/api/user/checkuserlogininfo', p)
 // 用户注册
-export const addUser = (p) => post('/user/register', p)
+export const addUser = (p) => post('/api/user/register', p)
 // 获取微信订阅号认证状态
-export const getWeChatAuthState = (p) => get('/user/checkWxAuth', p)
+export const getWeChatAuthState = (p) => get('/api/user/checkWxAuth', p)
