@@ -46,6 +46,11 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter {
             "/**/*.css",
             "/**/*.js",
             "/swagger-ui/**",
+            "/swagger-ui.html",
+            "/v3/api-docs/**",
+            "/swagger-resources/**",
+            "/webjars/**",
+            "/doc.html",
             "/webSocket/**",
             "/error/**",};
     @Autowired
