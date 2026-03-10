@@ -26,4 +26,14 @@ public class RegisterDTO {
     @NotBlank(message = "密码不能为空")
     @Pattern(regexp = RegexConstant.PASSWORD_REGEX, message = "密码长度6-20位,不允许中文")
     private String password;
+
+    @Schema(description = "真实姓名", example = "张三")
+    @Size(max = 50, message = "真实姓名最多50位")
+    private String realName;
+
+    @Schema(description = "邮箱", example = "user@example.com")
+    private String email;
+
+    @Schema(description = "角色", example = "patient")
+    private String role;
 }
