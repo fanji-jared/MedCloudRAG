@@ -3,17 +3,17 @@ package com.qiwenshare.file.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qiwenshare.common.result.RestResult;
+import com.qiwenshare.common.util.security.JwtUser;
+import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.KbFileAssociation;
 import com.qiwenshare.file.domain.KnowledgeBase;
 import com.qiwenshare.file.service.KnowledgeBaseService;
-import com.qiwenshare.file.vo.user.UserLoginVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
-import javax.servlet.http.HttpSession;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,18 +32,17 @@ public class KnowledgeBaseController {
     public RestResult<Map<String, Object>> list(
             @RequestParam(required = false, defaultValue = "1") Long currentPage,
             @RequestParam(required = false, defaultValue = "10") Long pageCount,
-            @RequestParam(required = false) String keyword,
-            HttpSession session) {
+            @RequestParam(required = false) String keyword) {
 
         if (currentPage == null) currentPage = 1L;
         if (pageCount == null) pageCount = 10L;
 
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             return RestResult.fail().message("用户未登录");
         }
 
-        String userId = userLoginVo.getUserId();
+        String userId = jwtUser.getUserId();
         List<KnowledgeBase> list = knowledgeBaseService.listByUserId(userId);
 
         if (keyword != null && !keyword.isEmpty()) {
@@ -77,13 +76,13 @@ public class KnowledgeBaseController {
 
     @PostMapping("/create")
     @Operation(summary = "创建知识库")
-    public RestResult<KnowledgeBase> create(@RequestBody KnowledgeBase kb, HttpSession session) {
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+    public RestResult<KnowledgeBase> create(@RequestBody KnowledgeBase kb) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             return RestResult.fail().message("用户未登录");
         }
 
-        kb.setOwnerId(userLoginVo.getUserId());
+        kb.setOwnerId(jwtUser.getUserId());
         KnowledgeBase created = knowledgeBaseService.createKnowledgeBase(kb);
         return RestResult.success().data(created);
     }

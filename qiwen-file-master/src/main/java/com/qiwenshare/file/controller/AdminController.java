@@ -3,12 +3,13 @@ package com.qiwenshare.file.controller;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.common.util.security.JwtUser;
+import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.OperationLogBean;
 import com.qiwenshare.file.domain.SystemConfig;
 import com.qiwenshare.file.domain.user.UserBean;
 import com.qiwenshare.file.service.AdminService;
 import com.qiwenshare.file.service.SystemConfigService;
-import com.qiwenshare.file.vo.user.UserLoginVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +17,6 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpSession;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +40,9 @@ public class AdminController {
             @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String role,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String keyword,
-            HttpSession session) {
+            @RequestParam(required = false) String keyword) {
 
-        if (!checkAdminRole(session)) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -58,8 +57,8 @@ public class AdminController {
 
     @PostMapping("/user")
     @Operation(summary = "创建用户")
-    public RestResult<Void> createUser(@RequestBody UserBean user, HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> createUser(@RequestBody UserBean user, HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -67,15 +66,15 @@ public class AdminController {
         user.setAvailable(1);
         adminService.save(user);
 
-        logOperation(session, "创建用户", "user", "create", user.getUserId(), user.getUsername(), null, request);
+        logOperation("创建用户", "user", "create", user.getUserId(), user.getUsername(), null, request);
 
         return RestResult.success();
     }
 
     @PutMapping("/user/{userId}")
     @Operation(summary = "更新用户")
-    public RestResult<Void> updateUser(@PathVariable String userId, @RequestBody UserBean user, HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> updateUser(@PathVariable String userId, @RequestBody UserBean user, HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -99,18 +98,21 @@ public class AdminController {
         if (user.getHospital() != null) {
             existing.setHospital(user.getHospital());
         }
+        if (user.getAvailable() != null) {
+            existing.setAvailable(user.getAvailable());
+        }
 
         adminService.updateById(existing);
 
-        logOperation(session, "更新用户", "user", "update", userId, existing.getUsername(), null, request);
+        logOperation("更新用户", "user", "update", userId, existing.getUsername(), null, request);
 
         return RestResult.success();
     }
 
     @DeleteMapping("/user/{userId}")
     @Operation(summary = "删除用户")
-    public RestResult<Void> deleteUser(@PathVariable String userId, HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> deleteUser(@PathVariable String userId, HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -121,15 +123,18 @@ public class AdminController {
 
         adminService.removeById(userId);
 
-        logOperation(session, "删除用户", "user", "delete", userId, user.getUsername(), null, request);
+        logOperation("删除用户", "user", "delete", userId, user.getUsername(), null, request);
 
         return RestResult.success();
     }
 
     @PutMapping("/user/{userId}/role")
     @Operation(summary = "更新用户角色")
-    public RestResult<Void> updateRole(@PathVariable String userId, @RequestBody Map<String, String> request, HttpSession session, HttpServletRequest httpRequest) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> updateUserRole(
+            @PathVariable String userId,
+            @RequestBody Map<String, String> request,
+            HttpServletRequest httpRequest) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -142,33 +147,35 @@ public class AdminController {
         user.setRole(role);
         adminService.updateById(user);
 
-        logOperation(session, "更新用户角色", "user", "update_role", userId, user.getUsername(), "role: " + role, httpRequest);
+        logOperation("更新用户角色", "user", "update_role", userId, user.getUsername(), "role: " + role, httpRequest);
 
         return RestResult.success();
     }
 
     @PutMapping("/user/{userId}/quota")
     @Operation(summary = "更新用户配额")
-    public RestResult<Void> updateQuota(@PathVariable String userId, @RequestBody Map<String, Long> request, HttpSession session, HttpServletRequest httpRequest) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> updateUserQuota(
+            @PathVariable String userId,
+            @RequestBody Map<String, Object> request,
+            HttpServletRequest httpRequest) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
-        Long storageQuota = request.get("storageQuota");
         UserBean user = adminService.getById(userId);
         if (user == null) {
             return RestResult.fail().message("用户不存在");
         }
 
-        logOperation(session, "更新用户配额", "user", "update_quota", userId, user.getUsername(), "quota: " + storageQuota, httpRequest);
+        logOperation("更新用户配额", "user", "update_quota", userId, user.getUsername(), request.toString(), httpRequest);
 
         return RestResult.success();
     }
 
     @GetMapping("/monitor")
     @Operation(summary = "获取系统监控数据")
-    public RestResult<Map<String, Object>> monitor(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> monitor() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -178,8 +185,8 @@ public class AdminController {
 
     @GetMapping("/statistics/storage")
     @Operation(summary = "获取存储统计")
-    public RestResult<Map<String, Object>> storageStatistics(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> storageStatistics() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -189,8 +196,8 @@ public class AdminController {
 
     @GetMapping("/statistics/users")
     @Operation(summary = "获取用户统计")
-    public RestResult<Map<String, Object>> userStatistics(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> userStatistics() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -200,8 +207,8 @@ public class AdminController {
 
     @GetMapping("/statistics/knowledge")
     @Operation(summary = "获取知识库统计")
-    public RestResult<Map<String, Object>> knowledgeStatistics(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> knowledgeStatistics() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -211,8 +218,8 @@ public class AdminController {
 
     @GetMapping("/config")
     @Operation(summary = "获取系统配置")
-    public RestResult<Map<String, String>> config(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, String>> config() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -222,22 +229,22 @@ public class AdminController {
 
     @PutMapping("/config")
     @Operation(summary = "更新系统配置")
-    public RestResult<Void> updateConfig(@RequestBody Map<String, String> configs, HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> updateConfig(@RequestBody Map<String, String> configs, HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
         adminService.updateConfigs(configs);
 
-        logOperation(session, "更新系统配置", "system", "update_config", null, null, configs.toString(), request);
+        logOperation("更新系统配置", "system", "update_config", null, null, configs.toString(), request);
 
         return RestResult.success();
     }
 
     @GetMapping("/config/ragflow")
     @Operation(summary = "获取RAGFlow配置")
-    public RestResult<Map<String, String>> ragflowConfig(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, String>> ragflowConfig() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -247,8 +254,8 @@ public class AdminController {
 
     @PutMapping("/config/ragflow")
     @Operation(summary = "更新RAGFlow配置")
-    public RestResult<Void> updateRagflowConfig(@RequestBody Map<String, String> configs, HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Void> updateRagflowConfig(@RequestBody Map<String, String> configs, HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -256,15 +263,15 @@ public class AdminController {
             systemConfigService.setConfigValue("ragflow", entry.getKey(), entry.getValue());
         }
 
-        logOperation(session, "更新RAGFlow配置", "system", "update_ragflow_config", null, null, configs.toString(), request);
+        logOperation("更新RAGFlow配置", "system", "update_ragflow_config", null, null, configs.toString(), request);
 
         return RestResult.success();
     }
 
     @PostMapping("/config/ragflow/test")
     @Operation(summary = "测试RAGFlow连接")
-    public RestResult<Map<String, Object>> testRagflowConnection(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> testRagflowConnection() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -283,10 +290,9 @@ public class AdminController {
             @RequestParam(required = false) String userId,
             @RequestParam(required = false) String operationType,
             @RequestParam(required = false) String startTime,
-            @RequestParam(required = false) String endTime,
-            HttpSession session) {
+            @RequestParam(required = false) String endTime) {
 
-        if (!checkAdminRole(session)) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -304,10 +310,9 @@ public class AdminController {
     public RestResult<String> exportLogs(
             @RequestParam String startTime,
             @RequestParam String endTime,
-            @RequestParam(defaultValue = "excel") String format,
-            HttpSession session) {
+            @RequestParam(defaultValue = "excel") String format) {
 
-        if (!checkAdminRole(session)) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
@@ -317,12 +322,12 @@ public class AdminController {
 
     @PostMapping("/backup")
     @Operation(summary = "创建备份")
-    public RestResult<Map<String, Object>> createBackup(HttpSession session, HttpServletRequest request) {
-        if (!checkAdminRole(session)) {
+    public RestResult<Map<String, Object>> createBackup(HttpServletRequest request) {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
-        logOperation(session, "创建备份", "system", "backup", null, null, null, request);
+        logOperation("创建备份", "system", "backup", null, null, null, request);
 
         Map<String, Object> result = new HashMap<>();
         result.put("backupId", "backup_" + System.currentTimeMillis());
@@ -334,29 +339,33 @@ public class AdminController {
 
     @GetMapping("/backup/list")
     @Operation(summary = "获取备份列表")
-    public RestResult<List<Map<String, Object>>> backupList(HttpSession session) {
-        if (!checkAdminRole(session)) {
+    public RestResult<List<Map<String, Object>>> backupList() {
+        if (!checkAdminRole()) {
             return RestResult.fail().message("权限不足");
         }
 
         return RestResult.success().data(List.of());
     }
 
-    private boolean checkAdminRole(HttpSession session) {
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+    private boolean checkAdminRole() {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             return false;
         }
-        return "admin".equals(userLoginVo.getRole());
+        UserBean user = adminService.getById(jwtUser.getUserId());
+        if (user == null) {
+            return false;
+        }
+        return "admin".equals(user.getRole());
     }
 
-    private void logOperation(HttpSession session, String operation, String module, String operationType,
+    private void logOperation(String operation, String module, String operationType,
                               String targetId, String targetName, String details, HttpServletRequest request) {
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo != null) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser != null) {
             adminService.logOperation(
-                    userLoginVo.getUserId(),
-                    userLoginVo.getUsername(),
+                    jwtUser.getUserId(),
+                    jwtUser.getUsername(),
                     operation,
                     operationType,
                     module,

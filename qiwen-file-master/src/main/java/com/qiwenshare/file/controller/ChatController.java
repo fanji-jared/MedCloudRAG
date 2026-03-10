@@ -1,11 +1,12 @@
 package com.qiwenshare.file.controller;
 
 import com.qiwenshare.common.result.RestResult;
+import com.qiwenshare.common.util.security.JwtUser;
+import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.ChatHistory;
 import com.qiwenshare.file.domain.ChatSession;
 import com.qiwenshare.file.service.ChatHistoryService;
 import com.qiwenshare.file.service.ChatService;
-import com.qiwenshare.file.vo.user.UserLoginVo;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import javax.annotation.Resource;
-import javax.servlet.http.HttpSession;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,9 +33,9 @@ public class ChatController {
 
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(summary = "提交问题（流式响应）")
-    public SseEmitter chat(@RequestBody Map<String, String> request, HttpSession session) {
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+    public SseEmitter chat(@RequestBody Map<String, String> request) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             SseEmitter emitter = new SseEmitter();
             try {
                 emitter.send(SseEmitter.event().name("error").data("用户未登录"));
@@ -50,7 +50,7 @@ public class ChatController {
         String kbId = request.get("kbId");
         String question = request.get("question");
 
-        return chatService.chat(sessionId, kbId, question, userLoginVo.getUserId());
+        return chatService.chat(sessionId, kbId, question, jwtUser.getUserId());
     }
 
     @GetMapping("/history")
@@ -82,18 +82,17 @@ public class ChatController {
     public RestResult<Map<String, Object>> sessions(
             @RequestParam(required = false) String kbId,
             @RequestParam(required = false, defaultValue = "1") Long currentPage,
-            @RequestParam(required = false, defaultValue = "10") Long pageCount,
-            HttpSession session) {
+            @RequestParam(required = false, defaultValue = "10") Long pageCount) {
 
         if (currentPage == null) currentPage = 1L;
         if (pageCount == null) pageCount = 10L;
 
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             return RestResult.fail().message("用户未登录");
         }
 
-        String userId = userLoginVo.getUserId();
+        String userId = jwtUser.getUserId();
         List<ChatSession> list;
         if (kbId != null && !kbId.isEmpty()) {
             list = chatService.listByUserIdAndKbId(userId, kbId);
@@ -115,16 +114,16 @@ public class ChatController {
 
     @PostMapping("/session")
     @Operation(summary = "创建会话")
-    public RestResult<ChatSession> createSession(@RequestBody Map<String, String> request, HttpSession session) {
-        UserLoginVo userLoginVo = (UserLoginVo) session.getAttribute("userLoginVo");
-        if (userLoginVo == null) {
+    public RestResult<ChatSession> createSession(@RequestBody Map<String, String> request) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
             return RestResult.fail().message("用户未登录");
         }
 
         String kbId = request.get("kbId");
         String title = request.get("title");
 
-        ChatSession chatSession = chatService.createSession(userLoginVo.getUserId(), kbId, title);
+        ChatSession chatSession = chatService.createSession(jwtUser.getUserId(), kbId, title);
         return RestResult.success().data(chatSession);
     }
 
