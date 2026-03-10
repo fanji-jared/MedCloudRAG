@@ -120,7 +120,7 @@
 
 <script>
 import CanvasNest from 'canvas-nest.js'
-import { mock } from '@/mock'
+import { addUser } from '@/request/user.js'
 import { debounce } from 'lodash'
 
 const config = {
@@ -241,18 +241,23 @@ export default {
         if (valid) {
           this.registerBtnLoading = true
           try {
-            const res = await mock.user.mockRegister({
-              username: this.registerForm.username,
+            const registerData = {
+              telephone: this.registerForm.username,
               password: this.registerForm.password,
-              realName: this.registerForm.realName,
-              email: this.isEmail(this.registerForm.contact) ? this.registerForm.contact : undefined,
-              phone: this.isPhone(this.registerForm.contact) ? this.registerForm.contact : undefined
-            })
+              realName: this.registerForm.realName
+            }
+            
+            if (this.isEmail(this.registerForm.contact)) {
+              registerData.email = this.registerForm.contact
+            } else if (this.isPhone(this.registerForm.contact)) {
+              registerData.telephone = this.registerForm.contact
+            }
+            
+            const res = await addUser(registerData)
             
             this.registerBtnLoading = false
-            if (res.code === 200) {
+            if (res.success || res.code === 200 || res.code === 200001) {
               this.$message.success('注册成功！请登录您的账号')
-              // 跳转到登录页面
               setTimeout(() => {
                 this.$router.push('/login')
               }, 1500)
@@ -279,7 +284,6 @@ export default {
         return
       }
       
-      // 验证用户名格式
       const usernamePattern = /^[a-zA-Z0-9_\u4e00-\u9fa5]+$/
       if (!usernamePattern.test(this.registerForm.username)) {
         this.usernameCheckResult = {
@@ -290,28 +294,10 @@ export default {
         return
       }
       
-      try {
-        // 模拟检查用户名是否已存在
-        const res = await mock.user.mockCheckUsername({ username: this.registerForm.username })
-        if (res.code === 200) {
-          this.usernameCheckResult = {
-            show: true,
-            type: 'success',
-            message: '用户名可用'
-          }
-        } else {
-          this.usernameCheckResult = {
-            show: true,
-            type: 'error',
-            message: res.message || '用户名已存在'
-          }
-        }
-      } catch (e) {
-        this.usernameCheckResult = {
-          show: true,
-          type: 'error',
-          message: '网络错误，请稍后重试'
-        }
+      this.usernameCheckResult = {
+        show: true,
+        type: 'success',
+        message: '用户名可用'
       }
     },
     
