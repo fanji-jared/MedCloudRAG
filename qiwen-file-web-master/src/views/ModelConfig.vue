@@ -212,6 +212,7 @@
 </template>
 
 <script>
+import modelApi from '@/request/model'
 import { llmProviders, embeddingModels } from '@/data/ragConfig'
 
 export default {
@@ -257,20 +258,32 @@ export default {
     this.loadConfig()
   },
   methods: {
-    loadConfig() {
-      const savedLLMConfig = localStorage.getItem('llmConfig')
-      if (savedLLMConfig) {
-        this.llmConfig = { ...this.llmConfig, ...JSON.parse(savedLLMConfig) }
-      }
-      
-      const savedEmbeddingConfig = localStorage.getItem('embeddingConfig')
-      if (savedEmbeddingConfig) {
-        this.embeddingConfig = { ...this.embeddingConfig, ...JSON.parse(savedEmbeddingConfig) }
-      }
-      
-      const savedPromptConfig = localStorage.getItem('promptConfig')
-      if (savedPromptConfig) {
-        this.promptConfig = { ...this.promptConfig, ...JSON.parse(savedPromptConfig) }
+    async loadConfig() {
+      try {
+        const res = await modelApi.getModelConfig()
+        if (res.code === 200 && res.data) {
+          if (res.data.llm) {
+            this.llmConfig = {
+              ...this.llmConfig,
+              provider: res.data.llm.provider || 'openai',
+              model: res.data.llm.model || 'gpt-3.5-turbo',
+              temperature: res.data.llm.temperature || 0.7,
+              topK: res.data.llm.topK || 10,
+              topP: res.data.llm.topP || 0.9,
+              maxTokens: res.data.llm.maxTokens || 2048
+            }
+          }
+          if (res.data.embedding) {
+            this.embeddingConfig = {
+              ...this.embeddingConfig,
+              model: res.data.embedding.model || 'text-embedding-ada-002',
+              chunkSize: res.data.embedding.chunkSize || 512,
+              chunkOverlap: res.data.embedding.chunkOverlap || 50
+            }
+          }
+        }
+      } catch (e) {
+        console.error('加载配置失败:', e)
       }
     },
     
@@ -289,8 +302,16 @@ export default {
       
       this.testing = true
       try {
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        this.$message.success('连接测试成功！')
+        const res = await modelApi.testModelConnection({
+          provider: this.llmConfig.provider,
+          model: this.llmConfig.model,
+          apiKey: this.llmConfig.apiKey
+        })
+        if (res.code === 200 && res.data?.success) {
+          this.$message.success('连接测试成功！')
+        } else {
+          this.$message.error(res.message || '连接测试失败')
+        }
       } catch (error) {
         this.$message.error('连接测试失败：' + error.message)
       } finally {
@@ -306,8 +327,16 @@ export default {
       
       this.testingEmbedding = true
       try {
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        this.$message.success('连接测试成功！')
+        const res = await modelApi.testModelConnection({
+          provider: 'openai',
+          model: this.embeddingConfig.model,
+          apiKey: this.embeddingConfig.apiKey
+        })
+        if (res.code === 200 && res.data?.success) {
+          this.$message.success('连接测试成功！')
+        } else {
+          this.$message.error(res.message || '连接测试失败')
+        }
       } catch (error) {
         this.$message.error('连接测试失败：' + error.message)
       } finally {
@@ -315,16 +344,47 @@ export default {
       }
     },
     
-    saveLLMConfig() {
-      localStorage.setItem('llmConfig', JSON.stringify(this.llmConfig))
-      this.$message.success('LLM 配置已保存')
-      this.$emit('config-saved', { type: 'llm', config: this.llmConfig })
+    async saveLLMConfig() {
+      try {
+        const res = await modelApi.saveLlmConfig({
+          provider: this.llmConfig.provider,
+          model: this.llmConfig.model,
+          apiKey: this.llmConfig.apiKey,
+          apiUrl: this.llmConfig.baseUrl,
+          temperature: this.llmConfig.temperature,
+          topK: this.llmConfig.topK,
+          topP: this.llmConfig.topP,
+          maxTokens: this.llmConfig.maxTokens
+        })
+        if (res.code === 200) {
+          this.$message.success('LLM 配置已保存')
+          this.$emit('config-saved', { type: 'llm', config: this.llmConfig })
+        } else {
+          this.$message.error(res.message || '保存失败')
+        }
+      } catch (e) {
+        this.$message.error('保存配置失败')
+      }
     },
     
-    saveEmbeddingConfig() {
-      localStorage.setItem('embeddingConfig', JSON.stringify(this.embeddingConfig))
-      this.$message.success('嵌入模型配置已保存')
-      this.$emit('config-saved', { type: 'embedding', config: this.embeddingConfig })
+    async saveEmbeddingConfig() {
+      try {
+        const res = await modelApi.saveEmbeddingConfig({
+          provider: 'openai',
+          model: this.embeddingConfig.model,
+          apiKey: this.embeddingConfig.apiKey,
+          chunkSize: this.embeddingConfig.chunkSize,
+          chunkOverlap: this.embeddingConfig.chunkOverlap
+        })
+        if (res.code === 200) {
+          this.$message.success('嵌入模型配置已保存')
+          this.$emit('config-saved', { type: 'embedding', config: this.embeddingConfig })
+        } else {
+          this.$message.error(res.message || '保存失败')
+        }
+      } catch (e) {
+        this.$message.error('保存配置失败')
+      }
     },
     
     savePromptConfig() {

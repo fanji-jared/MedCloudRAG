@@ -474,7 +474,7 @@
 </template>
 
 <script>
-import { userList, operationLogs, systemMonitor } from '@/data/mockData'
+import adminApi from '@/request/admin'
 
 export default {
   name: 'Admin',
@@ -483,7 +483,19 @@ export default {
       activeTab: 'users',
       users: [],
       logs: [],
-      systemMonitor: {},
+      systemMonitor: {
+        cpuUsage: 0,
+        memoryUsage: 0,
+        diskUsage: 0,
+        networkIn: 0,
+        networkOut: 0,
+        uptime: '-',
+        lastBackupTime: '-',
+        activeSessions: 0,
+        totalUsers: 0,
+        totalFiles: 0,
+        totalStorage: 0
+      },
       sysConfig: {},
       editingUser: null,
       newQuota: 10,
@@ -514,7 +526,7 @@ export default {
       let filtered = this.users
       if (this.userSearchQuery) {
         filtered = filtered.filter(u =>
-          u[this.userSearchField].includes(this.userSearchQuery)
+          (u[this.userSearchField] || '').includes(this.userSearchQuery)
         )
       }
       if (this.userRoleFilter) {
@@ -526,31 +538,102 @@ export default {
       let filtered = this.logs
       if (this.logSearchQuery) {
         filtered = filtered.filter(l =>
-          l.username.includes(this.logSearchQuery) ||
-          l.operation.includes(this.logSearchQuery)
+          (l.username || '').includes(this.logSearchQuery) ||
+          (l.operation || '').includes(this.logSearchQuery)
         )
       }
       return filtered
     }
   },
   methods: {
-    loadData() {
-      this.users = JSON.parse(JSON.stringify(userList))
-      this.logs = JSON.parse(JSON.stringify(operationLogs))
-      this.systemMonitor = JSON.parse(JSON.stringify(systemMonitor))
-      this.sysConfig = {
-        minioUrl: 'http://minio.example.com:9000',
-        ragflowUrl: 'http://ragflow.example.com:9380',
-        ragflowApiKey: 'aeafe8de-4d3a-459e-ae5b-xxxx',
-        ollamaUrl: 'http://ollama.example.com:11434',
-        ollamaModel: 'llama2',
-        topK: 5,
-        promptTemplate: '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
-        maxUploadSizeMB: 100,
-        storageQuotaDefaultGB: 10,
-        tokenExpirationHours: 24,
-        emailEnabled: true,
-        wechatEnabled: false
+    async loadData() {
+      await this.loadUsers()
+      await this.loadLogs()
+      await this.loadMonitor()
+      await this.loadConfig()
+    },
+    async loadUsers() {
+      try {
+        const res = await adminApi.getUserList({ currentPage: 1, pageCount: 100 })
+        if (res.code === 200) {
+          this.users = (res.data.list || []).map(u => ({
+            id: u.userId,
+            username: u.username,
+            realName: u.realName || u.username,
+            email: u.email || '',
+            phone: u.telephone || '',
+            role: u.role || 'patient',
+            storageQuota: u.storageQuota || 0,
+            usedStorage: u.useStorage || 0,
+            status: u.available === 1 ? 'active' : 'inactive'
+          }))
+        }
+      } catch (e) {
+        console.error('加载用户列表失败', e)
+      }
+    },
+    async loadLogs() {
+      try {
+        const res = await adminApi.getLogs({ currentPage: 1, pageCount: 100 })
+        if (res.code === 200) {
+          this.logs = (res.data.list || []).map(l => ({
+            id: l.logId,
+            username: l.username,
+            operation: l.operation,
+            module: l.module,
+            details: l.details || '',
+            status: l.status || 'success',
+            ipAddress: l.ipAddress || '-',
+            timestamp: l.operationTime || '-'
+          }))
+        }
+      } catch (e) {
+        console.error('加载操作日志失败', e)
+      }
+    },
+    async loadMonitor() {
+      try {
+        const res = await adminApi.getMonitor()
+        if (res.code === 200) {
+          this.systemMonitor = {
+            cpuUsage: res.data.cpuUsage || 0,
+            memoryUsage: res.data.memoryUsage || 0,
+            diskUsage: res.data.diskUsage || 0,
+            networkIn: res.data.networkIn || 0,
+            networkOut: res.data.networkOut || 0,
+            uptime: res.data.uptime || '-',
+            lastBackupTime: res.data.lastBackupTime || '-',
+            activeSessions: res.data.activeSessions || 0,
+            totalUsers: res.data.totalUsers || 0,
+            totalFiles: res.data.totalFiles || 0,
+            totalStorage: res.data.totalStorage || 0
+          }
+        }
+      } catch (e) {
+        console.error('加载系统监控数据失败', e)
+      }
+    },
+    async loadConfig() {
+      try {
+        const res = await adminApi.getConfig()
+        if (res.code === 200) {
+          this.sysConfig = {
+            minioUrl: res.data.minioUrl || '',
+            ragflowUrl: res.data.ragflowUrl || '',
+            ragflowApiKey: res.data.ragflowApiKey || '',
+            ollamaUrl: res.data.ollamaUrl || '',
+            ollamaModel: res.data.ollamaModel || 'llama2',
+            topK: parseInt(res.data.topK) || 5,
+            promptTemplate: res.data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
+            maxUploadSizeMB: parseInt(res.data.maxUploadSizeMB) || 100,
+            storageQuotaDefaultGB: parseInt(res.data.storageQuotaDefaultGB) || 10,
+            tokenExpirationHours: parseInt(res.data.tokenExpirationHours) || 24,
+            emailEnabled: res.data.emailEnabled === 'true',
+            wechatEnabled: res.data.wechatEnabled === 'true'
+          }
+        }
+      } catch (e) {
+        console.error('加载系统配置失败', e)
       }
     },
     getSearchFieldLabel(field) {
@@ -587,48 +670,73 @@ export default {
       }
       this.addUserDialogVisible = true
     },
-    createUser() {
-      const maxId = Math.max(...this.users.map(u => u.id), 0)
-      const newUser = {
-        id: maxId + 1,
-        username: this.newUserForm.username,
-        realName: this.newUserForm.realName,
-        email: this.newUserForm.email,
-        phone: this.newUserForm.phone,
-        role: this.newUserForm.role,
-        storageQuota: this.newUserForm.storageQuota * 1024 * 1024 * 1024,
-        usedStorage: 0,
-        status: 'active'
+    async createUser() {
+      try {
+        const res = await adminApi.createUser({
+          username: this.newUserForm.username,
+          password: this.newUserForm.password,
+          realName: this.newUserForm.realName,
+          email: this.newUserForm.email,
+          telephone: this.newUserForm.phone,
+          role: this.newUserForm.role,
+          storageQuota: this.newUserForm.storageQuota * 1024 * 1024 * 1024
+        })
+        if (res.code === 200) {
+          this.$message.success('用户创建成功')
+          this.addUserDialogVisible = false
+          this.loadUsers()
+        } else {
+          this.$message.error(res.message || '创建失败')
+        }
+      } catch (e) {
+        this.$message.error('创建用户失败')
       }
-      this.users.push(newUser)
-      this.$message.success('用户创建成功')
-      this.addUserDialogVisible = false
-      this.newUserForm = {}
     },
     editUser(user) {
       this.editingUser = JSON.parse(JSON.stringify(user))
       this.editUserDialogVisible = true
     },
-    saveUserEdit() {
-      const index = this.users.findIndex(u => u.id === this.editingUser.id)
-      if (index > -1) {
-        this.users[index] = this.editingUser
+    async saveUserEdit() {
+      try {
+        const res = await adminApi.updateUser(this.editingUser.id, {
+          realName: this.editingUser.realName,
+          email: this.editingUser.email,
+          telephone: this.editingUser.phone
+        })
+        if (res.code === 200) {
+          if (this.editingUser.role) {
+            await adminApi.updateUserRole(this.editingUser.id, { role: this.editingUser.role })
+          }
+          this.$message.success('用户信息已更新')
+          this.editUserDialogVisible = false
+          this.loadUsers()
+        } else {
+          this.$message.error(res.message || '更新失败')
+        }
+      } catch (e) {
+        this.$message.error('更新用户失败')
       }
-      this.$message.success('用户信息已更新')
-      this.editUserDialogVisible = false
     },
     modifyQuota(user) {
       this.editingUser = user
       this.newQuota = user.storageQuota / 1024 / 1024 / 1024
       this.quotaDialogVisible = true
     },
-    saveQuota() {
-      const index = this.users.findIndex(u => u.id === this.editingUser.id)
-      if (index > -1) {
-        this.users[index].storageQuota = this.newQuota * 1024 * 1024 * 1024
+    async saveQuota() {
+      try {
+        const res = await adminApi.updateUserQuota(this.editingUser.id, {
+          storageQuota: this.newQuota * 1024 * 1024 * 1024
+        })
+        if (res.code === 200) {
+          this.$message.success('存储配额已更新为 ' + this.newQuota + ' GB')
+          this.quotaDialogVisible = false
+          this.loadUsers()
+        } else {
+          this.$message.error(res.message || '更新失败')
+        }
+      } catch (e) {
+        this.$message.error('更新配额失败')
       }
-      this.$message.success('存储配额已更新为 ' + this.newQuota + ' GB')
-      this.quotaDialogVisible = false
     },
     batchAssignQuota() {
       this.batchQuotaValue = 10
@@ -645,18 +753,24 @@ export default {
       this.batchQuotaDialogVisible = false
       this.selectedUsers = []
     },
-    deleteUser(user) {
+    async deleteUser(user) {
       this.$confirm(`删除用户"${user.username}"后：\n\n• 保留用户已添加的所有文件和知识库\n• 释放的存储配额将回收\n• 无法恢复用户账户和相关记录\n\n是否继续删除?`, '删除用户警告', {
         confirmButtonText: '确定删除',
         cancelButtonText: '取消',
         type: 'warning',
         dangerouslyUseHTMLString: false
-      }).then(() => {
-        const index = this.users.indexOf(user)
-        if (index > -1) {
-          this.users.splice(index, 1)
+      }).then(async () => {
+        try {
+          const res = await adminApi.deleteUser(user.id)
+          if (res.code === 200) {
+            this.$message.success('用户已删除')
+            this.loadUsers()
+          } else {
+            this.$message.error(res.message || '删除失败')
+          }
+        } catch (e) {
+          this.$message.error('删除用户失败')
         }
-        this.$message.success('用户已删除')
       }).catch(() => {})
     },
     getProgressColor(value) {
@@ -664,29 +778,63 @@ export default {
       if (value < 80) return '#e6a23c'
       return '#f56c6c'
     },
-    createBackup() {
+    async createBackup() {
       this.$confirm('确定创建备份吗？', '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'info'
-      }).then(() => {
-        this.$message.success('备份已启动，请稍候...')
-        setTimeout(() => {
-          this.$message.success('备份创建成功')
-        }, 2000)
+      }).then(async () => {
+        try {
+          const res = await adminApi.createBackup()
+          if (res.code === 200) {
+            this.$message.success('备份已启动，请稍候...')
+          } else {
+            this.$message.error(res.message || '备份失败')
+          }
+        } catch (e) {
+          this.$message.error('创建备份失败')
+        }
       }).catch(() => {})
     },
-    viewBackupRecords() {
-      this.$message.info('查看备份记录功能')
+    async viewBackupRecords() {
+      try {
+        const res = await adminApi.getBackupList()
+        if (res.code === 200) {
+          this.$message.info('备份记录：' + (res.data?.length || 0) + ' 条')
+        }
+      } catch (e) {
+        this.$message.error('获取备份记录失败')
+      }
     },
-    refreshMonitor() {
+    async refreshMonitor() {
       this.$message.loading('正在刷新数据...')
-      setTimeout(() => {
-        this.$message.success('数据已刷新')
-      }, 1000)
+      await this.loadMonitor()
+      this.$message.success('数据已刷新')
     },
-    saveConfig() {
-      this.$message.success('系统配置已保存')
+    async saveConfig() {
+      try {
+        const res = await adminApi.updateConfig({
+          minioUrl: this.sysConfig.minioUrl,
+          ragflowUrl: this.sysConfig.ragflowUrl,
+          ragflowApiKey: this.sysConfig.ragflowApiKey,
+          ollamaUrl: this.sysConfig.ollamaUrl,
+          ollamaModel: this.sysConfig.ollamaModel,
+          topK: String(this.sysConfig.topK),
+          promptTemplate: this.sysConfig.promptTemplate,
+          maxUploadSizeMB: String(this.sysConfig.maxUploadSizeMB),
+          storageQuotaDefaultGB: String(this.sysConfig.storageQuotaDefaultGB),
+          tokenExpirationHours: String(this.sysConfig.tokenExpirationHours),
+          emailEnabled: String(this.sysConfig.emailEnabled),
+          wechatEnabled: String(this.sysConfig.wechatEnabled)
+        })
+        if (res.code === 200) {
+          this.$message.success('系统配置已保存')
+        } else {
+          this.$message.error(res.message || '保存失败')
+        }
+      } catch (e) {
+        this.$message.error('保存配置失败')
+      }
     },
     resetConfig() {
       this.loadData()

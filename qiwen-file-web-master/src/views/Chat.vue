@@ -105,10 +105,13 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import chatApi from '@/request/chat'
+import knowledgeApi from '@/request/knowledge'
 import SessionList from '@/components/chat/SessionList.vue'
 import MessageList from '@/components/chat/MessageList.vue'
 import { mockStreamResponse } from '@/utils/sse'
+
+import { mapGetters } from 'vuex'
 
 export default {
   name: 'Chat',
@@ -136,6 +139,7 @@ export default {
     }
   },
   computed: {
+    ...mapGetters(['userInfo']),
     currentMessages() {
       return this.messages[this.currentSessionId] || []
     }
@@ -144,19 +148,26 @@ export default {
     async loadData() {
       try {
         const [kbRes, sessionRes] = await Promise.all([
-          mock.knowledgeBase.mockGetKbList(),
-          mock.chat.mockGetSessions()
+          knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 }),
+          chatApi.getSessions({})
         ])
         
         if (kbRes.code === 200) {
-          this.knowledgeBaseList = kbRes.data.list
+          this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
+            ...kb,
+            id: kb.kbId
+          }))
           if (this.knowledgeBaseList.length > 0) {
             this.selectedKB = this.knowledgeBaseList[0].id
           }
         }
         
         if (sessionRes.code === 200) {
-          this.sessions = sessionRes.data.list || []
+          this.sessions = (sessionRes.data.list || []).map(s => ({
+            ...s,
+            id: s.sessionId,
+            kbId: s.kbId
+          }))
           if (this.sessions.length > 0) {
             this.currentSessionId = this.sessions[0].id
             await this.loadSessionMessages(this.currentSessionId)
@@ -169,22 +180,26 @@ export default {
     
     async loadSessionMessages(sessionId) {
       try {
-        const res = await mock.chat.mockGetChatHistory({ sessionId })
+        const res = await chatApi.getChatHistory({ sessionId: sessionId, currentPage: 1, pageCount: 100 })
         if (res.code === 200) {
-          const messages = (res.data.list || []).map(chat => ({
-            id: chat.id,
-            role: 'user',
-            content: chat.question,
-            timestamp: chat.timestamp
-          })).concat((res.data.list || []).map(chat => ({
-            id: `answer_${chat.id}`,
-            role: 'assistant',
-            content: chat.answer,
-            sources: chat.sources,
-            timestamp: chat.timestamp,
-            feedback: chat.helpful ? 'like' : null
-          }))).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
-          
+          const messages = []
+          const historyList = res.data.list || []
+          for (const chat of historyList) {
+            messages.push({
+              id: `q_${chat.chatId}`,
+              role: 'user',
+              content: chat.question,
+              timestamp: chat.createTime
+            })
+            messages.push({
+              id: `a_${chat.chatId}`,
+              role: 'assistant',
+              content: chat.answer,
+              sources: chat.sources,
+              timestamp: chat.createTime,
+              feedback: chat.helpful ? 'like' : null
+            })
+          }
           this.$set(this.messages, sessionId, messages)
         }
       } catch (e) {
@@ -192,21 +207,27 @@ export default {
       }
     },
     
-    createSession() {
+    async createSession() {
       const newSession = {
-        id: `session_${Date.now()}`,
         title: '新对话',
-        kbId: this.selectedKB,
-        kbName: this.knowledgeBaseList.find(k => k.id === this.selectedKB)?.name || '',
-        createTime: new Date().toISOString(),
-        updateTime: new Date().toISOString()
+        kbId: this.selectedKB
       }
       
-      this.sessions.unshift(newSession)
-      this.currentSessionId = newSession.id
-      this.$set(this.messages, newSession.id, [])
-      
-      mock.chat.mockCreateSession(newSession)
+      try {
+        const res = await chatApi.createSession(newSession)
+        if (res.code === 200) {
+          const session = {
+            ...res.data,
+            id: res.data.sessionId,
+            kbId: res.data.kbId
+          }
+          this.sessions.unshift(session)
+          this.currentSessionId = session.id
+          this.$set(this.messages, session.id, [])
+        }
+      } catch (e) {
+        this.$message.error('创建对话失败')
+      }
     },
     
     selectSession(session) {
@@ -219,7 +240,7 @@ export default {
     
     async deleteSession(session) {
       try {
-        await mock.chat.mockDeleteSession({ sessionId: session.id })
+        await chatApi.deleteSession(session.id)
         this.sessions = this.sessions.filter(s => s.id !== session.id)
         this.$delete(this.messages, session.id)
         
@@ -233,15 +254,25 @@ export default {
     },
     
     async renameSession({ session, newTitle }) {
-      session.title = newTitle
-      session.updateTime = new Date().toISOString()
-      this.$message.success('重命名成功')
+      try {
+        await chatApi.updateSessionTitle(session.id, { title: newTitle })
+        session.title = newTitle
+        session.updateTime = new Date().toISOString()
+        this.$message.success('重命名成功')
+      } catch (e) {
+        this.$message.error('重命名失败')
+      }
     },
     
-    pinSession(session) {
-      session.pinned = !session.pinned
-      session.updateTime = new Date().toISOString()
-      this.$message.success(session.pinned ? '已置顶' : '已取消置顶')
+    async pinSession(session) {
+      try {
+        await chatApi.updateSessionPinned(session.id, { pinned: !session.pinned })
+        session.pinned = !session.pinned
+        session.updateTime = new Date().toISOString()
+        this.$message.success(session.pinned ? '已置顶' : '已取消置顶')
+      } catch (e) {
+        this.$message.error('操作失败')
+      }
     },
     
     exportSession(session) {
@@ -277,7 +308,8 @@ export default {
       }
       
       if (!this.currentSessionId) {
-        this.createSession()
+        await this.createSession()
+        if (!this.currentSessionId) return
       }
       
       const userMessage = {
@@ -295,15 +327,16 @@ export default {
       this.streamingContent = ''
       
       try {
-        const res = await mock.chat.mockChat({
+        const res = await chatApi.chat({
           sessionId: this.currentSessionId,
           question: questionText,
           kbId: this.selectedKB
         })
         
-        if (res.code === 200 && res.data.answer) {
+        if (res.code === 200 && res.data) {
+          const answer = res.data.answer || res.data
           await mockStreamResponse(
-            res.data.answer,
+            answer,
             (chunk) => {
               this.streamingContent += chunk
             },
@@ -313,7 +346,7 @@ export default {
           const aiMessage = {
             id: `msg_${Date.now()}`,
             role: 'assistant',
-            content: res.data.answer,
+            content: answer,
             sources: res.data.sources || [],
             timestamp: new Date().toISOString(),
             feedback: null

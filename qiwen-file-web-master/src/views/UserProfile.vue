@@ -359,14 +359,31 @@
 </template>
 
 <script>
-import { currentUser } from '@/data/mockData'
+import { checkUserLoginInfo } from '@/request/user'
+import knowledgeApi from '@/request/knowledge'
 
 export default {
   name: 'UserProfile',
   data() {
     return {
       activeTab: 'basic',
-      currentUser: {},
+      currentUser: {
+        userId: '',
+        username: '',
+        realName: '',
+        email: '',
+        phone: '',
+        department: '',
+        hospital: '',
+        role: '',
+        storageQuota: 0,
+        usedStorage: 0,
+        avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
+        speciality: '',
+        qualification: '',
+        workingYears: 0,
+        bio: ''
+      },
       userForm: {},
       passwordForm: {
         oldPassword: '',
@@ -385,76 +402,16 @@ export default {
           { required: true, message: '请再次输入新密码', trigger: 'blur' }
         ]
       },
-      loginHistory: [
-        {
-          time: '2024-01-15 14:30',
-          ipAddress: '192.168.1.100',
-          device: 'Windows 10 - Chrome',
-          location: '办公室',
-          status: 'success'
-        },
-        {
-          time: '2024-01-15 10:15',
-          ipAddress: '10.0.0.50',
-          device: 'macOS - Safari',
-          location: '家里',
-          status: 'success'
-        },
-        {
-          time: '2024-01-14 16:45',
-          ipAddress: '192.168.0.105',
-          device: 'iOS - Mobile',
-          location: '医院',
-          status: 'success'
-        },
-        {
-          time: '2024-01-14 09:20',
-          ipAddress: '192.168.1.100',
-          device: 'Windows 10 - Edge',
-          location: '办公室',
-          status: 'success'
-        },
-        {
-          time: '2024-01-13 15:30',
-          ipAddress: '192.168.1.101',
-          device: 'Windows 10 - Chrome',
-          location: '办公室',
-          status: 'failed'
-        }
-      ],
+      loginHistory: [],
       theme: 'light',
       privacy: {
         shareProfile: true,
         shareActivity: false,
         disableWatermark: false
       },
-      myKnowledgeBases: [
-        {
-          id: 1,
-          name: '临床血液学知识库',
-          description: '包含血液相关疾病的诊断、治疗、临床案例等相关内容',
-          fileCount: 45,
-          status: 'ready',
-          createdTime: '2024-01-10'
-        },
-        {
-          id: 2,
-          name: '常见药物相互作用库',
-          description: '医学参考知识库，包含临床常用药物的相互作用信息',
-          fileCount: 28,
-          status: 'ready',
-          createdTime: '2024-01-05'
-        }
-      ],
-      recentFiles: [
-        { id: 1, name: '患者李某检查报告（2024-01-15）.pdf', type: 'pdf', size: 2048576, lastAccessed: '2024-01-15 14:30', location: '医疗文件/检查报告' },
-        { id: 2, name: '住院病人李某诊断书.docx', type: 'doc', size: 1024576, lastAccessed: '2024-01-15 10:20', location: '医疗文件/诊断记录' },
-        { id: 3, name: '内科学复习重点.pdf', type: 'pdf', size: 5242880, lastAccessed: '2024-01-14 16:45', location: '学习资料' }
-      ],
-      favorites: [
-        { id: 1, name: '常用医学术语.xlsx', type: 'xlsx', size: 512000, location: '参考资料' },
-        { id: 2, name: '经典病案分析.pdf', type: 'pdf', size: 3145728, location: '教学资料' }
-      ],
+      myKnowledgeBases: [],
+      recentFiles: [],
+      favorites: [],
       notificationSettings: {
         fileShare: true,
         kbUpdate: true,
@@ -466,6 +423,7 @@ export default {
   },
   computed: {
     getStoragePercentage() {
+      if (!this.currentUser.storageQuota || this.currentUser.storageQuota === 0) return 0
       return (this.currentUser.usedStorage / this.currentUser.storageQuota) * 100
     },
     getStorageColor() {
@@ -479,21 +437,65 @@ export default {
     }
   },
   methods: {
-    loadData() {
-      this.currentUser = JSON.parse(JSON.stringify(currentUser))
-      this.userForm = {
-        username: this.currentUser.username,
-        realName: this.currentUser.realName,
-        email: this.currentUser.email,
-        phone: this.currentUser.phone,
-        department: this.currentUser.department,
-        hospital: this.currentUser.hospital,
-        role: this.currentUser.role,
-        // 医疗相关字段（医生才有）
-        speciality: this.currentUser.speciality || '',
-        qualification: this.currentUser.qualification || '',
-        workingYears: this.currentUser.workingYears || 0,
-        bio: this.currentUser.bio || ''
+    async loadData() {
+      await this.loadUserInfo()
+      await this.loadMyKnowledgeBases()
+    },
+    async loadUserInfo() {
+      try {
+        const res = await checkUserLoginInfo()
+        if (res.code === 200 && res.data) {
+          const userData = res.data
+          this.currentUser = {
+            userId: userData.userId,
+            username: userData.username,
+            realName: userData.realName || userData.username,
+            email: userData.email || '',
+            phone: userData.telephone || '',
+            department: userData.department || '',
+            hospital: userData.hospital || '',
+            role: userData.role || 'patient',
+            storageQuota: userData.storageQuota || 0,
+            usedStorage: userData.useStorage || 0,
+            avatar: 'https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png',
+            speciality: userData.speciality || '',
+            qualification: userData.qualification || '',
+            workingYears: userData.workingYears || 0,
+            bio: userData.bio || ''
+          }
+          this.userForm = {
+            username: this.currentUser.username,
+            realName: this.currentUser.realName,
+            email: this.currentUser.email,
+            phone: this.currentUser.phone,
+            department: this.currentUser.department,
+            hospital: this.currentUser.hospital,
+            role: this.currentUser.role,
+            speciality: this.currentUser.speciality,
+            qualification: this.currentUser.qualification,
+            workingYears: this.currentUser.workingYears,
+            bio: this.currentUser.bio
+          }
+        }
+      } catch (e) {
+        console.error('加载用户信息失败', e)
+      }
+    },
+    async loadMyKnowledgeBases() {
+      try {
+        const res = await knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 })
+        if (res.code === 200) {
+          this.myKnowledgeBases = (res.data.list || []).map(kb => ({
+            id: kb.kbId,
+            name: kb.name,
+            description: kb.description || '',
+            fileCount: kb.fileCount || 0,
+            status: kb.status || 'ready',
+            createdTime: kb.createTime ? kb.createTime.split(' ')[0] : '-'
+          }))
+        }
+      } catch (e) {
+        console.error('加载知识库列表失败', e)
       }
     },
     getRoleLabel(role) {
@@ -551,17 +553,23 @@ export default {
     editKB(kb) {
       this.$message.info(`编辑知识库"${kb.name}"功能`)
     },
-    deleteKB(kb) {
+    async deleteKB(kb) {
       this.$confirm(`是否确定删除知识库"${kb.name}"?`, '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
-      }).then(() => {
-        const index = this.myKnowledgeBases.indexOf(kb)
-        if (index > -1) {
-          this.myKnowledgeBases.splice(index, 1)
+      }).then(async () => {
+        try {
+          const res = await knowledgeApi.deleteKb(kb.id)
+          if (res.code === 200) {
+            this.$message.success('知识库已删除')
+            this.loadMyKnowledgeBases()
+          } else {
+            this.$message.error(res.message || '删除失败')
+          }
+        } catch (e) {
+          this.$message.error('删除知识库失败')
         }
-        this.$message.success('知识库已删除')
       }).catch(() => {})
     },
     // 文件快捷访问方法

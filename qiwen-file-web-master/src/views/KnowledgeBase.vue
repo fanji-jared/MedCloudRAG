@@ -335,7 +335,8 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import knowledgeApi from '@/request/knowledge'
+import { getFileListByPath } from '@/request/file'
 import { mapGetters } from 'vuex'
 import common from '@/libs/globalFunction/common.js'
 import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
@@ -394,17 +395,20 @@ export default {
       this.loading = true
       try {
         const [kbRes, fileRes] = await Promise.all([
-          mock.knowledgeBase.mockGetKbList(),
-          mock.file.mockGetFileList()
+          knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 }),
+          getFileListByPath({ filePath: '/' })
         ])
         if (kbRes.code === 200) {
-          this.knowledgeBaseList = kbRes.data.list
-          console.log('知识库列表:', this.knowledgeBaseList)
+          this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
+            ...kb,
+            id: kb.kbId,
+            fileCount: kb.fileCount || 0
+          }))
         } else {
           this.$message.error(kbRes.message || '获取知识库列表失败')
         }
         if (fileRes.code === 200) {
-          this.availableFiles = fileRes.data.list
+          this.availableFiles = fileRes.data || []
         }
       } catch (e) {
         console.error('加载知识库数据失败:', e)
@@ -522,7 +526,7 @@ export default {
         if (valid) {
           this.creating = true
           try {
-            const res = await mock.knowledgeBase.mockCreateKb(this.newKB)
+            const res = await knowledgeApi.createKb(this.newKB)
             if (res.code === 200) {
               this.$message.success('知识库创建成功')
               this.createDialogVisible = false
@@ -556,9 +560,9 @@ export default {
     async viewKBDetails(kb) {
       this.selectedKB = kb
       try {
-        const res = await mock.knowledgeBase.mockGetKbFiles(kb.id)
+        const res = await knowledgeApi.getKbFiles(kb.id || kb.kbId, { currentPage: 1, pageCount: 100 })
         if (res.code === 200) {
-          this.kbFiles = res.data.files
+          this.kbFiles = res.data.list || []
         }
       } catch (e) {
         this.kbFiles = []
@@ -576,7 +580,7 @@ export default {
     async confirmAssociate() {
       this.associating = true
       try {
-        const res = await mock.knowledgeBase.mockAssociateFiles(this.selectedKB.id, this.selectedFileIds)
+        const res = await knowledgeApi.associateFiles(this.selectedKB.id || this.selectedKB.kbId, { userFileIds: this.selectedFileIds })
         if (res.code === 200) {
           this.$message.success('文件关联成功')
           this.associateDialogVisible = false
@@ -597,7 +601,7 @@ export default {
         type: 'warning'
       }).then(async () => {
         try {
-          const res = await mock.knowledgeBase.mockDeleteKb(kb.id)
+          const res = await knowledgeApi.deleteKb(kb.id || kb.kbId)
           if (res.code === 200) {
             this.$message.success('知识库删除成功')
             this.loadData()

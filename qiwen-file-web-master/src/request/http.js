@@ -25,7 +25,7 @@ axios.defaults.baseURL = globalConfig.baseContext
 
 // POST 请求头
 axios.defaults.headers.post['Content-Type'] =
-	'application/x-www-form-urlencoded'
+	'application/json'
 
 // 请求携带cookie
 axios.defaults.withCredentials = true
