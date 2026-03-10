@@ -82,8 +82,11 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
                 // 放行swagger
                 .antMatchers("/swagger-ui.html").permitAll()
+                .antMatchers("/swagger-ui/**").permitAll()
                 .antMatchers("/swagger-resources/**").permitAll()
                 .antMatchers("/webjars/**").permitAll()
+                .antMatchers("/v3/api-docs/**").permitAll()
+                .antMatchers("/doc.html").permitAll()
                 .antMatchers("/*/api-docs").permitAll()
                 .antMatchers("/h2-console").permitAll()
                 .antMatchers("/h2-console/**").permitAll()
