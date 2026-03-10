@@ -394,10 +394,7 @@ export default {
     async loadData() {
       this.loading = true
       try {
-        const [kbRes, fileRes] = await Promise.all([
-          knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 }),
-          getFileListByPath({ fileType: '0', filePath: '/', currentPage: 1, pageCount: 100 })
-        ])
+        const kbRes = await knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 })
         if (kbRes.code === 200) {
           this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
             ...kb,
@@ -406,9 +403,6 @@ export default {
           }))
         } else {
           this.$message.error(kbRes.message || '获取知识库列表失败')
-        }
-        if (fileRes.code === 200) {
-          this.availableFiles = fileRes.data || []
         }
       } catch (e) {
         console.error('加载知识库数据失败:', e)
@@ -572,9 +566,17 @@ export default {
     goToChat(kb) {
       this.$router.push({ path: '/chat', query: { kbId: kb.id } })
     },
-    associateFiles(kb) {
+    async associateFiles(kb) {
       this.selectedKB = kb
       this.selectedFileIds = [...(kb.files || [])]
+      try {
+        const fileRes = await getFileListByPath({ fileType: '0', filePath: '/', currentPage: 1, pageCount: 100 })
+        if (fileRes.code === 200) {
+          this.availableFiles = fileRes.data || []
+        }
+      } catch (e) {
+        console.error('加载文件列表失败:', e)
+      }
       this.associateDialogVisible = true
     },
     async confirmAssociate() {
