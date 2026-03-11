@@ -61,10 +61,10 @@ ON DUPLICATE KEY UPDATE
 -- 3. 知识库测试数据
 -- ========================================
 
-INSERT INTO knowledge_base (kb_id, kbId, name, description, owner_id, ownerId, visibility, status, file_count, fileCount, create_time, createTime, update_time, updateTime) VALUES
-('kb001', 'kb001', '内科病历知识库', '收集内科相关病历文档，包含高血压、糖尿病等常见病例', '1', '1', 'public', 'ready', 2, 2, NOW(), NOW(), NOW(), NOW()),
-('kb002', 'kb002', '外科病历知识库', '收集外科相关病历文档，包含骨折、手术记录等', '1', '1', 'public', 'ready', 1, 1, NOW(), NOW(), NOW(), NOW()),
-('kb003', 'kb003', '儿科病历知识库', '收集儿科相关病历文档，包含儿童常见病', '2', '2', 'private', 'ready', 0, 0, NOW(), NOW(), NOW(), NOW())
+INSERT INTO knowledge_base (kb_id, name, description, owner_id, visibility, status, file_count, document_count, create_time, update_time) VALUES
+('kb001', '内科病历知识库', '收集内科相关病历文档，包含高血压、糖尿病等常见病例', '1', 'public', 'ready', 2, 2, NOW(), NOW()),
+('kb002', '外科病历知识库', '收集外科相关病历文档，包含骨折、手术记录等', '1', 'public', 'ready', 1, 1, NOW(), NOW()),
+('kb003', '儿科病历知识库', '收集儿科相关病历文档，包含儿童常见病', '2', 'private', 'ready', 0, 0, NOW(), NOW())
 ON DUPLICATE KEY UPDATE name = VALUES(name);
 
 -- ========================================

@@ -152,7 +152,7 @@ export default {
           chatApi.getSessions({})
         ])
         
-        if (kbRes.code === 200) {
+        if (kbRes.success || kbRes.code === 0 || kbRes.code === 200) {
           this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
             ...kb,
             id: kb.kbId
@@ -162,7 +162,7 @@ export default {
           }
         }
         
-        if (sessionRes.code === 200) {
+        if (sessionRes.success || sessionRes.code === 0 || sessionRes.code === 200) {
           this.sessions = (sessionRes.data.list || []).map(s => ({
             ...s,
             id: s.sessionId,
@@ -181,7 +181,7 @@ export default {
     async loadSessionMessages(sessionId) {
       try {
         const res = await chatApi.getChatHistory({ sessionId: sessionId, currentPage: 1, pageCount: 100 })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           const messages = []
           const historyList = res.data.list || []
           for (const chat of historyList) {
@@ -215,7 +215,7 @@ export default {
       
       try {
         const res = await chatApi.createSession(newSession)
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           const session = {
             ...res.data,
             id: res.data.sessionId,
@@ -333,7 +333,7 @@ export default {
           kbId: this.selectedKB
         })
         
-        if (res.code === 200 && res.data) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
           const answer = res.data.answer || res.data
           await mockStreamResponse(
             answer,

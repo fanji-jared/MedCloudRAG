@@ -36,9 +36,11 @@ export const chatStream = async (params, onChunk, onStart, onError, onComplete) 
     let buffer = ''
     
     const processStream = async () => {
-      while (true) {
+      let streaming = true
+      while (streaming) {
         const { done, value } = await reader.read()
         if (done) {
+          streaming = false
           onComplete?.()
           break
         }

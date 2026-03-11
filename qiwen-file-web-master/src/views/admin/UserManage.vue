@@ -245,7 +245,7 @@ export default {
           page: this.pagination.page,
           pageSize: this.pagination.pageSize
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.userList = res.data.list
           this.pagination.total = res.data.total
         }
@@ -323,7 +323,7 @@ export default {
               email: this.userForm.email,
               phone: this.userForm.phone
             })
-            if (res.code === 200) {
+            if (res.success || res.code === 0 || res.code === 200) {
               this.$message.success('添加用户成功')
               this.dialog.visible = false
               this.loadUserList()
@@ -342,7 +342,7 @@ export default {
                 storageQuota: this.userForm.storageQuota
               }
             })
-            if (res.code === 200) {
+            if (res.success || res.code === 0 || res.code === 200) {
               this.$message.success('更新用户成功')
               this.dialog.visible = false
               this.loadUserList()
@@ -388,7 +388,7 @@ export default {
         
         if (confirm) {
           const res = await mock.user.mockDeleteUser({ userId: row.id })
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('删除成功')
             this.loadUserList()
           } else {

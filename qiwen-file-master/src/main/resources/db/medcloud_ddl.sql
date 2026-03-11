@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS `knowledge_base` (
   `file_count` int(11) DEFAULT '0' COMMENT '文件数量',
   `document_count` int(11) DEFAULT '0' COMMENT '文档数量',
   `total_size` bigint(20) DEFAULT '0' COMMENT '总大小(字节)',
+  `parse_mode` varchar(50) DEFAULT 'general' COMMENT '解析模式',
   `embedding_model` varchar(100) DEFAULT NULL COMMENT '嵌入模型',
   `llm_model` varchar(100) DEFAULT NULL COMMENT '大语言模型',
   `top_k` int(11) DEFAULT '5' COMMENT 'Top-K参数',

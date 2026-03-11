@@ -301,7 +301,7 @@ export default {
       try {
         // 模拟获取系统监控数据
         const res = await mock.admin.mockGetMonitorData()
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           // 更新数据
           this.systemStats = res.data.systemStats || this.systemStats
           this.systemInfo = res.data.systemInfo || this.systemInfo

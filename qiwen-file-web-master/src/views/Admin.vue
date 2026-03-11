@@ -555,7 +555,7 @@ export default {
     async loadUsers() {
       try {
         const res = await adminApi.getUserList({ currentPage: 1, pageCount: 100 })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.users = (res.data.list || []).map(u => ({
             id: u.userId,
             username: u.username,
@@ -575,7 +575,7 @@ export default {
     async loadLogs() {
       try {
         const res = await adminApi.getLogs({ currentPage: 1, pageCount: 100 })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.logs = (res.data.list || []).map(l => ({
             id: l.logId,
             username: l.username,
@@ -594,7 +594,7 @@ export default {
     async loadMonitor() {
       try {
         const res = await adminApi.getMonitor()
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.systemMonitor = {
             cpuUsage: res.data.cpuUsage || 0,
             memoryUsage: res.data.memoryUsage || 0,
@@ -616,7 +616,7 @@ export default {
     async loadConfig() {
       try {
         const res = await adminApi.getConfig()
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.sysConfig = {
             minioUrl: res.data.minioUrl || '',
             ragflowUrl: res.data.ragflowUrl || '',
@@ -681,7 +681,7 @@ export default {
           role: this.newUserForm.role,
           storageQuota: this.newUserForm.storageQuota * 1024 * 1024 * 1024
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('用户创建成功')
           this.addUserDialogVisible = false
           this.loadUsers()
@@ -703,7 +703,7 @@ export default {
           email: this.editingUser.email,
           telephone: this.editingUser.phone
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           if (this.editingUser.role) {
             await adminApi.updateUserRole(this.editingUser.id, { role: this.editingUser.role })
           }
@@ -727,7 +727,7 @@ export default {
         const res = await adminApi.updateUserQuota(this.editingUser.id, {
           storageQuota: this.newQuota * 1024 * 1024 * 1024
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('存储配额已更新为 ' + this.newQuota + ' GB')
           this.quotaDialogVisible = false
           this.loadUsers()
@@ -762,7 +762,7 @@ export default {
       }).then(async () => {
         try {
           const res = await adminApi.deleteUser(user.id)
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('用户已删除')
             this.loadUsers()
           } else {
@@ -786,7 +786,7 @@ export default {
       }).then(async () => {
         try {
           const res = await adminApi.createBackup()
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('备份已启动，请稍候...')
           } else {
             this.$message.error(res.message || '备份失败')
@@ -799,7 +799,7 @@ export default {
     async viewBackupRecords() {
       try {
         const res = await adminApi.getBackupList()
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.info('备份记录：' + (res.data?.length || 0) + ' 条')
         }
       } catch (e) {
@@ -827,7 +827,7 @@ export default {
           emailEnabled: String(this.sysConfig.emailEnabled),
           wechatEnabled: String(this.sysConfig.wechatEnabled)
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('系统配置已保存')
         } else {
           this.$message.error(res.message || '保存失败')

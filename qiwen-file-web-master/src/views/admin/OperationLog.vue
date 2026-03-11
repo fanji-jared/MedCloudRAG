@@ -201,7 +201,7 @@ export default {
           pageSize: this.pagination.pageSize,
           ...this.searchForm
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.logList = res.data.list
           this.pagination.total = res.data.total
         }

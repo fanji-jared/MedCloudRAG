@@ -444,7 +444,7 @@ export default {
     async loadUserInfo() {
       try {
         const res = await checkUserLoginInfo()
-        if (res.code === 200 && res.data) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
           const userData = res.data
           this.currentUser = {
             userId: userData.userId,
@@ -484,7 +484,7 @@ export default {
     async loadMyKnowledgeBases() {
       try {
         const res = await knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.myKnowledgeBases = (res.data.list || []).map(kb => ({
             id: kb.kbId,
             name: kb.name,
@@ -561,7 +561,7 @@ export default {
       }).then(async () => {
         try {
           const res = await knowledgeApi.deleteKb(kb.id)
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('知识库已删除')
             this.loadMyKnowledgeBases()
           } else {

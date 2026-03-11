@@ -261,7 +261,7 @@ export default {
     async loadConfig() {
       try {
         const res = await modelApi.getModelConfig()
-        if (res.code === 200 && res.data) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
           if (res.data.llm) {
             this.llmConfig = {
               ...this.llmConfig,
@@ -307,7 +307,7 @@ export default {
           model: this.llmConfig.model,
           apiKey: this.llmConfig.apiKey
         })
-        if (res.code === 200 && res.data?.success) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data?.success) {
           this.$message.success('连接测试成功！')
         } else {
           this.$message.error(res.message || '连接测试失败')
@@ -332,7 +332,7 @@ export default {
           model: this.embeddingConfig.model,
           apiKey: this.embeddingConfig.apiKey
         })
-        if (res.code === 200 && res.data?.success) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data?.success) {
           this.$message.success('连接测试成功！')
         } else {
           this.$message.error(res.message || '连接测试失败')
@@ -356,7 +356,7 @@ export default {
           topP: this.llmConfig.topP,
           maxTokens: this.llmConfig.maxTokens
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('LLM 配置已保存')
           this.$emit('config-saved', { type: 'llm', config: this.llmConfig })
         } else {
@@ -376,7 +376,7 @@ export default {
           chunkSize: this.embeddingConfig.chunkSize,
           chunkOverlap: this.embeddingConfig.chunkOverlap
         })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('嵌入模型配置已保存')
           this.$emit('config-saved', { type: 'embedding', config: this.embeddingConfig })
         } else {

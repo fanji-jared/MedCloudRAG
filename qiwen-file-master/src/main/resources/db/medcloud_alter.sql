@@ -129,3 +129,101 @@ DELIMITER ;
 
 CALL add_file_metadata_columns();
 DROP PROCEDURE IF EXISTS add_file_metadata_columns;
+
+-- ==================== 知识库表字段修改 ====================
+
+DROP PROCEDURE IF EXISTS add_knowledge_base_columns;
+DELIMITER $$
+CREATE PROCEDURE add_knowledge_base_columns()
+BEGIN
+    -- 添加 parse_mode 字段
+    IF NOT EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'parse_mode') THEN
+        ALTER TABLE `knowledge_base` ADD COLUMN `parse_mode` varchar(50) DEFAULT 'general' COMMENT '解析模式' AFTER `total_size`;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL add_knowledge_base_columns();
+DROP PROCEDURE IF EXISTS add_knowledge_base_columns;
+
+-- ==================== 知识库表修复重复字段 ====================
+-- 删除 JPA 注解冲突产生的重复字段（驼峰命名）
+
+DROP PROCEDURE IF EXISTS fix_knowledge_base_duplicate_columns;
+DELIMITER $$
+CREATE PROCEDURE fix_knowledge_base_duplicate_columns()
+BEGIN
+    -- 删除 kbId 字段（应该使用 kb_id）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'kbId') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `kbId`;
+    END IF;
+    
+    -- 删除 ownerId 字段（应该使用 owner_id）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'ownerId') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `ownerId`;
+    END IF;
+    
+    -- 删除 fileCount 字段（应该使用 file_count）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'fileCount') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `fileCount`;
+    END IF;
+    
+    -- 删除 documentCount 字段（应该使用 document_count）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'documentCount') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `documentCount`;
+    END IF;
+    
+    -- 删除 totalSize 字段（应该使用 total_size）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'totalSize') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `totalSize`;
+    END IF;
+    
+    -- 删除 parseMode 字段（应该使用 parse_mode）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'parseMode') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `parseMode`;
+    END IF;
+    
+    -- 删除 embeddingModel 字段（应该使用 embedding_model）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'embeddingModel') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `embeddingModel`;
+    END IF;
+    
+    -- 删除 llmModel 字段（应该使用 llm_model）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'llmModel') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `llmModel`;
+    END IF;
+    
+    -- 删除 topK 字段（应该使用 top_k）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'topK') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `topK`;
+    END IF;
+    
+    -- 删除 chunkSize 字段（应该使用 chunk_size）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'chunkSize') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `chunkSize`;
+    END IF;
+    
+    -- 删除 chunkOverlap 字段（应该使用 chunk_overlap）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'chunkOverlap') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `chunkOverlap`;
+    END IF;
+    
+    -- 删除 ragflowDatasetId 字段（应该使用 ragflow_dataset_id）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'ragflowDatasetId') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `ragflowDatasetId`;
+    END IF;
+    
+    -- 删除 createTime 字段（应该使用 create_time）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'createTime') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `createTime`;
+    END IF;
+    
+    -- 删除 updateTime 字段（应该使用 update_time）
+    IF EXISTS (SELECT * FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'knowledge_base' AND column_name = 'updateTime') THEN
+        ALTER TABLE `knowledge_base` DROP COLUMN `updateTime`;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL fix_knowledge_base_duplicate_columns();
+DROP PROCEDURE IF EXISTS fix_knowledge_base_duplicate_columns;

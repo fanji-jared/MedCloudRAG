@@ -218,7 +218,7 @@ public class RAGFlowApiClient {
     }
 
     public String uploadDocument(String kbId, String fileName, InputStream inputStream) {
-        String url = ragflowUrl + "/v1/document/upload";
+        String url = ragflowUrl + "/api/v1/document/upload";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
@@ -262,7 +262,7 @@ public class RAGFlowApiClient {
     }
 
     public void runParsing(String kbId, String documentId) {
-        String url = ragflowUrl + "/v1/document/run";
+        String url = ragflowUrl + "/api/v1/document/run";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -285,7 +285,7 @@ public class RAGFlowApiClient {
     }
 
     public void deleteDocument(String kbId, String documentId) {
-        String url = ragflowUrl + "/v1/document/delete";
+        String url = ragflowUrl + "/api/v1/document/delete";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -307,7 +307,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getDocumentStatus(String kbId, String documentId) {
-        String url = ragflowUrl + "/v1/document/list?kb_id=" + kbId;
+        String url = ragflowUrl + "/api/v1/document/list?kb_id=" + kbId;
 
         HttpHeaders headers = new HttpHeaders();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
@@ -339,7 +339,7 @@ public class RAGFlowApiClient {
     }
 
     public String createKnowledgeBase(String name) {
-        String url = ragflowUrl + "/v1/kb/create";
+        String url = ragflowUrl + "/api/v1/datasets";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -358,7 +358,7 @@ public class RAGFlowApiClient {
                 JSONObject jsonResponse = JSON.parseObject(response.getBody());
                 if (jsonResponse.getInteger("code") == 0) {
                     JSONObject data = jsonResponse.getJSONObject("data");
-                    String kbId = data.getString("kb_id");
+                    String kbId = data.getString("id");
                     log.info("创建RAGFlow知识库成功: name={}, kbId={}", name, kbId);
                     return kbId;
                 }
@@ -372,7 +372,7 @@ public class RAGFlowApiClient {
     }
 
     public void chat(String kbId, String question, Consumer<String> chunkConsumer) {
-        String url = ragflowUrl + "/v1/chat/completion";
+        String url = ragflowUrl + "/api/v1/chat/completion";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
