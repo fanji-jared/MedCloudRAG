@@ -106,7 +106,7 @@ export default {
     async loadKnowledgeBases() {
       try {
         const res = await mock.knowledgeBase.mockGetKbList()
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.knowledgeBases = res.data.list || []
         }
       } catch (e) {
@@ -134,7 +134,7 @@ export default {
           fileIds: [this.fileInfo.userFileId]
         })
         
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('关联成功')
           this.visible = false
           this.callback('confirm', { kbId: this.selectedKB })

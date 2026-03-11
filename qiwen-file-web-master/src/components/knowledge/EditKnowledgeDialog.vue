@@ -271,7 +271,7 @@ export default {
           ...this.editForm
         })
         
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('保存成功')
           this.visible = false
           this.callback && this.callback('confirm', this.editForm)
