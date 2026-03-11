@@ -1,28 +1,25 @@
 <template>
-  <div class="watermark-container" ref="container">
-    <slot></slot>
-    <div class="watermark-layer" v-if="showWatermark" :style="watermarkStyle">
-      <div 
-        class="watermark-item" 
-        v-for="i in count" 
-        :key="i"
-        :style="itemStyle"
-      >
-        {{ watermarkText }}
-      </div>
-    </div>
-  </div>
+  <div class="watermark-container" ref="container"></div>
 </template>
 
 <script>
 export default {
   name: 'Watermark',
+  
   props: {
-    show: {
-      type: Boolean,
-      default: true
-    },
     text: {
+      type: String,
+      default: ''
+    },
+    userId: {
+      type: [String, Number],
+      default: ''
+    },
+    username: {
+      type: String,
+      default: ''
+    },
+    ip: {
       type: String,
       default: ''
     },
@@ -40,102 +37,193 @@ export default {
     },
     gapX: {
       type: Number,
-      default: 100
+      default: 200
     },
     gapY: {
       type: Number,
-      default: 100
-    },
-    zIndex: {
-      type: Number,
-      default: 9999
+      default: 150
     }
   },
+  
   data() {
     return {
-      count: 50
+      watermarkDiv: null,
+      observer: null,
+      currentTime: '',
+      timer: null
     }
   },
+  
   computed: {
-    showWatermark() {
-      return this.show && this.watermarkText
-    },
     watermarkText() {
-      return this.text || this.getDefaultText()
-    },
-    watermarkStyle() {
-      return {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        zIndex: this.zIndex,
-        overflow: 'hidden'
+      const lines = []
+      if (this.username) {
+        lines.push(`用户：${this.username} (ID: ${this.userId})`)
       }
-    },
-    itemStyle() {
-      return {
-        position: 'absolute',
-        fontSize: this.fontSize + 'px',
-        color: this.color,
-        transform: `rotate(${this.rotate}deg)`,
-        whiteSpace: 'nowrap',
-        userSelect: 'none'
+      lines.push(`时间：${this.currentTime}`)
+      if (this.ip) {
+        lines.push(`IP：${this.ip}`)
       }
+      return lines.join('\n')
     }
   },
+  
   mounted() {
-    this.calculateCount()
-    window.addEventListener('resize', this.calculateCount)
+    this.updateTime()
+    this.createWatermark()
+    this.startTimer()
+    this.setupObserver()
   },
+  
   beforeDestroy() {
-    window.removeEventListener('resize', this.calculateCount)
+    this.stopTimer()
+    this.disconnectObserver()
+    this.removeWatermark()
   },
+  
   methods: {
-    getDefaultText() {
-      const userInfo = this.$store?.getters?.userInfo
-      const username = userInfo?.realName || userInfo?.username || '用户'
-      const time = new Date().toLocaleString('zh-CN', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-      return `${username} ${time}`
+    updateTime() {
+      const now = new Date()
+      const year = now.getFullYear()
+      const month = String(now.getMonth() + 1).padStart(2, '0')
+      const day = String(now.getDate()).padStart(2, '0')
+      const hours = String(now.getHours()).padStart(2, '0')
+      const minutes = String(now.getMinutes()).padStart(2, '0')
+      const seconds = String(now.getSeconds()).padStart(2, '0')
+      this.currentTime = `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
     },
-    calculateCount() {
-      const container = this.$refs.container
-      if (container) {
-        const width = container.offsetWidth
-        const height = container.offsetHeight
-        const cols = Math.ceil(width / this.gapX) + 1
-        const rows = Math.ceil(height / this.gapY) + 1
-        this.count = cols * rows
+    
+    createWatermark() {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')
+      
+      ctx.font = `${this.fontSize}px Arial, sans-serif`
+      const textLines = this.watermarkText.split('\n')
+      const lineHeight = this.fontSize * 1.5
+      const maxWidth = Math.max(...textLines.map(line => ctx.measureText(line).width))
+      
+      const canvasWidth = maxWidth + 50
+      const canvasHeight = textLines.length * lineHeight + 30
+      
+      canvas.width = canvasWidth
+      canvas.height = canvasHeight
+      
+      ctx.font = `${this.fontSize}px Arial, sans-serif`
+      ctx.fillStyle = this.color
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      
+      ctx.translate(canvasWidth / 2, canvasHeight / 2)
+      ctx.rotate((this.rotate * Math.PI) / 180)
+      
+      textLines.forEach((line, index) => {
+        const y = (index - (textLines.length - 1) / 2) * lineHeight
+        ctx.fillText(line, 0, y)
+      })
+      
+      const dataUrl = canvas.toDataURL('image/png')
+      
+      this.removeWatermark()
+      
+      const watermarkDiv = document.createElement('div')
+      watermarkDiv.className = 'watermark-layer'
+      watermarkDiv.setAttribute('data-watermark', 'true')
+      watermarkDiv.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        pointer-events: none;
+        z-index: 9999;
+        background-image: url(${dataUrl});
+        background-repeat: repeat;
+        background-position: ${this.gapX / 2}px ${this.gapY / 2}px;
+        background-size: ${this.gapX}px ${this.gapY}px;
+        user-select: none;
+        -webkit-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+      `
+      
+      document.body.appendChild(watermarkDiv)
+      this.watermarkDiv = watermarkDiv
+    },
+    
+    removeWatermark() {
+      if (this.watermarkDiv && this.watermarkDiv.parentNode) {
+        this.watermarkDiv.parentNode.removeChild(this.watermarkDiv)
+        this.watermarkDiv = null
+      }
+    },
+    
+    startTimer() {
+      this.timer = setInterval(() => {
+        this.updateTime()
+        this.createWatermark()
+      }, 1000)
+    },
+    
+    stopTimer() {
+      if (this.timer) {
+        clearInterval(this.timer)
+        this.timer = null
+      }
+    },
+    
+    setupObserver() {
+      this.observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          if (mutation.type === 'childList') {
+            const removed = Array.from(mutation.removedNodes)
+            if (removed.includes(this.watermarkDiv) || 
+                (this.watermarkDiv && removed.some(node => node.contains && node.contains(this.watermarkDiv)))) {
+              this.createWatermark()
+            }
+          }
+          if (mutation.type === 'attributes' && mutation.target === this.watermarkDiv) {
+            this.createWatermark()
+          }
+          if (mutation.type === 'attributes' && 
+              mutation.target.getAttribute && 
+              mutation.target.getAttribute('data-watermark') === 'true') {
+            this.createWatermark()
+          }
+        })
+      })
+      
+      this.observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-watermark']
+      })
+    },
+    
+    disconnectObserver() {
+      if (this.observer) {
+        this.observer.disconnect()
+        this.observer = null
       }
     }
   },
+  
   watch: {
-    show() {
-      this.$nextTick(() => {
-        this.calculateCount()
-      })
+    userId() {
+      this.createWatermark()
+    },
+    username() {
+      this.createWatermark()
+    },
+    ip() {
+      this.createWatermark()
     }
   }
 }
 </script>
 
-<style lang="stylus" scoped>
-.watermark-container
-  position relative
-  width 100%
-  height 100%
-  
-  .watermark-layer
-    pointer-events none
-    
-    .watermark-item
-      font-family Arial, sans-serif
+<style scoped>
+.watermark-container {
+  display: none;
+}
 </style>

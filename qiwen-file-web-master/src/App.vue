@@ -3,22 +3,40 @@
     <Header v-if="isHeaderShow" id="headWrapper"></Header>
     <router-view class="main-content"></router-view>
     <el-backtop class="backtop" target="#app" title="回到顶部"></el-backtop>
+    <Watermark 
+      v-if="isLoggedIn"
+      :userId="userInfo.userId"
+      :username="userInfo.realName || userInfo.username"
+      :ip="userIp"
+    />
   </div>
 </template>
 
 <script>
 import Header from '_c/Header.vue'
+import Watermark from '_c/common/Watermark.vue'
 
 export default {
   name: 'App',
   components: {
-    Header
+    Header,
+    Watermark
+  },
+  data() {
+    return {
+      userIp: ''
+    }
   },
   computed: {
-    //  头部是否显示
     isHeaderShow() {
       let routerNameList = ['Onlyoffice', 'Error_401', 'Error_404', 'Error_500']
       return routerNameList.includes(this.$route.name) ? false : true
+    },
+    isLoggedIn() {
+      return this.$store.getters.isLogin
+    },
+    userInfo() {
+      return this.$store.getters.userInfo || {}
     }
   },
   mounted() {
@@ -34,6 +52,18 @@ export default {
         'content',
         this.$config.siteName
       )
+    this.fetchUserIp()
+  },
+  methods: {
+    async fetchUserIp() {
+      try {
+        const response = await fetch('https://api.ipify.org?format=json')
+        const data = await response.json()
+        this.userIp = data.ip
+      } catch (e) {
+        this.userIp = '127.0.0.1'
+      }
+    }
   }
 }
 </script>
