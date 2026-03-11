@@ -1,5 +1,7 @@
 <template>
-  <div class="watermark-container" ref="container"></div>
+  <div class="watermark-wrapper">
+    <slot></slot>
+  </div>
 </template>
 
 <script>
@@ -7,6 +9,10 @@ export default {
   name: 'Watermark',
   
   props: {
+    show: {
+      type: Boolean,
+      default: true
+    },
     text: {
       type: String,
       default: ''
@@ -69,10 +75,12 @@ export default {
   },
   
   mounted() {
-    this.updateTime()
-    this.createWatermark()
-    this.startTimer()
-    this.setupObserver()
+    if (this.show) {
+      this.updateTime()
+      this.createWatermark()
+      this.startTimer()
+      this.setupObserver()
+    }
   },
   
   beforeDestroy() {
@@ -94,6 +102,11 @@ export default {
     },
     
     createWatermark() {
+      if (!this.show) {
+        this.removeWatermark()
+        return
+      }
+      
       const canvas = document.createElement('canvas')
       const ctx = canvas.getContext('2d')
       
@@ -209,6 +222,18 @@ export default {
   },
   
   watch: {
+    show(val) {
+      if (val) {
+        this.updateTime()
+        this.createWatermark()
+        this.startTimer()
+        this.setupObserver()
+      } else {
+        this.stopTimer()
+        this.disconnectObserver()
+        this.removeWatermark()
+      }
+    },
     userId() {
       this.createWatermark()
     },
@@ -223,7 +248,8 @@ export default {
 </script>
 
 <style scoped>
-.watermark-container {
-  display: none;
+.watermark-wrapper {
+  width: 100%;
+  height: 100%;
 }
 </style>
