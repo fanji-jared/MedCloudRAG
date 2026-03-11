@@ -22,7 +22,7 @@ from pathlib import Path
 from quart import request
 
 from api.db.services.llm_service import LLMBundle
-from api.db.services.tenant_service import TenantService
+from api.db.services.user_service import TenantService
 from api.utils.api_utils import get_error_data_result, get_result, token_required, get_request_json
 from common.constants import RetCode, LLMType
 from common import settings
