@@ -1,6 +1,10 @@
 <template>
 	<div class="file-wrapper" @dragenter="showUploadMask">
-		<Watermark :show="showWatermark">
+		<Watermark 
+			:show="showWatermark"
+			:userId="userInfo?.userId"
+			:username="userInfo?.realName || userInfo?.username"
+		>
 			<el-container class="el-container">
 				<el-aside width="auto">
 					<AsideMenu></AsideMenu>
