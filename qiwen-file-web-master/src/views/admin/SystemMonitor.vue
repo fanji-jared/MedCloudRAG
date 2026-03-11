@@ -352,7 +352,7 @@ export default {
             serviceName: service.name,
             action: action
           })
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success(`${this.getActionText(action)}成功`)
             // 模拟更新服务状态
             const serviceIndex = this.services.findIndex(s => s.name === service.name)

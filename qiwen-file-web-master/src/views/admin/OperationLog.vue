@@ -244,7 +244,7 @@ export default {
       }).then(async () => {
         try {
           const res = await mock.admin.mockClearOperationLogs()
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('清空日志成功')
             this.loadLogList()
           } else {

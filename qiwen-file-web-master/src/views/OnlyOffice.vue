@@ -64,7 +64,7 @@ export default {
 				memo: this.fileInfo.memo
 			}
 			createOfficeFile(data).then((res) => {
-				if (res.code === 200) {
+				if (res.success || res.code === 0 || res.code === 200) {
 					let config = {
 						...res.data.file,
 						type: this.platform

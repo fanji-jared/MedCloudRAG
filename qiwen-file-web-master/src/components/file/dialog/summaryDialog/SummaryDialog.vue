@@ -97,7 +97,7 @@ export default {
         const res = await mock.fileSummary.mockGenerateSummary({
           fileIds: [this.fileInfo.userFileId]
         })
-        if (res.code === 200 && res.data.summaries && res.data.summaries.length > 0) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data.summaries && res.data.summaries.length > 0) {
           this.summary = res.data.summaries[0].summary
           this.generatedTime = res.data.summaries[0].generatedTime
           this.$message.success('摘要生成成功')

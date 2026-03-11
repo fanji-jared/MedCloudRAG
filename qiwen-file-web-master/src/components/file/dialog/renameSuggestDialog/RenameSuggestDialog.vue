@@ -113,7 +113,7 @@ export default {
           originalName: this.fileInfo.fileName,
           summary: this.fileInfo.summary || ''
         })
-        if (res.code === 200 && res.data.suggestions) {
+        if ((res.success || res.code === 0 || res.code === 200) && res.data.suggestions) {
           this.suggestions = res.data.suggestions
         }
       } catch (e) {
@@ -135,7 +135,7 @@ export default {
 
       try {
         const res = await mock.file.mockRenameFile(this.fileInfo.userFileId, this.newName)
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('文件重命名成功')
           this.callback('confirm', this.newName)
         } else {

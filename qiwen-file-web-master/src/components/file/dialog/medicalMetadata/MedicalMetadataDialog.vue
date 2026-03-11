@@ -135,7 +135,7 @@ export default {
               fileId: this.fileInfo.userFileId,
               metadata: this.metadataForm
             })
-            if (res.code === 200) {
+            if (res.success || res.code === 0 || res.code === 200) {
               this.$message.success('元数据保存成功')
               this.callback('confirm', this.metadataForm)
             } else {
