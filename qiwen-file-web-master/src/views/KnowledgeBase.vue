@@ -395,11 +395,14 @@ export default {
       this.loading = true
       try {
         const kbRes = await knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 })
-        if (kbRes.code === 200) {
+        if (kbRes.success || kbRes.code === 0 || kbRes.code === 200) {
           this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
             ...kb,
             id: kb.kbId,
-            fileCount: kb.fileCount || 0
+            fileCount: kb.fileCount || 0,
+            size: kb.totalSize || 0,
+            createdTime: kb.createTime || '',
+            owner: kb.ownerName || '未知'
           }))
         } else {
           this.$message.error(kbRes.message || '获取知识库列表失败')
@@ -521,16 +524,17 @@ export default {
           this.creating = true
           try {
             const res = await knowledgeApi.createKb(this.newKB)
-            if (res.code === 200) {
+            if (res.success || res.code === 0 || res.code === 200) {
               this.$message.success('知识库创建成功')
               this.createDialogVisible = false
               this.resetCreateForm()
               this.loadData()
             } else {
-              this.$message.error(res.message || '创建失败')
+              this.$message.error(res.message || '创建失败，请稍后重试')
             }
           } catch (e) {
-            this.$message.error('创建失败')
+            console.error('创建知识库失败:', e)
+            this.$message.error(e?.message || '创建失败，请检查网络连接')
           } finally {
             this.creating = false
           }
@@ -555,7 +559,7 @@ export default {
       this.selectedKB = kb
       try {
         const res = await knowledgeApi.getKbFiles(kb.id || kb.kbId, { currentPage: 1, pageCount: 100 })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.kbFiles = res.data.list || []
         }
       } catch (e) {
@@ -571,7 +575,7 @@ export default {
       this.selectedFileIds = [...(kb.files || [])]
       try {
         const fileRes = await getFileListByPath({ fileType: '0', filePath: '/', currentPage: 1, pageCount: 100 })
-        if (fileRes.code === 200) {
+        if (fileRes.success || fileRes.code === 0 || fileRes.code === 200) {
           this.availableFiles = fileRes.data || []
         }
       } catch (e) {
@@ -583,7 +587,7 @@ export default {
       this.associating = true
       try {
         const res = await knowledgeApi.associateFiles(this.selectedKB.id || this.selectedKB.kbId, { userFileIds: this.selectedFileIds })
-        if (res.code === 200) {
+        if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('文件关联成功')
           this.associateDialogVisible = false
           this.loadData()
@@ -604,7 +608,7 @@ export default {
       }).then(async () => {
         try {
           const res = await knowledgeApi.deleteKb(kb.id || kb.kbId)
-          if (res.code === 200) {
+          if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('知识库删除成功')
             this.loadData()
           }
