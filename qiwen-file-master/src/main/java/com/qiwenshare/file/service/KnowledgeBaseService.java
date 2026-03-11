@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -30,26 +31,37 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     @Transactional
     public KnowledgeBase createKnowledgeBase(KnowledgeBase kb) {
+        if (kb.getKbId() == null || kb.getKbId().isEmpty()) {
+            kb.setKbId(UUID.randomUUID().toString().replace("-", ""));
+        }
         kb.setStatus("ready");
         kb.setFileCount(0);
         kb.setDocumentCount(0);
         kb.setTotalSize(0L);
         kb.setVisibility(kb.getVisibility() != null ? kb.getVisibility() : "private");
+        kb.setParseMode(kb.getParseMode() != null ? kb.getParseMode() : "general");
         kb.setCreateTime(DateUtil.getCurrentTime());
         kb.setUpdateTime(DateUtil.getCurrentTime());
 
         save(kb);
 
+        boolean ragflowSuccess = false;
         try {
             String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(kb.getName());
-            kb.setRagflowDatasetId(ragflowDatasetId);
-            updateById(kb);
-            log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
+            if (ragflowDatasetId != null && !ragflowDatasetId.isEmpty()) {
+                kb.setRagflowDatasetId(ragflowDatasetId);
+                ragflowSuccess = true;
+                log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
+            }
         } catch (Exception e) {
-            log.error("创建RAGFlow知识库失败: {}", e.getMessage(), e);
-            kb.setStatus("failed");
-            updateById(kb);
+            log.warn("创建RAGFlow知识库失败，知识库将仅保存到本地: {}", e.getMessage());
         }
+
+        if (!ragflowSuccess) {
+            kb.setStatus("local_only");
+            log.info("知识库仅保存到本地: kbId={}", kb.getKbId());
+        }
+        updateById(kb);
 
         return kb;
     }
