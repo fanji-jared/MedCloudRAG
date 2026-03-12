@@ -326,6 +326,13 @@
           </el-form>
         </div>
       </el-tab-pane>
+
+      <!-- 水印管理标签 -->
+      <el-tab-pane label="水印管理" name="watermark">
+        <div class="tab-content">
+          <WatermarkManager />
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <!-- 编辑用户对话框 -->
@@ -475,9 +482,13 @@
 
 <script>
 import adminApi from '@/request/admin'
+import WatermarkManager from '@/components/admin/WatermarkManager.vue'
 
 export default {
   name: 'Admin',
+  components: {
+    WatermarkManager
+  },
   data() {
     return {
       activeTab: 'users',

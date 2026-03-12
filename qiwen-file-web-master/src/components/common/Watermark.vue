@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import { mapGetters } from 'vuex'
+
 export default {
   name: 'Watermark',
   
@@ -12,10 +14,6 @@ export default {
     show: {
       type: Boolean,
       default: true
-    },
-    text: {
-      type: String,
-      default: ''
     },
     userId: {
       type: [String, Number],
@@ -28,26 +26,6 @@ export default {
     ip: {
       type: String,
       default: ''
-    },
-    fontSize: {
-      type: Number,
-      default: 14
-    },
-    color: {
-      type: String,
-      default: 'rgba(0, 0, 0, 0.1)'
-    },
-    rotate: {
-      type: Number,
-      default: -20
-    },
-    gapX: {
-      type: Number,
-      default: 200
-    },
-    gapY: {
-      type: Number,
-      default: 150
     }
   },
   
@@ -61,26 +39,73 @@ export default {
   },
   
   computed: {
+    ...mapGetters('watermark', [
+      'watermarkConfig',
+      'isWatermarkEnabled',
+      'watermarkStyle',
+      'watermarkContent',
+      'watermarkSecurity'
+    ]),
+    
+    shouldShowWatermark() {
+      return this.show && this.isWatermarkEnabled
+    },
+    
     watermarkText() {
+      if (!this.shouldShowWatermark) return ''
+      
       const lines = []
-      if (this.username) {
-        lines.push(`用户：${this.username} (ID: ${this.userId})`)
+      const content = this.watermarkContent || {}
+      
+      if (content.customText) {
+        lines.push(content.customText)
       }
-      lines.push(`时间：${this.currentTime}`)
-      if (this.ip) {
+      
+      if (content.showUsername && this.username) {
+        if (content.showUserId && this.userId) {
+          lines.push(`用户：${this.username} (ID: ${this.userId})`)
+        } else {
+          lines.push(`用户：${this.username}`)
+        }
+      } else if (content.showUserId && this.userId) {
+        lines.push(`ID: ${this.userId}`)
+      }
+      
+      if (content.showTime) {
+        lines.push(`时间：${this.currentTime}`)
+      }
+      
+      if (content.showIp && this.ip) {
         lines.push(`IP：${this.ip}`)
       }
+      
       return lines.join('\n')
+    },
+    
+    computedColor() {
+      const style = this.watermarkStyle || {}
+      const opacity = style.opacity || 0.1
+      const color = style.fontColor || '#000000'
+      
+      const r = parseInt(color.slice(1, 3), 16)
+      const g = parseInt(color.slice(3, 5), 16)
+      const b = parseInt(color.slice(5, 7), 16)
+      
+      return `rgba(${r}, ${g}, ${b}, ${opacity})`
     }
   },
   
   mounted() {
-    if (this.show) {
-      this.updateTime()
-      this.createWatermark()
-      this.startTimer()
-      this.setupObserver()
-    }
+    this.$store.dispatch('watermark/loadWatermarkConfig').then(() => {
+      if (this.shouldShowWatermark) {
+        this.updateTime()
+        this.createWatermark()
+        this.startTimer()
+        if (this.watermarkSecurity && this.watermarkSecurity.antiDelete) {
+          this.setupObserver()
+        }
+      }
+    })
   },
   
   beforeDestroy() {
@@ -102,17 +127,19 @@ export default {
     },
     
     createWatermark() {
-      if (!this.show) {
+      if (!this.shouldShowWatermark) {
         this.removeWatermark()
         return
       }
       
+      const style = this.watermarkStyle || {}
       const canvas = document.createElement('canvas')
       const ctx = canvas.getContext('2d')
       
-      ctx.font = `${this.fontSize}px Arial, sans-serif`
+      const fontSize = style.fontSize || 14
+      ctx.font = `${fontSize}px Arial, sans-serif`
       const textLines = this.watermarkText.split('\n')
-      const lineHeight = this.fontSize * 1.5
+      const lineHeight = fontSize * 1.5
       const maxWidth = Math.max(...textLines.map(line => ctx.measureText(line).width))
       
       const canvasWidth = maxWidth + 50
@@ -121,13 +148,14 @@ export default {
       canvas.width = canvasWidth
       canvas.height = canvasHeight
       
-      ctx.font = `${this.fontSize}px Arial, sans-serif`
-      ctx.fillStyle = this.color
+      ctx.font = `${fontSize}px Arial, sans-serif`
+      ctx.fillStyle = this.computedColor
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       
+      const rotate = style.rotate || -20
       ctx.translate(canvasWidth / 2, canvasHeight / 2)
-      ctx.rotate((this.rotate * Math.PI) / 180)
+      ctx.rotate((rotate * Math.PI) / 180)
       
       textLines.forEach((line, index) => {
         const y = (index - (textLines.length - 1) / 2) * lineHeight
@@ -148,11 +176,11 @@ export default {
         width: 100vw;
         height: 100vh;
         pointer-events: none;
-        z-index: 9999;
+        z-index: ${style.zIndex || 9999};
         background-image: url(${dataUrl});
         background-repeat: repeat;
-        background-position: ${this.gapX / 2}px ${this.gapY / 2}px;
-        background-size: ${this.gapX}px ${this.gapY}px;
+        background-position: ${(style.gapX || 200) / 2}px ${(style.gapY || 150) / 2}px;
+        background-size: ${style.gapX || 200}px ${style.gapY || 150}px;
         user-select: none;
         -webkit-user-select: none;
         -moz-user-select: none;
@@ -171,10 +199,11 @@ export default {
     },
     
     startTimer() {
+      const interval = (this.watermarkSecurity && this.watermarkSecurity.updateTimeInterval) || 1000
       this.timer = setInterval(() => {
         this.updateTime()
         this.createWatermark()
-      }, 1000)
+      }, interval)
     },
     
     stopTimer() {
@@ -222,17 +251,25 @@ export default {
   },
   
   watch: {
-    show(val) {
+    shouldShowWatermark(val) {
       if (val) {
         this.updateTime()
         this.createWatermark()
         this.startTimer()
-        this.setupObserver()
+        if (this.watermarkSecurity && this.watermarkSecurity.antiDelete) {
+          this.setupObserver()
+        }
       } else {
         this.stopTimer()
         this.disconnectObserver()
         this.removeWatermark()
       }
+    },
+    watermarkConfig: {
+      handler() {
+        this.createWatermark()
+      },
+      deep: true
     },
     userId() {
       this.createWatermark()

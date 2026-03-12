@@ -45,4 +45,16 @@ public class SystemConfigService extends ServiceImpl<SystemConfigMapper, SystemC
             systemConfigMapper.updateById(config);
         }
     }
+
+    public SystemConfig getConfigByGroupAndKey(String group, String key) {
+        return systemConfigMapper.selectByGroupAndKey(group, key);
+    }
+
+    public void saveOrUpdate(SystemConfig config) {
+        if (config.getConfigId() == null) {
+            save(config);
+        } else {
+            updateById(config);
+        }
+    }
 }
