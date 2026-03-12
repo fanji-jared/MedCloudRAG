@@ -50,7 +50,7 @@ public class SystemConfigService extends ServiceImpl<SystemConfigMapper, SystemC
         return systemConfigMapper.selectByGroupAndKey(group, key);
     }
 
-    public void saveOrUpdate(SystemConfig config) {
+    public void saveOrUpdateConfig(SystemConfig config) {
         if (config.getConfigId() == null) {
             save(config);
         } else {

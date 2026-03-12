@@ -39,6 +39,7 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter {
             "/api/share/sharetype",
             "/api/share/checkextractioncode",
             "/api/share/checkendtime",
+            "/api/admin/watermark/config/public",
             "/error"
     );
     private String[] antWhiteUri = {"/*.html",

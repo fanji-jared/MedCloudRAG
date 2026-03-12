@@ -1,22 +1,23 @@
 package com.qiwenshare.file.controller;
 
-import com.alibaba.fastjson.JSON;
-import com.qiwenshare.file.common.RestResult;
+import com.alibaba.fastjson2.JSON;
+import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.file.domain.SystemConfig;
 import com.qiwenshare.file.dto.watermark.WatermarkConfigDTO;
 import com.qiwenshare.file.service.SystemConfigService;
-import com.qiwenshare.file.annotation.OperationLog;
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/admin/watermark")
-@Api(tags = "watermark")
+@Tag(name = "watermark", description = "水印配置接口")
 public class WatermarkConfigController {
     
     private static final String CONFIG_GROUP = "watermark";
@@ -25,31 +26,29 @@ public class WatermarkConfigController {
     @Resource
     private SystemConfigService systemConfigService;
     
-    @ApiOperation(value = "获取水印配置", notes = "获取当前水印配置")
+    @Operation(summary = "获取水印配置", description = "获取当前水印配置")
     @GetMapping("/config")
     public RestResult<WatermarkConfigDTO> getWatermarkConfig() {
         WatermarkConfigDTO config = getWatermarkConfigFromDB();
         return RestResult.success().data(config);
     }
     
-    @ApiOperation(value = "更新水印配置", notes = "更新水印配置")
+    @Operation(summary = "更新水印配置", description = "更新水印配置")
     @PutMapping("/config")
-    @OperationLog(type = "WATERMARK_CONFIG", module = "系统管理", desc = "更新水印配置")
     public RestResult<Void> updateWatermarkConfig(@RequestBody WatermarkConfigDTO dto) {
         saveWatermarkConfig(dto);
         return RestResult.success();
     }
     
-    @ApiOperation(value = "重置水印配置", notes = "重置为默认配置")
+    @Operation(summary = "重置水印配置", description = "重置为默认配置")
     @PostMapping("/reset")
-    @OperationLog(type = "WATERMARK_CONFIG", module = "系统管理", desc = "重置水印配置")
     public RestResult<WatermarkConfigDTO> resetWatermarkConfig() {
         WatermarkConfigDTO defaultConfig = new WatermarkConfigDTO();
         saveWatermarkConfig(defaultConfig);
         return RestResult.success().data(defaultConfig);
     }
     
-    @ApiOperation(value = "获取水印配置（用户端）", notes = "用户端获取水印配置")
+    @Operation(summary = "获取水印配置（用户端）", description = "用户端获取水印配置")
     @GetMapping("/config/public")
     public RestResult<WatermarkConfigDTO> getPublicWatermarkConfig() {
         WatermarkConfigDTO config = getWatermarkConfigFromDB();
@@ -62,6 +61,7 @@ public class WatermarkConfigController {
             try {
                 return JSON.parseObject(configValue, WatermarkConfigDTO.class);
             } catch (Exception e) {
+                log.error("解析水印配置失败", e);
                 return new WatermarkConfigDTO();
             }
         }
@@ -83,6 +83,6 @@ public class WatermarkConfigController {
         config.setConfigValue(jsonValue);
         config.setUpdateTime(now);
         
-        systemConfigService.saveOrUpdate(config);
+        systemConfigService.saveOrUpdateConfig(config);
     }
 }
