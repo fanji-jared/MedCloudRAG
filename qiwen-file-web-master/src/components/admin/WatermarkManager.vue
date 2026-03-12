@@ -176,11 +176,6 @@ export default {
     },
     
     previewStyle() {
-      const style = this.config.style
-      const r = parseInt(style.fontColor.slice(1, 3), 16)
-      const g = parseInt(style.fontColor.slice(3, 5), 16)
-      const b = parseInt(style.fontColor.slice(5, 7), 16)
-      
       return {
         backgroundColor: '#f5f5f5',
         position: 'relative',
