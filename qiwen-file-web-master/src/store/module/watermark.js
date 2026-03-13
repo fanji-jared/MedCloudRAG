@@ -2,7 +2,6 @@ import { getPublicWatermarkConfig } from '@/request/watermark'
 
 const defaultConfig = {
   enabled: true,
-  scope: 'global',
   content: {
     showUsername: true,
     showUserId: true,

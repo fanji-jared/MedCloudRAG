@@ -5,6 +5,8 @@ import com.qiwenshare.file.domain.SystemConfig;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.Insert;
 
 import java.util.List;
 
@@ -19,4 +21,9 @@ public interface SystemConfigMapper extends BaseMapper<SystemConfig> {
 
     @Select("SELECT config_value FROM system_config WHERE config_group = #{configGroup} AND config_key = #{configKey}")
     String getConfigValue(@Param("configGroup") String configGroup, @Param("configKey") String configKey);
+
+    @Insert("INSERT INTO system_config (config_group, config_key, config_value, config_desc, create_time, update_time) " +
+            "VALUES (#{configGroup}, #{configKey}, #{configValue}, #{configDesc}, #{createTime}, #{updateTime}) " +
+            "ON DUPLICATE KEY UPDATE config_value = #{configValue}, config_desc = #{configDesc}, update_time = #{updateTime}")
+    int insertOrUpdate(SystemConfig config);
 }

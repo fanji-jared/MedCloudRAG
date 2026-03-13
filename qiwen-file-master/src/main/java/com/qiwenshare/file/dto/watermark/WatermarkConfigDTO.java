@@ -1,12 +1,12 @@
 package com.qiwenshare.file.dto.watermark;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 
 @Data
 public class WatermarkConfigDTO {
     
     private Boolean enabled = true;
-    private String scope = "global";
     
     private ContentConfig content = new ContentConfig();
     private StyleConfig style = new StyleConfig();
@@ -29,6 +29,8 @@ public class WatermarkConfigDTO {
         private Integer rotate = -20;
         private Integer gapX = 200;
         private Integer gapY = 150;
+        
+        @JsonProperty("zIndex")
         private Integer zIndex = 9999;
     }
     

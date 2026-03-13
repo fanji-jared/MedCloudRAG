@@ -58,7 +58,11 @@ import {
   Tabs,
   TabPane,
   Switch,
-  Link
+  Link,
+  Card,
+  Row,
+  Col,
+  ColorPicker
 } from 'element-ui'
 
 const element = {
@@ -119,6 +123,10 @@ const element = {
 		Vue.use(TabPane)
 		Vue.use(Switch)
 		Vue.use(Link)
+		Vue.use(Card)
+		Vue.use(Row)
+		Vue.use(Col)
+		Vue.use(ColorPicker)
 		Vue.prototype.$loading = Loading.service
 		Vue.prototype.$msgbox = MessageBox
 		Vue.prototype.$alert = MessageBox.alert

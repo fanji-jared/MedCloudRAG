@@ -21,13 +21,6 @@
           <span class="form-tip">关闭后所有页面将不显示水印</span>
         </el-form-item>
         
-        <el-form-item label="作用范围">
-          <el-radio-group v-model="config.scope">
-            <el-radio label="global">全局生效</el-radio>
-            <el-radio label="page">按页面设置</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        
         <el-divider content-position="left">内容设置</el-divider>
         
         <el-form-item label="显示内容">
@@ -105,16 +98,6 @@
             <el-option label="每分钟更新" :value="60000" />
           </el-select>
         </el-form-item>
-        
-        <el-divider content-position="left">效果预览</el-divider>
-        
-        <div class="preview-area" :style="previewStyle">
-          <div class="preview-watermark">
-            <div v-for="(line, index) in previewLines" :key="index" class="preview-line">
-              {{ line }}
-            </div>
-          </div>
-        </div>
       </el-form>
     </el-card>
   </div>
@@ -132,7 +115,6 @@ export default {
       saving: false,
       config: {
         enabled: true,
-        scope: 'global',
         content: {
           showUsername: true,
           showUserId: true,
@@ -173,33 +155,15 @@ export default {
         this.config.content.showTime = val.includes('time')
         this.config.content.showIp = val.includes('ip')
       }
-    },
-    
-    previewStyle() {
-      return {
-        backgroundColor: '#f5f5f5',
-        position: 'relative',
-        overflow: 'hidden'
-      }
-    },
-    
-    previewLines() {
-      const lines = []
-      if (this.config.content.customText) {
-        lines.push(this.config.content.customText)
-      }
-      if (this.config.content.showUsername) {
-        lines.push('用户：张三' + (this.config.content.showUserId ? ' (ID: 10001)' : ''))
-      } else if (this.config.content.showUserId) {
-        lines.push('ID: 10001')
-      }
-      if (this.config.content.showTime) {
-        lines.push('时间：2024-01-15 10:30:45')
-      }
-      if (this.config.content.showIp) {
-        lines.push('IP：192.168.1.100')
-      }
-      return lines
+    }
+  },
+  
+  watch: {
+    config: {
+      handler() {
+        this.updatePreviewWatermark()
+      },
+      deep: true
     }
   },
   
@@ -208,6 +172,10 @@ export default {
   },
   
   methods: {
+    updatePreviewWatermark() {
+      this.$store.dispatch('watermark/updateWatermarkConfig', this.config)
+    },
+    
     async loadConfig() {
       this.loading = true
       try {
@@ -258,7 +226,6 @@ export default {
         if (res.code === 200 || res.success) {
           this.config = {
             enabled: true,
-            scope: 'global',
             content: {
               showUsername: true,
               showUserId: true,
@@ -315,27 +282,6 @@ export default {
     margin-left: 10px;
     color: #909399;
     font-size: 12px;
-  }
-  
-  .preview-area {
-    height: 200px;
-    border: 1px solid #dcdfe6;
-    border-radius: 4px;
-    
-    .preview-watermark {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      text-align: center;
-      white-space: nowrap;
-      
-      .preview-line {
-        font-size: 14px;
-        color: rgba(0, 0, 0, 0.3);
-        line-height: 1.8;
-      }
-    }
   }
 }
 </style>

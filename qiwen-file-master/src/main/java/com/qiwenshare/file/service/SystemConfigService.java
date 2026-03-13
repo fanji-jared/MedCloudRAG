@@ -51,10 +51,6 @@ public class SystemConfigService extends ServiceImpl<SystemConfigMapper, SystemC
     }
 
     public void saveOrUpdateConfig(SystemConfig config) {
-        if (config.getConfigId() == null) {
-            save(config);
-        } else {
-            updateById(config);
-        }
+        systemConfigMapper.insertOrUpdate(config);
     }
 }
