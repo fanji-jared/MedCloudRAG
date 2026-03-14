@@ -51,20 +51,15 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import { generateFileSummary } from '_r/file.js'
 
 export default {
   name: 'SummaryDialog',
-  props: {
-    fileInfo: {
-      type: Object,
-      default: () => ({})
-    }
-  },
   data() {
     return {
       visible: false,
       loading: false,
+      fileInfo: {},
       summary: '',
       generatedTime: ''
     }
@@ -94,22 +89,23 @@ export default {
 
       this.loading = true
       try {
-        const res = await mock.fileSummary.mockGenerateSummary({
-          fileIds: [this.fileInfo.userFileId]
+        const res = await generateFileSummary({
+          userFileId: this.fileInfo.userFileId,
+          maxLength: 500
         })
-        if ((res.success || res.code === 0 || res.code === 200) && res.data.summaries && res.data.summaries.length > 0) {
-          this.summary = res.data.summaries[0].summary
-          this.generatedTime = res.data.summaries[0].generatedTime
+        if (res.success && res.data) {
+          this.summary = res.data.summary
+          this.generatedTime = new Date().toLocaleString()
           this.$message.success('摘要生成成功')
           this.callback('confirm', {
             summary: this.summary,
             generatedTime: this.generatedTime
           })
         } else {
-          this.$message.warning('无法生成摘要，请稍后重试')
+          this.$message.warning(res.message || '无法生成摘要，请稍后重试')
         }
       } catch (e) {
-        console.error(e)
+        console.error('生成摘要失败:', e)
         this.$message.error('生成摘要失败')
       } finally {
         this.loading = false

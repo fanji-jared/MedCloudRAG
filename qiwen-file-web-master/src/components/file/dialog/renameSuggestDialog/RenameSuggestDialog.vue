@@ -53,20 +53,15 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import { generateNamingSuggestion, renameFile } from '_r/file.js'
 
 export default {
   name: 'RenameSuggestDialog',
-  props: {
-    fileInfo: {
-      type: Object,
-      default: () => ({})
-    }
-  },
   data() {
     return {
       visible: false,
       loading: false,
+      fileInfo: {},
       suggestions: [],
       selectedName: '',
       customName: ''
@@ -108,16 +103,30 @@ export default {
       this.customName = ''
       
       try {
-        const res = await mock.fileRename.mockGetRenameSuggestions({
-          fileId: this.fileInfo.userFileId,
-          originalName: this.fileInfo.fileName,
-          summary: this.fileInfo.summary || ''
+        const res = await generateNamingSuggestion({
+          userFileId: this.fileInfo.userFileId,
+          originalName: this.fileInfo.fileName
         })
-        if ((res.success || res.code === 0 || res.code === 200) && res.data.suggestions) {
-          this.suggestions = res.data.suggestions
+        if (res.success && res.data) {
+          const suggestedName = res.data.suggestedName
+          const alternativeNames = res.data.alternativeNames || []
+          
+          this.suggestions = []
+          if (suggestedName) {
+            this.suggestions.push(suggestedName)
+          }
+          if (alternativeNames && alternativeNames.length > 0) {
+            this.suggestions.push(...alternativeNames)
+          }
+          
+          if (this.suggestions.length === 0) {
+            this.$message.warning('无法生成命名建议')
+          }
+        } else {
+          this.$message.error(res.message || '获取命名建议失败')
         }
       } catch (e) {
-        console.error(e)
+        console.error('获取命名建议失败:', e)
         this.$message.error('获取命名建议失败')
       } finally {
         this.loading = false
@@ -133,16 +142,21 @@ export default {
         return
       }
 
+      const fileNameWithoutExt = this.newName.replace(/\.[^.]+$/, '')
+      
       try {
-        const res = await mock.file.mockRenameFile(this.fileInfo.userFileId, this.newName)
-        if (res.success || res.code === 0 || res.code === 200) {
+        const res = await renameFile({
+          userFileId: this.fileInfo.userFileId,
+          fileName: fileNameWithoutExt
+        })
+        if (res.success) {
           this.$message.success('文件重命名成功')
           this.callback('confirm', this.newName)
         } else {
           this.$message.error(res.message || '重命名失败')
         }
       } catch (e) {
-        console.error(e)
+        console.error('重命名失败:', e)
         this.$message.error('重命名失败')
       }
     }
@@ -170,13 +184,13 @@ export default {
     font-size 14px
     color #606266
     margin-bottom 10px
-  
+
   .suggestions-section
     margin-bottom 20px
     
     .suggestions-list
       width 100%
-      
+
       .suggestion-item
         display block
         margin-bottom 10px
@@ -185,29 +199,29 @@ export default {
         border 1px solid #DCDFE6
         border-radius 4px
         transition all 0.3s
-        
+
         &:hover
           border-color #409EFF
           background #ecf5ff
-        
+
         &.is-checked
           border-color #409EFF
           background #ecf5ff
-        
+
         .suggestion-name
           font-size 14px
           color #303133
-  
+
   .custom-name-section
     margin-top 20px
-  
+
   .loading-container
     display flex
     align-items center
     justify-content center
     padding 30px 0
     color #909399
-    
+
     i
       margin-right 10px
       font-size 18px

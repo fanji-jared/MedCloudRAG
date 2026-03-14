@@ -10,8 +10,8 @@
       <el-form-item label="文件名">
         <el-input :value="fileInfo.fileName" disabled />
       </el-form-item>
-      <el-form-item label="文件分类" prop="fileType">
-        <el-select v-model="metadataForm.fileType" placeholder="请选择文件分类" style="width: 100%">
+      <el-form-item label="文件分类" prop="fileCategory">
+        <el-select v-model="metadataForm.fileCategory" placeholder="请选择文件分类" style="width: 100%">
           <el-option label="病历" value="病历" />
           <el-option label="检查报告" value="检查报告" />
           <el-option label="影像资料" value="影像资料" />
@@ -54,10 +54,10 @@
           <el-option label="其他" value="其他" />
         </el-select>
       </el-form-item>
-      <el-form-item label="医生备注" prop="doctorNote">
+      <el-form-item label="医生备注" prop="note">
         <el-input
           type="textarea"
-          v-model="metadataForm.doctorNote"
+          v-model="metadataForm.note"
           :rows="3"
           placeholder="请输入医生备注"
         />
@@ -71,52 +71,73 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import { getFileMetadata, saveFileMetadata } from '_r/file.js'
 
 export default {
   name: 'MedicalMetadataDialog',
-  props: {
-    fileInfo: {
-      type: Object,
-      default: () => ({})
-    }
-  },
   data() {
     return {
       visible: false,
       loading: false,
+      fileInfo: {},
       metadataForm: {
-        fileType: '',
+        userFileId: '',
+        fileCategory: '',
         patientId: '',
         patientName: '',
         diagnosis: '',
         visitDate: '',
         department: '',
-        doctorNote: ''
+        note: ''
       },
       rules: {
-        fileType: [{ required: true, message: '请选择文件分类', trigger: 'change' }]
+        fileCategory: [{ required: true, message: '请选择文件分类', trigger: 'change' }]
       }
     }
   },
   watch: {
     visible(val) {
-      if (val && this.fileInfo) {
-        this.initForm()
+      if (val && this.fileInfo && this.fileInfo.userFileId) {
+        this.loadMetadata()
       }
     }
   },
   methods: {
-    initForm() {
-      const metadata = this.fileInfo.metadata || {}
+    async loadMetadata() {
+      this.loading = true
+      try {
+        const res = await getFileMetadata(this.fileInfo.userFileId)
+        if (res.success && res.data) {
+          this.metadataForm = {
+            userFileId: res.data.userFileId || this.fileInfo.userFileId,
+            fileCategory: res.data.fileCategory || '',
+            patientId: res.data.patientId || '',
+            patientName: res.data.patientName || '',
+            diagnosis: res.data.diagnosis || '',
+            visitDate: res.data.visitDate || '',
+            department: res.data.department || '',
+            note: res.data.note || ''
+          }
+        } else {
+          this.resetForm()
+        }
+      } catch (e) {
+        console.error('加载元数据失败:', e)
+        this.resetForm()
+      } finally {
+        this.loading = false
+      }
+    },
+    resetForm() {
       this.metadataForm = {
-        fileType: metadata.fileType || this.fileInfo.fileCategory || '',
-        patientId: metadata.patientId || '',
-        patientName: metadata.patientName || '',
-        diagnosis: metadata.diagnosis || '',
-        visitDate: metadata.visitDate || '',
-        department: metadata.department || '',
-        doctorNote: metadata.doctorNote || ''
+        userFileId: this.fileInfo.userFileId,
+        fileCategory: '',
+        patientId: '',
+        patientName: '',
+        diagnosis: '',
+        visitDate: '',
+        department: '',
+        note: ''
       }
     },
     handleClose() {
@@ -131,18 +152,19 @@ export default {
         if (valid) {
           this.loading = true
           try {
-            const res = await mock.fileMetadata.mockUpdateMetadata({
-              fileId: this.fileInfo.userFileId,
-              metadata: this.metadataForm
-            })
-            if (res.success || res.code === 0 || res.code === 200) {
+            const submitData = {
+              ...this.metadataForm,
+              userFileId: this.fileInfo.userFileId
+            }
+            const res = await saveFileMetadata(submitData)
+            if (res.success) {
               this.$message.success('元数据保存成功')
               this.callback('confirm', this.metadataForm)
             } else {
               this.$message.error(res.message || '保存失败')
             }
           } catch (e) {
-            console.error(e)
+            console.error('保存元数据失败:', e)
             this.$message.error('保存失败')
           } finally {
             this.loading = false

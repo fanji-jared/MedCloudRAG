@@ -24,7 +24,7 @@
           style="margin-bottom: 12px"
         ></el-input>
         
-        <div class="kb-list">
+        <div class="kb-list" v-loading="listLoading">
           <div
             v-for="kb in filteredKnowledgeBases"
             :key="kb.id"
@@ -38,7 +38,7 @@
             <div class="kb-info">
               <div class="kb-name">{{ kb.name }}</div>
               <div class="kb-meta">
-                <span>{{ kb.fileCount }} 个文件</span>
+                <span>{{ kb.fileCount || 0 }} 个文件</span>
                 <span>·</span>
                 <span>{{ kb.status === 'ready' ? '就绪' : '处理中' }}</span>
               </div>
@@ -47,7 +47,7 @@
           </div>
           
           <el-empty
-            v-if="filteredKnowledgeBases.length === 0"
+            v-if="!listLoading && filteredKnowledgeBases.length === 0"
             description="暂无知识库"
             :image-size="60"
           ></el-empty>
@@ -65,24 +65,19 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import { getKbList, associateFilesToKb } from '_r/kb.js'
 
 export default {
   name: 'AssociateKnowledgeDialog',
-  props: {
-    fileInfo: {
-      type: Object,
-      default: () => ({})
-    }
-  },
   data() {
     return {
       visible: false,
       loading: false,
+      listLoading: false,
       searchKeyword: '',
       selectedKB: '',
       knowledgeBases: [],
-      callback: null
+      fileInfo: {}
     }
   },
   computed: {
@@ -104,13 +99,19 @@ export default {
   },
   methods: {
     async loadKnowledgeBases() {
+      this.listLoading = true
       try {
-        const res = await mock.knowledgeBase.mockGetKbList()
-        if (res.success || res.code === 0 || res.code === 200) {
+        const res = await getKbList({ currentPage: 1, pageCount: 100 })
+        if (res.success && res.data) {
           this.knowledgeBases = res.data.list || []
+        } else {
+          this.$message.error(res.message || '获取知识库列表失败')
         }
       } catch (e) {
         console.error('加载知识库列表失败:', e)
+        this.$message.error('加载知识库列表失败')
+      } finally {
+        this.listLoading = false
       }
     },
     
@@ -129,12 +130,11 @@ export default {
       
       this.loading = true
       try {
-        const res = await mock.knowledgeBase.mockAssociateFile({
-          kbId: this.selectedKB,
-          fileIds: [this.fileInfo.userFileId]
+        const res = await associateFilesToKb(this.selectedKB, {
+          userFileIds: [this.fileInfo.userFileId]
         })
         
-        if (res.success || res.code === 0 || res.code === 200) {
+        if (res.success) {
           this.$message.success('关联成功')
           this.visible = false
           this.callback('confirm', { kbId: this.selectedKB })
