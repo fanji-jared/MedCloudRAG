@@ -107,6 +107,9 @@ public class FileMetadataController {
         if (fileUrl.startsWith("minio://")) {
             minioPath = fileUrl.replaceFirst("minio://[^/]+/", "");
         }
+        if (minioPath.startsWith("files/")) {
+            minioPath = minioPath.substring(6);
+        }
         
         String summary = ragFlowApiClient.generateSummary(userFileId, minioPath, fileType, maxLength != null ? maxLength : 500);
         

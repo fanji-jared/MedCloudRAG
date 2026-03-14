@@ -28,16 +28,19 @@ public class FileMetadata {
     @TableField("doctor_name")
     private String doctorName;
 
+    @TableField("diagnosis")
     private String diagnosis;
 
     @TableField("visit_date")
     private String visitDate;
 
+    @TableField("department")
     private String department;
 
     @TableField("visit_type")
     private String visitType;
 
+    @TableField("note")
     private String note;
 
     @TableField("file_summary")
