@@ -1,21 +1,15 @@
 <template>
 	<div class="file-wrapper" @dragenter="showUploadMask">
-		<Watermark 
-			:show="showWatermark"
-			:userId="userInfo?.userId"
-			:username="userInfo?.realName || userInfo?.username"
-		>
-			<el-container class="el-container">
-				<el-aside width="auto">
-					<AsideMenu></AsideMenu>
-				</el-aside>
-				<el-container>
-					<el-main class="el-main">
-						<FileList></FileList>
-					</el-main>
-				</el-container>
+		<el-container class="el-container">
+			<el-aside width="auto">
+				<AsideMenu></AsideMenu>
+			</el-aside>
+			<el-container>
+				<el-main class="el-main">
+					<FileList></FileList>
+				</el-main>
 			</el-container>
-		</Watermark>
+		</el-container>
 	</div>
 </template>
 
@@ -23,20 +17,15 @@
 import { mapGetters } from 'vuex'
 import AsideMenu from '_c/file/AsideMenu.vue'
 import FileList from '_c/file/FileList.vue'
-import Watermark from '_c/common/Watermark.vue'
 
 export default {
 	name: 'File',
 	components: {
 		AsideMenu,
-		FileList,
-		Watermark
+		FileList
 	},
 	computed: {
-		...mapGetters(['userInfo']),
-		showWatermark() {
-			return this.userInfo?.disableWatermark !== true
-		}
+		...mapGetters(['userInfo'])
 	},
   methods: {
     showUploadMask(e) {
