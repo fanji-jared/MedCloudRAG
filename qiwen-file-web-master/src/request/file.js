@@ -93,3 +93,25 @@ export const batchDeleteRecoveryFile = (p) =>
 export const getFilePreview = (p) => get('/filetransfer/preview', p)
 // 文件修改
 export const modifyFileContent = (p) => post('/file/update', p)
+
+/**
+ * 医疗元数据相关接口
+ */
+// 获取文件元数据
+export const getFileMetadata = (fileId) => get(`/file/metadata/${fileId}`)
+// 保存文件元数据
+export const saveFileMetadata = (p) => post('/file/metadata', p)
+// 根据患者ID获取文件元数据列表
+export const getMetadataByPatientId = (patientId) => get(`/file/metadata/patient/${patientId}`)
+// 根据医生ID获取文件元数据列表
+export const getMetadataByDoctorId = (doctorId) => get(`/file/metadata/doctor/${doctorId}`)
+
+/**
+ * AI辅助功能接口
+ */
+// 生成文件摘要
+export const generateFileSummary = (p) => post('/file/ai/summary', p)
+// 生成智能命名建议
+export const generateNamingSuggestion = (p) => post('/file/ai/naming', p)
+// 一键完成AI辅助功能（摘要+命名建议）
+export const completeAiAssist = (p) => post('/file/ai/complete', p)
