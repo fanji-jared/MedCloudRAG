@@ -30,6 +30,7 @@ Thumbs.db
 # Logs
 *.log
 logs/
+qiwen-file-master/log/
 
 # Environment
 .env
