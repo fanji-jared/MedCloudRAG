@@ -3,16 +3,22 @@ package com.qiwenshare.file.service;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiwenshare.common.util.DateUtil;
 import com.qiwenshare.file.client.RAGFlowApiClient;
+import com.qiwenshare.file.domain.FileBean;
 import com.qiwenshare.file.domain.KbFileAssociation;
 import com.qiwenshare.file.domain.KnowledgeBase;
+import com.qiwenshare.file.domain.UserFile;
+import com.qiwenshare.file.mapper.FileMapper;
 import com.qiwenshare.file.mapper.KbFileAssociationMapper;
 import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
+import com.qiwenshare.file.mapper.UserFileMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -24,6 +30,15 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     @Resource
     private KbFileAssociationMapper kbFileAssociationMapper;
+
+    @Resource
+    private UserFileMapper userFileMapper;
+
+    @Resource
+    private FileMapper fileMapper;
+
+    @Resource
+    private UnifiedStorageService unifiedStorageService;
 
     public List<KnowledgeBase> listByUserId(String userId) {
         return baseMapper.selectByUserId(userId);
@@ -87,6 +102,11 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             throw new RuntimeException("知识库不存在: " + kbId);
         }
 
+        if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+            log.warn("知识库未关联RAGFlow数据集，跳过同步: kbId={}", kbId);
+            return;
+        }
+
         for (String userFileId : userFileIds) {
             KbFileAssociation existing = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
             if (existing != null) {
@@ -103,24 +123,56 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kbFileAssociationMapper.insert(association);
 
             try {
-                String documentId = ragflowApiClient.uploadDocument(
-                        kb.getRagflowDatasetId(),
-                        userFileId,
-                        null
+                UserFile userFile = userFileMapper.selectById(userFileId);
+                if (userFile == null) {
+                    throw new RuntimeException("用户文件不存在: " + userFileId);
+                }
+
+                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                if (fileBean == null) {
+                    throw new RuntimeException("物理文件不存在: " + userFile.getFileId());
+                }
+
+                String minioPath = fileBean.getFileUrl();
+                String fileName = userFile.getFileName() + "." + userFile.getExtendName();
+                long fileSize = fileBean.getFileSize();
+                String fileType = userFile.getExtendName();
+                String docId = UUID.randomUUID().toString().replace("-", "");
+
+                Map<String, Object> metadata = new HashMap<>();
+                metadata.put("user_file_id", userFileId);
+                metadata.put("original_file_name", fileName);
+                metadata.put("upload_time", userFile.getUploadTime());
+
+                boolean syncSuccess = ragflowApiClient.syncDocument(
+                    docId,
+                    kb.getRagflowDatasetId(),
+                    fileName,
+                    minioPath,
+                    fileSize,
+                    fileType,
+                    metadata
                 );
-                
-                ragflowApiClient.runParsing(kb.getRagflowDatasetId(), documentId);
 
-                association.setStatus("indexed");
-                association.setRagflowDocumentId(documentId);
-                association.setIndexedTime(DateUtil.getCurrentTime());
-                kbFileAssociationMapper.updateById(association);
+                if (syncSuccess) {
+                    ragflowApiClient.runParsing(kb.getRagflowDatasetId(), docId);
 
-                baseMapper.updateFileCount(kbId, 1);
+                    association.setStatus("indexed");
+                    association.setRagflowDocumentId(docId);
+                    association.setIndexedTime(DateUtil.getCurrentTime());
+                    association.setSyncTime(DateUtil.getCurrentTime());
+                    kbFileAssociationMapper.updateById(association);
+
+                    baseMapper.updateFileCount(kbId, 1);
+                    log.info("文件同步成功: userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
+                } else {
+                    throw new RuntimeException("RAGFlow同步返回失败");
+                }
             } catch (Exception e) {
                 log.error("文件同步失败: userFileId={}, kbId={}", userFileId, kbId, e);
                 association.setStatus("failed");
                 association.setErrorMessage(e.getMessage());
+                association.setUpdateTime(DateUtil.getCurrentTime());
                 kbFileAssociationMapper.updateById(association);
             }
         }
@@ -136,7 +188,8 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             KnowledgeBase kb = getById(kbId);
             if (kb != null && association.getRagflowDocumentId() != null) {
                 try {
-                    ragflowApiClient.deleteDocument(kb.getRagflowDatasetId(), association.getRagflowDocumentId());
+                    ragflowApiClient.deleteSyncedDocument(association.getRagflowDocumentId());
+                    log.info("从RAGFlow删除文档成功: docId={}", association.getRagflowDocumentId());
                 } catch (Exception e) {
                     log.error("从RAGFlow删除文档失败: {}", e.getMessage(), e);
                 }
