@@ -11,18 +11,18 @@ import java.util.List;
 @Mapper
 public interface KbFileAssociationMapper extends BaseMapper<KbFileAssociation> {
 
-    @Select("SELECT associationId, kbId, userFileId, status, indexedTime, chunkCount, " +
-            "ragflowDocumentId, errorMessage, createTime, updateTime, syncTime " +
-            "FROM kb_file_association WHERE kbId = #{kbId} AND userFileId = #{userFileId}")
+    @Select("SELECT association_id AS associationId, kb_id AS kbId, user_file_id AS userFileId, status, indexed_time AS indexedTime, chunk_count AS chunkCount, " +
+            "ragflow_document_id AS ragflowDocumentId, error_message AS errorMessage, create_time AS createTime, update_time AS updateTime, sync_time AS syncTime " +
+            "FROM kb_file_association WHERE kb_id = #{kbId} AND user_file_id = #{userFileId}")
     KbFileAssociation selectByKbIdAndUserFileId(@Param("kbId") String kbId, @Param("userFileId") String userFileId);
 
-    @Select("SELECT associationId, kbId, userFileId, status, indexedTime, chunkCount, " +
-            "ragflowDocumentId, errorMessage, createTime, updateTime, syncTime " +
-            "FROM kb_file_association WHERE kbId = #{kbId}")
+    @Select("SELECT association_id AS associationId, kb_id AS kbId, user_file_id AS userFileId, status, indexed_time AS indexedTime, chunk_count AS chunkCount, " +
+            "ragflow_document_id AS ragflowDocumentId, error_message AS errorMessage, create_time AS createTime, update_time AS updateTime, sync_time AS syncTime " +
+            "FROM kb_file_association WHERE kb_id = #{kbId}")
     List<KbFileAssociation> selectByKbId(@Param("kbId") String kbId);
 
-    @Select("SELECT associationId, kbId, userFileId, status, indexedTime, chunkCount, " +
-            "ragflowDocumentId, errorMessage, createTime, updateTime, syncTime " +
-            "FROM kb_file_association WHERE userFileId = #{userFileId}")
+    @Select("SELECT association_id AS associationId, kb_id AS kbId, user_file_id AS userFileId, status, indexed_time AS indexedTime, chunk_count AS chunkCount, " +
+            "ragflow_document_id AS ragflowDocumentId, error_message AS errorMessage, create_time AS createTime, update_time AS updateTime, sync_time AS syncTime " +
+            "FROM kb_file_association WHERE user_file_id = #{userFileId}")
     List<KbFileAssociation> selectByUserFileId(@Param("userFileId") String userFileId);
 }
