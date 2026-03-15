@@ -41,4 +41,10 @@ public class KbFileAssociation {
     
     @TableField("sync_time")
     private String syncTime;
+    
+    @TableField(exist = false)
+    private String fileName;
+    
+    @TableField(exist = false)
+    private String fileSize;
 }

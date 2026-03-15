@@ -62,4 +62,13 @@ public class KnowledgeBase {
 
     @TableField(exist = false)
     private String ownerName;
+
+    @TableField(exist = false)
+    private Integer isAuthorized;
+
+    @TableField(exist = false)
+    private String permission;
+
+    @TableField(exist = false)
+    private String authorizerName;
 }

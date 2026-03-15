@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.util.Date;
+
 @Data
 @TableName("kb_permission")
 public class KbPermission {
@@ -19,8 +21,21 @@ public class KbPermission {
     @TableField("user_id")
     private String userId;
 
+    @TableField("authorized_by")
+    private String authorizedBy;
+
+    @TableField("permission")
     private String permission;
+
+    @TableField("expire_time")
+    private Date expireTime;
+
+    @TableField("remark")
+    private String remark;
 
     @TableField("create_time")
     private String createTime;
+
+    @TableField("update_time")
+    private String updateTime;
 }
