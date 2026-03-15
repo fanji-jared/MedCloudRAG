@@ -27,3 +27,5 @@ export const checkUserLoginInfo = (p) => get('/user/checkuserlogininfo', p)
 export const addUser = (p) => post('/user/register', p)
 // 获取微信订阅号认证状态
 export const getWeChatAuthState = (p) => get('/user/checkWxAuth', p)
+// 获取用户列表（管理员/医生可用）
+export const getUserList = (p) => get('/user/list', p)

@@ -27,7 +27,19 @@
             
             <div class="kb-main">
               <div class="kb-header">
-                <h3 class="kb-title">{{ kb.name }}</h3>
+                <h3 class="kb-title">
+                  {{ kb.name }}
+                  <el-tag 
+                    v-if="kb.isAuthorized" 
+                    type="warning" 
+                    size="mini" 
+                    effect="plain"
+                    class="authorized-tag"
+                  >
+                    <i class="el-icon-share"></i>
+                    授权
+                  </el-tag>
+                </h3>
                 <div class="kb-badges">
                   <el-tag 
                     v-if="kb.status !== 'ready'" 
@@ -70,13 +82,14 @@
                 <div class="kb-meta">
                   <span class="owner">
                     <i class="el-icon-user"></i>
-                    {{ kb.owner }}
+                    {{ kb.ownerName || kb.owner }}
                   </span>
                 </div>
                 
                 <div class="kb-actions">
                   <el-button size="mini" type="primary" icon="el-icon-connection" @click.stop="associateFiles(kb)">关联</el-button>
                   <el-button size="mini" icon="el-icon-chat-dot-round" @click.stop="goToChat(kb)">问答</el-button>
+                  <el-button v-if="canAuthorize(kb)" size="mini" icon="el-icon-user" @click.stop="openAuthorizationManager(kb)">授权</el-button>
                   <el-dropdown v-if="canEdit(kb)" trigger="click" @command="(cmd) => handleCommand(cmd, kb)" @click.native.stop>
                     <el-button size="mini" icon="el-icon-more"></el-button>
                     <el-dropdown-menu slot="dropdown">
@@ -115,6 +128,9 @@
           <div class="el-divider el-divider--horizontal"></div>
           <li class="right-menu-item" @click="handleContextMenuCommand('associate')">
             <i class="el-icon-connection"></i> 关联文件
+          </li>
+          <li class="right-menu-item" @click="handleContextMenuCommand('authorize')">
+            <i class="el-icon-user"></i> 授权管理
           </li>
           <li class="right-menu-item" @click="handleContextMenuCommand('edit')">
             <i class="el-icon-edit"></i> 编辑
@@ -200,6 +216,10 @@
                 <i class="el-icon-view"></i>
                 {{ getVisibilityName(selectedKB.visibility) }}
               </el-tag>
+              <el-tag v-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
+                <i class="el-icon-share"></i>
+                由 {{ selectedKB.authorizerName || '未知' }} 授权
+              </el-tag>
             </div>
           </div>
         </div>
@@ -237,7 +257,7 @@
               <i class="el-icon-user"></i>
             </div>
             <div class="stat-content">
-              <div class="stat-value">{{ selectedKB.owner }}</div>
+              <div class="stat-value">{{ selectedKB.ownerName || selectedKB.owner }}</div>
               <div class="stat-label">创建者</div>
             </div>
           </div>
@@ -249,7 +269,7 @@
               <i class="el-icon-setting"></i>
               RAG 配置
             </div>
-            <el-button type="primary" size="mini" icon="el-icon-edit" @click="editKnowledge(selectedKB)">编辑配置</el-button>
+            <el-button v-if="canEditKb(selectedKB)" type="primary" size="mini" icon="el-icon-edit" @click="editKnowledge(selectedKB)">编辑配置</el-button>
           </div>
           <div class="config-cards">
             <div class="config-item">
@@ -283,13 +303,13 @@
               关联文件
               <span class="file-count">{{ kbFiles.length }}</span>
             </div>
-            <el-button type="primary" size="mini" icon="el-icon-plus" @click="openAssociateDialog">添加文件</el-button>
+            <el-button v-if="canManageFiles(selectedKB)" type="primary" size="mini" icon="el-icon-plus" @click="openAssociateDialog">添加文件</el-button>
           </div>
           
           <div v-if="kbFiles.length === 0" class="empty-files">
             <i class="el-icon-document-add"></i>
             <p>暂无关联文件</p>
-            <el-button type="text" @click="openAssociateDialog">立即添加</el-button>
+            <el-button v-if="canManageFiles(selectedKB)" type="text" @click="openAssociateDialog">立即添加</el-button>
           </div>
           
           <div v-else class="file-list">
@@ -314,23 +334,108 @@
       </div>
     </el-dialog>
 
-    <el-dialog title="关联文件到知识库" :visible.sync="associateDialogVisible" width="600px">
+    <el-dialog title="关联文件到知识库" :visible.sync="associateDialogVisible" width="800px" custom-class="associate-file-dialog">
       <div v-if="selectedKB">
         <p style="margin-bottom: 15px;">选择要关联到 "<strong>{{ selectedKB.name }}</strong>" 的文件：</p>
-        <el-checkbox-group v-model="selectedFileIds">
-          <div v-for="file in availableFiles" :key="file.id" class="file-checkbox-item">
-            <el-checkbox :label="file.id">
-              <span class="file-name">{{ file.name }}</span>
-              <span class="file-size">{{ file.sizeFormat }}</span>
-            </el-checkbox>
+        
+        <div class="file-filter-section">
+          <el-button-group>
+            <el-button size="mini" icon="el-icon-back" :disabled="currentFilePath === '/'" @click="goToParentDirectory">返回上级</el-button>
+            <el-button size="mini" icon="el-icon-home" :disabled="currentFilePath === '/'" @click="goToRootDirectory">根目录</el-button>
+          </el-button-group>
+          <el-breadcrumb separator="/" style="margin-left: 12px;">
+            <el-breadcrumb-item><a href="javascript:void(0)" @click="goToRootDirectory">全部文件</a></el-breadcrumb-item>
+            <el-breadcrumb-item v-if="currentFilePath !== '/'">{{ currentFilePath }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
+        
+        <div class="file-filter-section">
+          <el-input
+            v-model="fileSearchKeyword"
+            placeholder="搜索文件名..."
+            prefix-icon="el-icon-search"
+            clearable
+            style="width: 250px; margin-right: 12px;"
+            @input="filterFiles"
+          />
+          <el-select
+            v-model="fileExtensionFilter"
+            placeholder="文件类型"
+            clearable
+            style="width: 140px; margin-right: 12px;"
+            @change="filterFiles"
+          >
+            <el-option label="全部类型" value="" />
+            <el-option label="PDF" value="pdf" />
+            <el-option label="Word" value="doc,docx" />
+            <el-option label="Excel" value="xls,xlsx" />
+            <el-option label="PPT" value="ppt,pptx" />
+            <el-option label="文本" value="txt,md" />
+            <el-option label="图片" value="jpg,jpeg,png,gif,bmp" />
+          </el-select>
+          <el-date-picker
+            v-model="fileDateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="yyyy-MM-dd"
+            style="width: 260px;"
+            @change="filterFiles"
+          />
+        </div>
+        
+        <div class="file-list-container" v-loading="loadingFiles">
+          <div v-if="filteredFiles.length === 0" class="empty-file-list">
+            <i class="el-icon-folder-opened"></i>
+            <p>{{ fileSearchKeyword || fileExtensionFilter || fileDateRange ? '没有找到匹配的文件' : '该目录下没有文件' }}</p>
           </div>
-        </el-checkbox-group>
+          <el-checkbox-group v-else v-model="selectedFileIds" class="file-checkbox-group">
+            <div v-for="file in filteredFiles" :key="file.userFileId" class="file-checkbox-item" :class="{ 'is-dir': file.isDir === 1 }">
+              <el-checkbox v-if="file.isDir === 0" :label="file.userFileId">
+                <div class="file-item-content">
+                  <i :class="getFileIcon(file.fileName)" class="file-icon"></i>
+                  <div class="file-info">
+                    <span class="file-name" :title="file.fileName">{{ file.fileName }}</span>
+                    <div class="file-meta">
+                      <span class="file-size">{{ formatSize(file.fileSize) }}</span>
+                      <span class="file-ext" v-if="file.extendName">.{{ file.extendName }}</span>
+                      <span class="file-time">{{ file.uploadTime }}</span>
+                    </div>
+                  </div>
+                </div>
+              </el-checkbox>
+              <div v-else class="folder-item" @click="enterDirectory(file)">
+                <i class="el-icon-folder folder-icon"></i>
+                <div class="file-info">
+                  <span class="file-name" :title="file.fileName">{{ file.fileName }}</span>
+                  <div class="file-meta">
+                    <span class="folder-hint">文件夹</span>
+                    <span class="file-time">{{ file.uploadTime }}</span>
+                  </div>
+                </div>
+                <i class="el-icon-arrow-right enter-hint"></i>
+              </div>
+            </div>
+          </el-checkbox-group>
+        </div>
+        
+        <div class="file-selection-info">
+          <span>已选择 <strong>{{ selectedFileIds.length }}</strong> 个文件</span>
+          <el-button type="text" size="mini" @click="selectAllVisibleFiles">全选所有文件</el-button>
+          <el-button type="text" size="mini" @click="clearFileSelection">清空</el-button>
+        </div>
       </div>
       <span slot="footer" class="dialog-footer">
         <el-button @click="associateDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="confirmAssociate" :loading="associating">确认关联</el-button>
       </span>
     </el-dialog>
+
+    <AuthorizationManager
+      ref="authorizationManager"
+      :knowledge-base="authorizingKB"
+    />
   </div>
 </template>
 
@@ -341,19 +446,22 @@ import { mapGetters } from 'vuex'
 import common from '@/libs/globalFunction/common.js'
 import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
 import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
+import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
 import { embeddingModels, defaultRagConfig } from '@/data/ragConfig'
 
 export default {
   name: 'KnowledgeBase',
   components: {
     ParseModeSelect,
-    EditKnowledgeDialog
+    EditKnowledgeDialog,
+    AuthorizationManager
   },
   data() {
     return {
       loading: false,
       knowledgeBaseList: [],
       availableFiles: [],
+      filteredFiles: [],
       kbFiles: [],
       createDialogVisible: false,
       detailDialogVisible: false,
@@ -362,12 +470,18 @@ export default {
       selectedFileIds: [],
       creating: false,
       associating: false,
+      loadingFiles: false,
+      fileSearchKeyword: '',
+      fileExtensionFilter: '',
+      fileDateRange: null,
+      currentFilePath: '/',
       embeddingModels: embeddingModels,
       contextMenuVisible: false,
       contextMenuLeft: 0,
       contextMenuTop: 0,
       contextMenuKB: null,
       editingKB: null,
+      authorizingKB: null,
       newKB: {
         name: '',
         description: '',
@@ -418,6 +532,32 @@ export default {
       if (this.isAdmin) return true
       if (this.isDoctor && kb.ownerId === this.userInfo?.id) return true
       return false
+    },
+    canAuthorize(kb) {
+      if (this.isAdmin) return true
+      if (kb.ownerId === this.userInfo?.id) return true
+      return false
+    },
+    canEditKb(kb) {
+      if (!kb) return false
+      if (this.isAdmin) return true
+      if (kb.ownerId === this.userInfo?.id) return true
+      return false
+    },
+    canManageFiles(kb) {
+      if (!kb) return false
+      if (this.isAdmin) return true
+      if (kb.ownerId === this.userInfo?.id) return true
+      if (kb.isAuthorized && kb.permission === 'collaborate') return true
+      return false
+    },
+    openAuthorizationManager(kb) {
+      this.authorizingKB = kb
+      this.$nextTick(() => {
+        if (this.$refs.authorizationManager) {
+          this.$refs.authorizationManager.show()
+        }
+      })
     },
     getVisibilityType(visibility) {
       const types = { private: 'info', shared: 'warning', public: 'success' }
@@ -479,6 +619,9 @@ export default {
           break
         case 'associate':
           this.associateFiles(this.contextMenuKB)
+          break
+        case 'authorize':
+          this.openAuthorizationManager(this.contextMenuKB)
           break
         case 'edit':
           this.editKnowledge(this.contextMenuKB)
@@ -573,15 +716,95 @@ export default {
     async associateFiles(kb) {
       this.selectedKB = kb
       this.selectedFileIds = [...(kb.files || [])]
+      this.loadingFiles = true
+      this.fileSearchKeyword = ''
+      this.fileExtensionFilter = ''
+      this.fileDateRange = null
+      this.currentFilePath = '/'
+      await this.loadFileList('/')
+      this.associateDialogVisible = true
+    },
+    async loadFileList(filePath) {
+      this.loadingFiles = true
       try {
-        const fileRes = await getFileListByPath({ fileType: '0', filePath: '/', currentPage: 1, pageCount: 100 })
-        if (fileRes.success || fileRes.code === 0 || fileRes.code === 200) {
-          this.availableFiles = fileRes.data || []
+        const fileRes = await getFileListByPath({ fileType: '0', filePath: filePath, currentPage: 1, pageCount: 100 })
+        if (fileRes.success) {
+          this.availableFiles = fileRes.dataList || []
+          this.filteredFiles = [...this.availableFiles]
+          this.currentFilePath = filePath
         }
       } catch (e) {
         console.error('加载文件列表失败:', e)
+        this.availableFiles = []
+        this.filteredFiles = []
+      } finally {
+        this.loadingFiles = false
       }
-      this.associateDialogVisible = true
+    },
+    enterDirectory(file) {
+      if (file.isDir === 1) {
+        const newPath = file.filePath === '/' ? `/${file.fileName}` : `${file.filePath}/${file.fileName}`
+        this.fileSearchKeyword = ''
+        this.fileExtensionFilter = ''
+        this.fileDateRange = null
+        this.loadFileList(newPath)
+      }
+    },
+    goToParentDirectory() {
+      if (this.currentFilePath === '/') return
+      const parts = this.currentFilePath.split('/').filter(p => p)
+      parts.pop()
+      const parentPath = parts.length === 0 ? '/' : '/' + parts.join('/')
+      this.fileSearchKeyword = ''
+      this.fileExtensionFilter = ''
+      this.fileDateRange = null
+      this.loadFileList(parentPath)
+    },
+    goToRootDirectory() {
+      this.fileSearchKeyword = ''
+      this.fileExtensionFilter = ''
+      this.fileDateRange = null
+      this.loadFileList('/')
+    },
+    filterFiles() {
+      let result = [...this.availableFiles]
+      
+      if (this.fileSearchKeyword) {
+        const keyword = this.fileSearchKeyword.toLowerCase()
+        result = result.filter(file => 
+          file.fileName && file.fileName.toLowerCase().includes(keyword)
+        )
+      }
+      
+      if (this.fileExtensionFilter) {
+        const extensions = this.fileExtensionFilter.split(',')
+        result = result.filter(file => {
+          if (file.isDir === 1) return true
+          if (!file.extendName) return false
+          return extensions.some(ext => file.extendName.toLowerCase() === ext.trim().toLowerCase())
+        })
+      }
+      
+      if (this.fileDateRange && this.fileDateRange.length === 2) {
+        const startDate = new Date(this.fileDateRange[0])
+        const endDate = new Date(this.fileDateRange[1])
+        endDate.setHours(23, 59, 59, 999)
+        result = result.filter(file => {
+          if (!file.uploadTime) return false
+          const uploadDate = new Date(file.uploadTime)
+          return uploadDate >= startDate && uploadDate <= endDate
+        })
+      }
+      
+      this.filteredFiles = result
+    },
+    selectAllVisibleFiles() {
+      this.selectedFileIds = this.filteredFiles
+        .filter(file => file.isDir === 0)
+        .map(file => file.userFileId)
+    },
+    clearFileSelection() {
+      this.selectedFileIds = []
     },
     async confirmAssociate() {
       this.associating = true
@@ -734,6 +957,20 @@ export default {
             text-overflow ellipsis
             flex 1
             margin-right 12px
+            display flex
+            align-items center
+            gap 8px
+            
+            .authorized-tag
+              flex-shrink 0
+              font-size 11px
+              padding 2px 8px
+              height 22px
+              line-height 20px
+              font-weight 500
+              background linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)
+              border-color #f59e0b
+              color #92400e
           
           .kb-badges
             display flex
@@ -809,6 +1046,7 @@ export default {
             display flex
             align-items center
             gap 8px
+            flex-wrap wrap
             
             .owner
               font-size 11px
@@ -1259,4 +1497,172 @@ export default {
             
             span
               margin-right 4px
+
+.file-filter-section
+  display flex
+  align-items center
+  flex-wrap wrap
+  gap 8px
+  margin-bottom 16px
+  padding 16px
+  background #f5f7fa
+  border-radius 8px
+
+.file-list-container
+  max-height 400px
+  overflow-y auto
+  border 1px solid #e4e7ed
+  border-radius 8px
+  padding 12px
+  
+  .empty-file-list
+    text-align center
+    padding 40px 20px
+    color #909399
+    
+    i
+      font-size 48px
+      margin-bottom 16px
+      color #c0c4cc
+    
+    p
+      margin 0
+      font-size 14px
+
+.file-checkbox-group
+  display flex
+  flex-direction column
+  gap 8px
+
+.file-checkbox-item
+  border 1px solid #e4e7ed
+  border-radius 8px
+  padding 12px
+  transition all 0.2s
+  
+  &:hover
+    background #f5f7fa
+    border-color #409eff
+  
+  &.is-dir
+    background #f8f9fa
+    border-color #d9ecff
+  
+  .el-checkbox
+    width 100%
+    
+    .el-checkbox__label
+      flex 1
+      display flex
+      align-items center
+  
+  .file-item-content
+    display flex
+    align-items center
+    flex 1
+    
+    .file-icon
+      font-size 24px
+      margin-right 12px
+      color #409eff
+    
+    .file-info
+      flex 1
+      min-width 0
+      
+      .file-name
+        font-size 14px
+        color #303133
+        display block
+        white-space nowrap
+        overflow hidden
+        text-overflow ellipsis
+        max-width 350px
+      
+      .file-meta
+        font-size 12px
+        color #909399
+        margin-top 4px
+        display flex
+        gap 8px
+        
+        .file-size
+          color #67c23a
+        
+        .file-ext
+          color #409eff
+          background #ecf5ff
+          padding 1px 6px
+          border-radius 4px
+          font-size 11px
+        
+        .file-time
+          color #909399
+
+.folder-item
+  display flex
+  align-items center
+  cursor pointer
+  padding 8px
+  border-radius 6px
+  transition all 0.2s
+  
+  &:hover
+    background #ecf5ff
+  
+  .folder-icon
+    font-size 28px
+    margin-right 12px
+    color #e6a23c
+  
+  .file-info
+    flex 1
+    min-width 0
+    
+    .file-name
+      font-size 14px
+      font-weight 500
+      color #303133
+      display block
+      white-space nowrap
+      overflow hidden
+      text-overflow ellipsis
+      max-width 350px
+    
+    .file-meta
+      font-size 12px
+      color #909399
+      margin-top 4px
+      display flex
+      gap 8px
+      
+      .folder-hint
+        color #e6a23c
+        background #fdf6ec
+        padding 1px 6px
+        border-radius 4px
+        font-size 11px
+      
+      .file-time
+        color #909399
+  
+  .enter-hint
+    color #909399
+    font-size 16px
+    margin-left 8px
+
+.file-selection-info
+  display flex
+  align-items center
+  gap 12px
+  margin-top 12px
+  padding 12px
+  background #f0f9ff
+  border-radius 8px
+  font-size 13px
+  color #606266
+  
+  strong
+    color #409eff
+    font-size 16px
 </style>

@@ -15,6 +15,7 @@
 <script>
 import Header from '_c/Header.vue'
 import Watermark from '_c/common/Watermark.vue'
+import { get } from '_r/http.js'
 
 export default {
   name: 'App',
@@ -57,9 +58,12 @@ export default {
   methods: {
     async fetchUserIp() {
       try {
-        const response = await fetch('https://api.ipify.org?format=json')
-        const data = await response.json()
-        this.userIp = data.ip
+        const res = await get('/param/clientip')
+        if (res.success && res.data && res.data.ip) {
+          this.userIp = res.data.ip
+        } else {
+          this.userIp = '127.0.0.1'
+        }
       } catch (e) {
         this.userIp = '127.0.0.1'
       }

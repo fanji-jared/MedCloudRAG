@@ -10,6 +10,13 @@ export const associateFiles = (kbId, p) => post(`/knowledge/${kbId}/associate`, 
 export const removeFileAssociation = (kbId, fileId) => axiosDelete(`/knowledge/${kbId}/files/${fileId}`)
 export const getFileStatus = (kbId, fileId) => get(`/knowledge/${kbId}/files/${fileId}/status`)
 
+export const authorizeUser = (kbId, data) => post(`/knowledge/${kbId}/authorize`, data)
+export const updateAuthorization = (kbId, userId, data) => put(`/knowledge/${kbId}/authorize/${userId}`, data)
+export const revokeAuthorization = (kbId, userId) => axiosDelete(`/knowledge/${kbId}/authorize/${userId}`)
+export const getAuthorizations = (kbId) => get(`/knowledge/${kbId}/authorizations`)
+export const getAuthorizedKbList = () => get('/knowledge/authorized')
+export const checkPermission = (kbId) => get(`/knowledge/${kbId}/permission`)
+
 export default {
   getKbList,
   getKbDetail,
@@ -19,5 +26,11 @@ export default {
   getKbFiles,
   associateFiles,
   removeFileAssociation,
-  getFileStatus
+  getFileStatus,
+  authorizeUser,
+  updateAuthorization,
+  revokeAuthorization,
+  getAuthorizations,
+  getAuthorizedKbList,
+  checkPermission
 }
