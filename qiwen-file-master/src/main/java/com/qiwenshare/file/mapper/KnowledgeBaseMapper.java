@@ -12,15 +12,20 @@ import java.util.List;
 @Mapper
 public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
 
-    @Select("SELECT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, u.username as ownerName, kb.visibility, kb.status, " +
+    @Select("SELECT DISTINCT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, " +
+            "COALESCE(u.realName, u.username) as ownerName, " +
+            "kb.visibility, kb.status, " +
             "kb.file_count as fileCount, kb.document_count as documentCount, kb.total_size as totalSize, " +
             "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
             "kb.top_k as topK, kb.chunk_size as chunkSize, kb.chunk_overlap as chunkOverlap, " +
-            "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime " +
+            "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime, " +
+            "CASE WHEN kb.owner_id = #{userId} THEN 0 ELSE 1 END as isAuthorized, " +
+            "kp.permission, COALESCE(au.realName, au.username) as authorizerName " +
             "FROM knowledge_base kb " +
-            "LEFT JOIN kb_permission kp ON kb.kb_id = kp.kb_id " +
-            "LEFT JOIN user u ON kb.owner_id COLLATE utf8mb4_general_ci = u.userId " +
-            "WHERE kb.owner_id = #{userId} OR kp.user_id = #{userId} " +
+            "LEFT JOIN user u ON kb.owner_id = u.userId " +
+            "LEFT JOIN kb_permission kp ON kb.kb_id = kp.kb_id AND kp.user_id = #{userId} " +
+            "LEFT JOIN user au ON kp.authorized_by = au.userId " +
+            "WHERE kb.owner_id = #{userId} OR (kp.user_id = #{userId} AND (kp.expire_time IS NULL OR kp.expire_time > NOW())) " +
             "ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectByUserId(@Param("userId") String userId);
 
