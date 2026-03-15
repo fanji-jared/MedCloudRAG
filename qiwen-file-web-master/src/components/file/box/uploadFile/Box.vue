@@ -149,7 +149,7 @@ export default {
 					}
 				},
 				headers: {
-					token: this.$common.getCookies(this.$config.tokenKeyName)
+					token: ''
 				},
 				query() {}
 			},
@@ -198,9 +198,15 @@ export default {
 		 * 上传组件预处理
 		 */
 		handlePrepareUpload() {
-			this.options.headers.token = this.$common.getCookies(
-				this.$config.tokenKeyName
-			)
+			const token = this.$common.getCookies(this.$config.tokenKeyName) || localStorage.getItem('token')
+			if (!token) {
+				this.$message.error('请先登录')
+				return
+			}
+			this.options.headers.token = token
+			if (this.uploaderInstance && this.uploaderInstance.opts) {
+				this.uploaderInstance.opts.headers = { token: token }
+			}
 			switch (this.uploadWay) {
 				case 1: {
 					this.$refs.uploadBtn.$el.click()
@@ -400,6 +406,9 @@ export default {
 			Object.assign(this.uploaderInstance.opts, {
 				query: {
 					...this.params
+				},
+				headers: {
+					token: this.$common.getCookies(this.$config.tokenKeyName) || localStorage.getItem('token')
 				}
 			})
 			file.uniqueIdentifier = md5

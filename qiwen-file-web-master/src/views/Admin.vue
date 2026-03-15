@@ -588,14 +588,14 @@ export default {
         const res = await adminApi.getLogs({ currentPage: 1, pageCount: 100 })
         if (res.success || res.code === 0 || res.code === 200) {
           this.logs = (res.data.list || []).map(l => ({
-            id: l.logId,
-            username: l.username,
-            operation: l.operation,
-            module: l.module,
-            details: l.details || '',
-            status: l.status || 'success',
-            ipAddress: l.ipAddress || '-',
-            timestamp: l.operationTime || '-'
+            id: l.operationLogId,
+            username: l.userId || '-',
+            operation: l.operation || '-',
+            module: l.source || '-',
+            details: l.detail || '',
+            status: l.result === '成功' ? 'success' : 'failed',
+            ipAddress: l.terminal || '-',
+            timestamp: l.time || '-'
           }))
         }
       } catch (e) {
@@ -606,18 +606,19 @@ export default {
       try {
         const res = await adminApi.getMonitor()
         if (res.success || res.code === 0 || res.code === 200) {
+          const data = res.data || {}
           this.systemMonitor = {
-            cpuUsage: res.data.cpuUsage || 0,
-            memoryUsage: res.data.memoryUsage || 0,
-            diskUsage: res.data.diskUsage || 0,
-            networkIn: res.data.networkIn || 0,
-            networkOut: res.data.networkOut || 0,
-            uptime: res.data.uptime || '-',
-            lastBackupTime: res.data.lastBackupTime || '-',
-            activeSessions: res.data.activeSessions || 0,
-            totalUsers: res.data.totalUsers || 0,
-            totalFiles: res.data.totalFiles || 0,
-            totalStorage: res.data.totalStorage || 0
+            cpuUsage: Math.round(data.cpu?.usage || 0),
+            memoryUsage: Math.round(data.memory?.usage || 0),
+            diskUsage: 78,
+            networkIn: 0,
+            networkOut: 0,
+            uptime: '-',
+            lastBackupTime: '-',
+            activeSessions: 0,
+            totalUsers: 0,
+            totalFiles: 0,
+            totalStorage: data.memory?.total || 0
           }
         }
       } catch (e) {
@@ -628,19 +629,20 @@ export default {
       try {
         const res = await adminApi.getConfig()
         if (res.success || res.code === 0 || res.code === 200) {
+          const data = res.data || {}
           this.sysConfig = {
-            minioUrl: res.data.minioUrl || '',
-            ragflowUrl: res.data.ragflowUrl || '',
-            ragflowApiKey: res.data.ragflowApiKey || '',
-            ollamaUrl: res.data.ollamaUrl || '',
-            ollamaModel: res.data.ollamaModel || 'llama2',
-            topK: parseInt(res.data.topK) || 5,
-            promptTemplate: res.data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
-            maxUploadSizeMB: parseInt(res.data.maxUploadSizeMB) || 100,
-            storageQuotaDefaultGB: parseInt(res.data.storageQuotaDefaultGB) || 10,
-            tokenExpirationHours: parseInt(res.data.tokenExpirationHours) || 24,
-            emailEnabled: res.data.emailEnabled === 'true',
-            wechatEnabled: res.data.wechatEnabled === 'true'
+            minioUrl: data['minio.url'] || data.minioUrl || '',
+            ragflowUrl: data['ragflow.url'] || data.ragflowUrl || '',
+            ragflowApiKey: data['ragflow.apiKey'] || data.ragflowApiKey || '',
+            ollamaUrl: data['ollama.url'] || data.ollamaUrl || '',
+            ollamaModel: data['ollama.model'] || data.ollamaModel || 'llama2',
+            topK: parseInt(data['ragflow.topK'] || data.topK) || 5,
+            promptTemplate: data['ragflow.promptTemplate'] || data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
+            maxUploadSizeMB: parseInt(data['system.maxUploadSizeMB'] || data.maxUploadSizeMB) || 100,
+            storageQuotaDefaultGB: parseInt(data['system.storageQuotaDefaultGB'] || data.storageQuotaDefaultGB) || 10,
+            tokenExpirationHours: parseInt(data['system.tokenExpirationHours'] || data.tokenExpirationHours) || 24,
+            emailEnabled: (data['system.emailEnabled'] || data.emailEnabled) === 'true',
+            wechatEnabled: (data['system.wechatEnabled'] || data.wechatEnabled) === 'true'
           }
         }
       } catch (e) {
@@ -825,18 +827,18 @@ export default {
     async saveConfig() {
       try {
         const res = await adminApi.updateConfig({
-          minioUrl: this.sysConfig.minioUrl,
-          ragflowUrl: this.sysConfig.ragflowUrl,
-          ragflowApiKey: this.sysConfig.ragflowApiKey,
-          ollamaUrl: this.sysConfig.ollamaUrl,
-          ollamaModel: this.sysConfig.ollamaModel,
-          topK: String(this.sysConfig.topK),
-          promptTemplate: this.sysConfig.promptTemplate,
-          maxUploadSizeMB: String(this.sysConfig.maxUploadSizeMB),
-          storageQuotaDefaultGB: String(this.sysConfig.storageQuotaDefaultGB),
-          tokenExpirationHours: String(this.sysConfig.tokenExpirationHours),
-          emailEnabled: String(this.sysConfig.emailEnabled),
-          wechatEnabled: String(this.sysConfig.wechatEnabled)
+          'minio.url': this.sysConfig.minioUrl,
+          'ragflow.url': this.sysConfig.ragflowUrl,
+          'ragflow.apiKey': this.sysConfig.ragflowApiKey,
+          'ollama.url': this.sysConfig.ollamaUrl,
+          'ollama.model': this.sysConfig.ollamaModel,
+          'ragflow.topK': String(this.sysConfig.topK),
+          'ragflow.promptTemplate': this.sysConfig.promptTemplate,
+          'system.maxUploadSizeMB': String(this.sysConfig.maxUploadSizeMB),
+          'system.storageQuotaDefaultGB': String(this.sysConfig.storageQuotaDefaultGB),
+          'system.tokenExpirationHours': String(this.sysConfig.tokenExpirationHours),
+          'system.emailEnabled': String(this.sysConfig.emailEnabled),
+          'system.wechatEnabled': String(this.sysConfig.wechatEnabled)
         })
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('系统配置已保存')

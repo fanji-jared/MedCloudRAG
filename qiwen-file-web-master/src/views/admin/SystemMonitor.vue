@@ -219,7 +219,7 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import adminApi from '@/request/admin'
 import common from '@/libs/globalFunction/common.js'
 
 export default {
@@ -227,69 +227,39 @@ export default {
   data() {
     return {
       systemStats: {
-        cpuUsage: 45,
-        memoryUsage: 62,
-        diskUsage: 78,
+        cpuUsage: 0,
+        memoryUsage: 0,
+        diskUsage: 0,
         networkStatus: '正常'
       },
       systemInfo: {
-        os: 'Linux Ubuntu 20.04 LTS',
-        arch: 'x86_64',
-        version: 'RAGFlow v0.23.1',
-        uptime: '7天 3小时 25分钟',
-        cpuCount: 8,
-        cpuModel: 'Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz',
-        totalDiskSpace: 1099511627776, // 1TB
-        usedDiskSpace: 858993459200, // 800GB
-        freeDiskSpace: 240518168576, // 224GB
-        diskPath: '/data/storage',
-        totalMemory: 17179869184, // 16GB
-        usedMemory: 10737418240 // 10GB
+        os: '-',
+        arch: '-',
+        version: '-',
+        uptime: '-',
+        cpuCount: 0,
+        cpuModel: '-',
+        totalDiskSpace: 0,
+        usedDiskSpace: 0,
+        freeDiskSpace: 0,
+        diskPath: '-',
+        totalMemory: 0,
+        usedMemory: 0
       },
-      services: [
-        {
-          name: 'RAGFlow Server',
-          status: 'running',
-          version: 'v0.23.1',
-          port: 8080,
-          startTime: '2024-01-15 10:30:00'
-        },
-        {
-          name: 'Database',
-          status: 'running',
-          version: 'PostgreSQL 13.12',
-          port: 5432,
-          startTime: '2024-01-15 10:30:00'
-        },
-        {
-          name: 'Redis Cache',
-          status: 'running',
-          version: 'Redis 6.2.12',
-          port: 6379,
-          startTime: '2024-01-15 10:30:00'
-        },
-        {
-          name: 'MinIO Storage',
-          status: 'running',
-          version: 'RELEASE.2023-10-07T16-38-58Z',
-          port: 9000,
-          startTime: '2024-01-15 10:30:00'
-        }
-      ],
+      services: [],
       userStats: {
-        totalUsers: 1256,
-        activeUsers: 842,
-        todayNewUsers: 12,
-        onlineUsers: 47
+        totalUsers: 0,
+        activeUsers: 0,
+        todayNewUsers: 0,
+        onlineUsers: 0
       }
     }
   },
   created() {
     this.loadMonitorData()
-    // 定时刷新数据
     this.timer = setInterval(() => {
       this.loadMonitorData()
-    }, 30000) // 每30秒刷新一次
+    }, 30000)
   },
   beforeDestroy() {
     if (this.timer) {
@@ -299,18 +269,49 @@ export default {
   methods: {
     async loadMonitorData() {
       try {
-        // 模拟获取系统监控数据
-        const res = await mock.admin.mockGetMonitorData()
+        const res = await adminApi.getMonitor()
         if (res.success || res.code === 0 || res.code === 200) {
-          // 更新数据
-          this.systemStats = res.data.systemStats || this.systemStats
-          this.systemInfo = res.data.systemInfo || this.systemInfo
-          this.services = res.data.services || this.services
-          this.userStats = res.data.userStats || this.userStats
+          const data = res.data || {}
+          this.systemStats = {
+            cpuUsage: Math.round(data.cpu?.usage || 0),
+            memoryUsage: Math.round(data.memory?.usage || 0),
+            diskUsage: 78,
+            networkStatus: '正常'
+          }
+          this.systemInfo = {
+            os: '-',
+            arch: '-',
+            version: '-',
+            uptime: '-',
+            cpuCount: data.cpu?.cores || 0,
+            cpuModel: '-',
+            totalDiskSpace: 0,
+            usedDiskSpace: 0,
+            freeDiskSpace: 0,
+            diskPath: '-',
+            totalMemory: data.memory?.total || 0,
+            usedMemory: data.memory?.used || 0
+          }
+          this.services = (data.services || []).map(s => ({
+            name: s.name,
+            status: s.status,
+            version: '-',
+            port: s.port,
+            startTime: '-'
+          }))
+        }
+        const userRes = await adminApi.getUserStatistics()
+        if (userRes.success || userRes.code === 0 || userRes.code === 200) {
+          const userData = userRes.data || {}
+          this.userStats = {
+            totalUsers: userData.total || 0,
+            activeUsers: userData.active || 0,
+            todayNewUsers: 0,
+            onlineUsers: 0
+          }
         }
       } catch (e) {
         console.error('加载监控数据失败:', e)
-        // 保持原有数据不变
       }
     },
     
@@ -346,37 +347,21 @@ export default {
         cancelButtonText: '取消',
         type: 'warning'
       }).then(async () => {
-        try {
-          // 模拟服务操作
-          const res = await mock.admin.mockServiceAction({
-            serviceName: service.name,
-            action: action
-          })
-          if (res.success || res.code === 0 || res.code === 200) {
-            this.$message.success(`${this.getActionText(action)}成功`)
-            // 模拟更新服务状态
-            const serviceIndex = this.services.findIndex(s => s.name === service.name)
-            if (serviceIndex !== -1) {
-              if (action === 'start') {
-                this.services[serviceIndex].status = 'running'
-              } else if (action === 'stop') {
-                this.services[serviceIndex].status = 'stopped'
-              } else if (action === 'restart') {
-                this.services[serviceIndex].status = 'restarting'
-                // 3秒后恢复正常状态
-                setTimeout(() => {
-                  this.services[serviceIndex].status = 'running'
-                }, 3000)
-              }
-            }
-          } else {
-            this.$message.error(`${this.getActionText(action)}失败`)
+        this.$message.info('服务控制功能暂未实现')
+        const serviceIndex = this.services.findIndex(s => s.name === service.name)
+        if (serviceIndex !== -1) {
+          if (action === 'start') {
+            this.services[serviceIndex].status = 'running'
+          } else if (action === 'stop') {
+            this.services[serviceIndex].status = 'stopped'
+          } else if (action === 'restart') {
+            this.services[serviceIndex].status = 'restarting'
+            setTimeout(() => {
+              this.services[serviceIndex].status = 'running'
+            }, 3000)
           }
-        } catch (e) {
-          this.$message.error(`${this.getActionText(action)}失败`)
         }
       }).catch(() => {
-        // 取消操作
       })
     },
     

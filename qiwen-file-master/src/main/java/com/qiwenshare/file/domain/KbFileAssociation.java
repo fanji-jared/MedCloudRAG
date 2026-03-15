@@ -10,36 +10,36 @@ import lombok.Data;
 @TableName("kb_file_association")
 public class KbFileAssociation {
 
-    @TableId(value = "association_id", type = IdType.AUTO)
+    @TableId(value = "associationId", type = IdType.AUTO)
     private Long associationId;
 
-    @TableField("kb_id")
+    @TableField("kbId")
     private String kbId;
 
-    @TableField("user_file_id")
+    @TableField("userFileId")
     private String userFileId;
 
     private String status;
 
-    @TableField("indexed_time")
+    @TableField("indexedTime")
     private String indexedTime;
 
-    @TableField("chunk_count")
+    @TableField("chunkCount")
     private Integer chunkCount;
 
-    @TableField("ragflow_document_id")
+    @TableField("ragflowDocumentId")
     private String ragflowDocumentId;
 
-    @TableField("error_message")
+    @TableField("errorMessage")
     private String errorMessage;
 
-    @TableField("create_time")
+    @TableField("createTime")
     private String createTime;
 
-    @TableField("update_time")
+    @TableField("updateTime")
     private String updateTime;
     
-    @TableField("sync_time")
+    @TableField("syncTime")
     private String syncTime;
     
     @TableField(exist = false)

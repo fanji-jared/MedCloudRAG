@@ -164,7 +164,7 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import adminApi from '@/request/admin'
 
 export default {
   name: 'OperationLog',
@@ -196,14 +196,27 @@ export default {
     async loadLogList() {
       this.loading = true
       try {
-        const res = await mock.admin.mockGetOperationLogs({
-          page: this.pagination.page,
-          pageSize: this.pagination.pageSize,
+        const res = await adminApi.getLogs({
+          currentPage: this.pagination.page,
+          pageCount: this.pagination.pageSize,
           ...this.searchForm
         })
         if (res.success || res.code === 0 || res.code === 200) {
-          this.logList = res.data.list
-          this.pagination.total = res.data.total
+          this.logList = (res.data.list || []).map(l => ({
+            id: l.operationLogId,
+            username: l.userId || '-',
+            operationType: l.operation || '-',
+            description: l.detail || '',
+            ip: l.terminal || '-',
+            userAgent: l.source || '-',
+            status: l.result === '成功' ? 'success' : 'failed',
+            operationTime: l.time || '-',
+            requestParams: {},
+            responseData: {},
+            responseTime: 0,
+            errorMessage: ''
+          }))
+          this.pagination.total = res.data.total || 0
         }
       } catch (e) {
         this.$message.error('加载日志列表失败')
@@ -242,19 +255,8 @@ export default {
         cancelButtonText: '取消',
         type: 'warning'
       }).then(async () => {
-        try {
-          const res = await mock.admin.mockClearOperationLogs()
-          if (res.success || res.code === 0 || res.code === 200) {
-            this.$message.success('清空日志成功')
-            this.loadLogList()
-          } else {
-            this.$message.error(res.message || '清空失败')
-          }
-        } catch (e) {
-          this.$message.error('清空失败')
-        }
+        this.$message.info('清空日志功能暂未实现')
       }).catch(() => {
-        // 取消操作
       })
     },
     

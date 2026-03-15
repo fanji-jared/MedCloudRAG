@@ -64,4 +64,5 @@ qiwen-file-web-master/documents/
 # Lock files (keep package-lock.json but ignore others)
 # pnpm-lock.yaml
 # yarn.lock
-qiwen-file-master/Users29675Desktopå¼æºç½çlogweb.log.2026-03-13.0.gz
+qiwen-file-master/*.gz
+qiwen-file-master/src/main/resources/static/*
