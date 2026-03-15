@@ -2,6 +2,7 @@ package com.qiwenshare.file.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qiwenshare.common.anno.MyLog;
 import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.common.util.DateUtil;
@@ -25,7 +26,9 @@ import org.springframework.web.bind.annotation.*;
 import javax.annotation.Resource;
 import javax.validation.Valid;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 
 @Tag(name = "user", description = "该接口为用户接口，主要做用户登录，注册和校验 token")
@@ -153,6 +156,46 @@ public class UserController {
             return RestResult.fail().message("用户暂未登录");
         }
 
+    }
+
+    @Operation(summary = "获取用户列表", description = "获取用户列表，用于授权选择", tags = {"user"})
+    @GetMapping("/list")
+    @ResponseBody
+    public RestResult<Map<String, Object>> getUserList(
+            @RequestParam(required = false, defaultValue = "1") Long currentPage,
+            @RequestParam(required = false, defaultValue = "10") Long pageCount,
+            @RequestParam(required = false) String keyword) {
+        
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        LambdaQueryWrapper<UserBean> queryWrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.isNotEmpty(keyword)) {
+            queryWrapper.like(UserBean::getUsername, keyword)
+                    .or().like(UserBean::getTelephone, keyword)
+                    .or().like(UserBean::getRealName, keyword);
+        }
+        queryWrapper.eq(UserBean::getAvailable, 1);
+        queryWrapper.orderByDesc(UserBean::getUserId);
+
+        Page<UserBean> page = new Page<>(currentPage, pageCount);
+        Page<UserBean> resultPage = userService.page(page, queryWrapper);
+
+        List<Map<String, Object>> userList = resultPage.getRecords().stream().map(user -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("userId", user.getUserId());
+            map.put("username", user.getRealName() != null ? user.getRealName() : user.getUsername());
+            map.put("role", user.getRole());
+            return map;
+        }).collect(Collectors.toList());
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", resultPage.getTotal());
+        result.put("list", userList);
+
+        return RestResult.success().data(result);
     }
 
 }

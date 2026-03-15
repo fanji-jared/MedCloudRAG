@@ -29,6 +29,9 @@ public class RAGFlowApiClient {
     @Value("${storage.minio.bucket:medcloud-files}")
     private String minioBucket;
 
+    @Value("${storage.prefix-path:files}")
+    private String prefixPath;
+
     private final RestTemplate restTemplate = new RestTemplate();
 
     private HttpHeaders createHeaders() {
@@ -40,14 +43,26 @@ public class RAGFlowApiClient {
         return headers;
     }
 
+    private String convertToRagflowPath(String minioPath) {
+        if (prefixPath != null && !prefixPath.isEmpty() && minioPath.startsWith(prefixPath + "/")) {
+            return minioPath.substring(prefixPath.length() + 1);
+        }
+        return minioPath;
+    }
+
     public boolean syncDocument(String docId, String kbId, String name, String minioPath, long size, String fileType, Map<String, Object> metadata) {
         String url = ragflowUrl + "/api/v1/document/sync";
+
+        String ragflowPath = convertToRagflowPath(minioPath);
+        String minioUrl = "minio://" + minioBucket + "/" + ragflowPath;
+
+        log.info("同步文档路径转换: 原始路径={}, RAGFlow路径={}", minioPath, minioUrl);
 
         Map<String, Object> body = new HashMap<>();
         body.put("doc_id", docId);
         body.put("kb_id", kbId);
         body.put("name", name);
-        body.put("url", "minio://" + minioBucket + "/" + minioPath);
+        body.put("url", minioUrl);
         body.put("size", size);
         body.put("type", fileType);
         body.put("metadata", metadata != null ? metadata : Collections.emptyMap());
@@ -165,9 +180,12 @@ public class RAGFlowApiClient {
     public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
         String url = ragflowUrl + "/api/v1/summary";
 
+        String ragflowPath = convertToRagflowPath(minioPath);
+        String minioUrl = "minio://" + minioBucket + "/" + ragflowPath;
+
         Map<String, Object> body = new HashMap<>();
         body.put("doc_id", docId);
-        body.put("file_url", "minio://" + minioBucket + "/" + minioPath);
+        body.put("file_url", minioUrl);
         body.put("file_type", fileType);
         body.put("max_length", maxLength);
 
