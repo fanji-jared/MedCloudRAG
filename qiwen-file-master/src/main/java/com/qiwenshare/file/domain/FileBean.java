@@ -2,6 +2,7 @@ package com.qiwenshare.file.domain;
 
 import cn.hutool.core.util.IdUtil;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.qiwenshare.common.util.DateUtil;
@@ -10,11 +11,6 @@ import lombok.Data;
 
 import javax.persistence.*;
 
-/**
- * 文件实体类
- *
- * @author ma116
- */
 @Data
 @Table(name = "file")
 @Entity
@@ -23,35 +19,43 @@ public class FileBean {
 
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
-    @TableId(type = IdType.AUTO)
+    @TableId(value = "file_id", type = IdType.AUTO)
     @Column(columnDefinition="varchar(20)")
     private String fileId;
 
     @Column(columnDefinition="varchar(500) comment '文件url'")
+    @TableField("file_url")
     private String fileUrl;
 
     @Column(columnDefinition="bigint(10) comment '文件大小'")
+    @TableField("file_size")
     private Long fileSize;
 
     @Column(columnDefinition="int(1) comment '文件状态(0-失效，1-生效)'")
+    @TableField("file_status")
     private Integer fileStatus;
 
     @Column(columnDefinition="int(1) comment '存储类型'")
+    @TableField("storage_type")
     private Integer storageType;
 
     @Column(columnDefinition="varchar(200) comment 'md5唯一标识'")
     private String identifier;
 
     @Column(columnDefinition="varchar(25) comment '创建时间'")
+    @TableField("create_time")
     private String createTime;
 
     @Column(columnDefinition="varchar(20) comment '创建用户id'")
+    @TableField("create_user_id")
     private String createUserId;
 
     @Column(columnDefinition="varchar(25) comment '修改时间'")
+    @TableField("modify_time")
     private String modifyTime;
 
     @Column(columnDefinition="varchar(20) comment '修改用户id'")
+    @TableField("modify_user_id")
     private String modifyUserId;
 
     public FileBean(){

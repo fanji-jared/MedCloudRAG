@@ -16,6 +16,9 @@ import com.qiwenshare.file.dto.file.DownloadFileDTO;
 import com.qiwenshare.file.dto.file.PreviewDTO;
 import com.qiwenshare.file.dto.file.UploadFileDTO;
 import com.qiwenshare.file.io.QiwenFile;
+import com.qiwenshare.file.client.RAGFlowApiClient;
+import com.alibaba.fastjson2.JSONObject;
+import com.qiwenshare.file.api.IUserFileService;
 import com.qiwenshare.file.mapper.*;
 import com.qiwenshare.file.util.QiwenFileUtil;
 import com.qiwenshare.file.vo.file.UploadFileVo;
@@ -86,6 +89,12 @@ public class FiletransferService implements IFiletransferService {
 
     @Resource
     UnifiedStorageService unifiedStorageService;
+
+    @Resource
+    RAGFlowApiClient ragflowApiClient;
+
+    @Resource
+    IUserFileService userFileService;
 
     public static Executor exec = Executors.newFixedThreadPool(20);
 
@@ -191,16 +200,15 @@ public class FiletransferService implements IFiletransferService {
                 String tempPath = uploadFileResult.getFileUrl();
                 String userFileId = cn.hutool.core.util.IdUtil.getSnowflakeNextIdStr();
                 String fileName = qiwenFile.getNameNotExtend() + "." + qiwenFile.getExtendName();
-                String newPath = unifiedStorageService.generateFilePath(userFileId, fileName);
-
+                
+                String ragflowParentId = getOrCreateRagflowParentId(uploadFileDto.getFilePath(), userId);
+                String location = fileName;
                 int counter = 0;
-                String originalNewPath = newPath;
-                while (unifiedStorageService.fileExists(newPath)) {
+                while (unifiedStorageService.fileExists("files/" + ragflowParentId + "/" + location)) {
                     counter++;
-                    String newFileName = qiwenFile.getNameNotExtend() + "_" + counter + "." + qiwenFile.getExtendName();
-                    newPath = unifiedStorageService.generateFilePath(userFileId, newFileName);
-                    fileName = newFileName;
+                    location = qiwenFile.getNameNotExtend() + "_" + counter + "." + qiwenFile.getExtendName();
                 }
+                String newPath = "files/" + ragflowParentId + "/" + location;
 
                 try {
                     unifiedStorageService.moveFile(tempPath, newPath);
@@ -229,6 +237,7 @@ public class FiletransferService implements IFiletransferService {
 
                 UserFile userFile = new UserFile(qiwenFile, userId, fileBean.getFileId());
                 userFile.setUserFileId(userFileId);
+                userFile.setRagflowParentId(ragflowParentId);
 
 
                 try {
@@ -589,5 +598,68 @@ public class FiletransferService implements IFiletransferService {
     @Override
     public Long selectStorageSizeByUserId(String userId){
         return userFileMapper.selectStorageSizeByUserId(userId);
+    }
+
+    private String getOrCreateRagflowParentId(String filePath, String userId) {
+        UserFile rootFolder = getRootFolder(userId);
+        String currentRagflowParentId = null;
+        
+        if (rootFolder != null && rootFolder.getRagflowParentId() != null) {
+            currentRagflowParentId = rootFolder.getRagflowParentId();
+        } else {
+            JSONObject ragflowRoot = ragflowApiClient.getRagflowRootFolder();
+            if (ragflowRoot != null) {
+                currentRagflowParentId = ragflowRoot.getString("id");
+                if (rootFolder != null) {
+                    rootFolder.setRagflowParentId(currentRagflowParentId);
+                    rootFolder.setRagflowFileId(currentRagflowParentId);
+                    userFileMapper.updateById(rootFolder);
+                }
+            } else {
+                currentRagflowParentId = cn.hutool.core.util.IdUtil.fastSimpleUUID();
+            }
+        }
+        
+        if (filePath == null || filePath.isEmpty() || "/".equals(filePath)) {
+            return currentRagflowParentId;
+        }
+        
+        String[] pathParts = filePath.split("/");
+        for (String folderName : pathParts) {
+            if (folderName.isEmpty()) continue;
+            
+            UserFile folder = userFileMapper.selectOne(new LambdaQueryWrapper<UserFile>()
+                    .eq(UserFile::getUserId, userId)
+                    .eq(UserFile::getFilePath, filePath.substring(0, filePath.indexOf(folderName) + folderName.length()))
+                    .eq(UserFile::getFileName, folderName)
+                    .eq(UserFile::getIsDir, 1)
+                    .eq(UserFile::getDeleteFlag, 0));
+            
+            if (folder == null || folder.getRagflowParentId() == null) {
+                String newRagflowFolderId = ragflowApiClient.createRagflowFolder(folderName, currentRagflowParentId);
+                if (newRagflowFolderId != null) {
+                    currentRagflowParentId = newRagflowFolderId;
+                    if (folder != null) {
+                        folder.setRagflowParentId(newRagflowFolderId);
+                        folder.setRagflowFileId(newRagflowFolderId);
+                        userFileMapper.updateById(folder);
+                    }
+                } else {
+                    currentRagflowParentId = cn.hutool.core.util.IdUtil.fastSimpleUUID();
+                }
+            } else {
+                currentRagflowParentId = folder.getRagflowParentId();
+            }
+        }
+        
+        return currentRagflowParentId;
+    }
+
+    private UserFile getRootFolder(String userId) {
+        return userFileMapper.selectOne(new LambdaQueryWrapper<UserFile>()
+                .eq(UserFile::getUserId, userId)
+                .eq(UserFile::getFilePath, "/")
+                .eq(UserFile::getIsDir, 1)
+                .eq(UserFile::getDeleteFlag, 0));
     }
 }

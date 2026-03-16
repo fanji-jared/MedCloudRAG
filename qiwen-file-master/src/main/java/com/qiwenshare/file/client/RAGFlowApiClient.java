@@ -434,4 +434,89 @@ public class RAGFlowApiClient {
         chat(kbId, question, result::append);
         return result.toString();
     }
+
+    public String createRagflowFolder(String name, String parentId) {
+        String url = ragflowUrl + "/v1/file/create";
+        
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", name);
+        body.put("parent_id", parentId);
+        body.put("type", "folder");
+        
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    String folderId = jsonResponse.getJSONObject("data").getString("id");
+                    log.info("创建RAGFlow文件夹成功: name={}, folderId={}", name, folderId);
+                    return folderId;
+                }
+            }
+            log.error("创建RAGFlow文件夹失败: name={}, response={}", name, response.getBody());
+        } catch (Exception e) {
+            log.error("创建RAGFlow文件夹异常: name={}, parentId={}", name, parentId, e);
+        }
+        return null;
+    }
+
+    public JSONObject getRagflowRootFolder() {
+        String url = ragflowUrl + "/v1/file/list";
+        
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    return jsonResponse.getJSONObject("data").getJSONObject("parent_folder");
+                }
+            }
+        } catch (Exception e) {
+            log.error("获取RAGFlow根文件夹异常", e);
+        }
+        return null;
+    }
+
+    public JSONObject uploadFileToRagflow(String parentId, InputStream inputStream, String fileName) {
+        String url = ragflowUrl + "/v1/file/upload";
+        
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+        
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("parent_id", parentId);
+        body.add("file", new InputStreamResource(inputStream) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        });
+        
+        HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
+        
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONArray data = jsonResponse.getJSONArray("data");
+                    if (data != null && !data.isEmpty()) {
+                        log.info("上传文件到RAGFlow成功: fileName={}, parentId={}", fileName, parentId);
+                        return data.getJSONObject(0);
+                    }
+                }
+            }
+            log.error("上传文件到RAGFlow失败: fileName={}, response={}", fileName, response.getBody());
+        } catch (Exception e) {
+            log.error("上传文件到RAGFlow异常: fileName={}, parentId={}", fileName, parentId, e);
+        }
+        return null;
+    }
 }

@@ -6,51 +6,77 @@
 
 <mapper namespace="com.qiwenshare.file.mapper.UserFileMapper">
 
-    <select id="selectPageVo" parameterType="com.qiwenshare.file.domain.UserFile" resultType="com.qiwenshare.file.vo.file.FileListVO">
-        select * from userfile a
-        left join image on a.fileId = image.fileId
-        left join file on file.fileId = a.fileId
-        <where>
-            <if test="fileTypeId != null">
+    <select id="selectPageVo" resultType="com.qiwenshare.file.vo.file.FileListVO">
+        SELECT
+            a.user_file_id AS userFileId,
+            a.file_id AS fileId,
+            a.file_name AS fileName,
+            a.file_path AS filePath,
+            a.extend_name AS extendName,
+            a.is_dir AS isDir,
+            a.upload_time AS uploadTime,
+            a.delete_flag AS deleteFlag,
+            a.delete_time AS deleteTime,
+            a.delete_batch_num AS deleteBatchNum,
+            a.create_time AS createTime,
+            a.create_user_id AS createUserId,
+            a.modify_time AS modifyTime,
+            a.modify_user_id AS modifyUserId,
+            a.user_id AS userId,
+            b.file_size AS fileSize,
+            b.file_url AS fileUrl
+        FROM userfile a
+        LEFT JOIN file b ON a.file_id = b.file_id
+        WHERE a.user_id = #{userFile.userId}
+        <if test="userFile.filePath != null and userFile.filePath != ''">
+            AND a.file_path = #{userFile.filePath}
+        </if>
+        <if test="userFile.extendName != null and userFile.extendName != ''">
+            AND a.extend_name = #{userFile.extendName}
+        </if>
+        <if test="fileTypeId != null">
+            AND (
                 <choose>
-                    <when test="fileTypeId != 5">
-                        extendName in (select fileExtendName from fileclassification where fileTypeId = #{fileTypeId})
+                    <when test="fileTypeId == 1">
+                        a.extend_name IN ('jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'ico', 'tiff', 'tif')
+                    </when>
+                    <when test="fileTypeId == 2">
+                        a.extend_name IN ('mp4', 'avi', 'mkv', 'mov', 'wmv', 'flv', 'webm', 'm4v', '3gp', 'mpeg', 'mpg')
+                    </when>
+                    <when test="fileTypeId == 3">
+                        a.extend_name IN ('mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'ape', 'alac', 'aiff')
+                    </when>
+                    <when test="fileTypeId == 4">
+                        a.extend_name IN ('doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'rtf', 'md')
+                    </when>
+                    <when test="fileTypeId == 5">
+                        a.extend_name IN ('zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz', 'zst')
+                    </when>
+                    <when test="fileTypeId == 6">
+                        a.extend_name IN ('exe', 'msi', 'dmg', 'pkg', 'deb', 'rpm', 'apk', 'ipa')
+                    </when>
+                    <when test="fileTypeId == 7">
+                        a.extend_name IN ('html', 'css', 'js', 'json', 'xml', 'sql', 'py', 'java', 'c', 'cpp', 'h', 'hpp', 'cs', 'go', 'rs', 'php', 'rb', 'swift', 'kt', 'ts', 'sh', 'bat', 'ps1', 'vue', 'jsx', 'tsx', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf')
                     </when>
                     <otherwise>
-                        extendName not in (select fileExtendName from fileclassification where fileTypeId in (1, 2, 3, 4))
+                        1=1
                     </otherwise>
                 </choose>
-                and a.isDir = 0
-            </if>
-            <if test="userFile.userId != null">
-                and a.userId = #{userFile.userId}
-            </if>
-            <if test="userFile.filePath != null">
-                and a.filePath = #{userFile.filePath}
-            </if>
-            <if test="userFile.extendName != null">
-                and a.extendName = #{userFile.extendName}
-            </if>
-            <if test="userFile.userFileId != null">
-                and a.userFileId = #{userFile.userFileId}
-            </if>
-            <if test="userFile.fileName != null">
-                and a.fileName = #{userFile.fileName}
-            </if>
-            and a.deleteFlag = 0
-        </where>
-        ORDER BY isDir desc
+            )
+        </if>
+        AND a.delete_flag = 0
+        ORDER BY a.is_dir desc
     </select>
 
     <select id="selectUserFileByLikeRightFilePath" resultType="com.qiwenshare.file.domain.UserFile">
         select * from userfile
-        where (filePath = #{filePath} or filePath like concat(#{filePath},'/%')) and userId = #{userId} and deleteFlag = 0
+        where (file_path = #{filePath} or file_path like concat(#{filePath},'/%')) and user_id = #{userId} and delete_flag = 0
     </select>
 
     <select id="selectStorageSizeByUserId" resultType="java.lang.Long" parameterType="java.lang.String">
-        SELECT SUM(fileSize) FROM userfile
-        LEFT JOIN file ON file.fileId = userfile.fileId
-        WHERE userfile.userId = #{userId}
+        SELECT SUM(file_size) FROM userfile
+        LEFT JOIN file ON file.file_id = userfile.file_id
+        WHERE userfile.user_id = #{userId}
     </select>
 
 </mapper>

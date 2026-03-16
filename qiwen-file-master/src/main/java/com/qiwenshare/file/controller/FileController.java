@@ -19,6 +19,8 @@ import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.api.IFileService;
 import com.qiwenshare.file.api.IUserFileService;
+import com.qiwenshare.file.client.RAGFlowApiClient;
+import com.alibaba.fastjson2.JSONObject;
 import com.qiwenshare.file.component.AsyncTaskComp;
 import com.qiwenshare.file.component.FileDealComp;
 import com.qiwenshare.file.config.es.FileSearch;
@@ -75,6 +77,8 @@ public class FileController {
     FileDealComp fileDealComp;
     @Resource
     AsyncTaskComp asyncTaskComp;
+    @Resource
+    RAGFlowApiClient ragflowApiClient;
     @Autowired
     private ElasticsearchClient elasticsearchClient;
     @Value("${ufop.storage-type}")
@@ -170,10 +174,39 @@ public class FileController {
         }
 
         UserFile userFile = QiwenFileUtil.getQiwenDir(userId, filePath, createFoldDto.getFileName());
+        
+        String parentRagflowId = getParentRagflowId(filePath, userId);
+        String ragflowFolderId = ragflowApiClient.createRagflowFolder(createFoldDto.getFileName(), parentRagflowId);
+        if (ragflowFolderId != null) {
+            userFile.setRagflowFileId(ragflowFolderId);
+            userFile.setRagflowParentId(ragflowFolderId);
+        }
 
         userFileService.save(userFile);
         fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
         return RestResult.success();
+    }
+
+    private String getParentRagflowId(String filePath, String userId) {
+        if (filePath == null || filePath.isEmpty() || "/".equals(filePath)) {
+            JSONObject rootFolder = ragflowApiClient.getRagflowRootFolder();
+            if (rootFolder != null) {
+                return rootFolder.getString("id");
+            }
+            return cn.hutool.core.util.IdUtil.fastSimpleUUID();
+        }
+        
+        UserFile parentFolder = userFileService.getOne(new QueryWrapper<UserFile>().lambda()
+                .eq(UserFile::getUserId, userId)
+                .eq(UserFile::getFilePath, filePath)
+                .eq(UserFile::getIsDir, 1)
+                .eq(UserFile::getDeleteFlag, 0));
+        
+        if (parentFolder != null && parentFolder.getRagflowParentId() != null) {
+            return parentFolder.getRagflowParentId();
+        }
+        
+        return cn.hutool.core.util.IdUtil.fastSimpleUUID();
     }
 
     @Operation(summary = "文件搜索", description = "文件搜索", tags = {"file"})
