@@ -189,9 +189,9 @@ public class FileController {
 
     private String getParentRagflowId(String filePath, String userId) {
         if (filePath == null || filePath.isEmpty() || "/".equals(filePath)) {
-            JSONObject rootFolder = ragflowApiClient.getRagflowRootFolder();
-            if (rootFolder != null) {
-                return rootFolder.getString("id");
+            String rootFolderId = ragflowApiClient.getRagflowRootFolderId();
+            if (rootFolderId != null) {
+                return rootFolderId;
             }
             return cn.hutool.core.util.IdUtil.fastSimpleUUID();
         }
@@ -204,6 +204,16 @@ public class FileController {
         
         if (parentFolder != null && parentFolder.getRagflowParentId() != null) {
             return parentFolder.getRagflowParentId();
+        }
+        
+        String rootFolderId = ragflowApiClient.getRagflowRootFolderId();
+        if (rootFolderId != null) {
+            String existingFolderId = ragflowApiClient.findRagflowFolder(
+                    filePath.substring(filePath.lastIndexOf("/") + 1), 
+                    rootFolderId);
+            if (existingFolderId != null) {
+                return existingFolderId;
+            }
         }
         
         return cn.hutool.core.util.IdUtil.fastSimpleUUID();

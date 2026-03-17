@@ -777,3 +777,83 @@ async def convert(tenant_id):
         return get_json_result(data=file2documents)
     except Exception as e:
         return server_error_response(e)
+
+
+@manager.route('/file/create_record', methods=['POST'])  # noqa: F821
+@token_required
+async def create_file_record(tenant_id):
+    """
+    Create a file record in RAGFlow database.
+    ---
+    tags:
+      - File
+    security:
+      - ApiKeyAuth: []
+    parameters:
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: object
+          required:
+            - name
+            - location
+            - parent_id
+            - size
+            - file_type
+          properties:
+            name:
+              type: string
+              description: File name
+            location:
+              type: string
+              description: File location in MinIO
+            parent_id:
+              type: string
+              description: Parent folder ID
+            size:
+              type: integer
+              description: File size in bytes
+            file_type:
+              type: string
+              description: File type (e.g., pdf, md, docx)
+    responses:
+      200:
+        description: Successfully created the file record.
+        schema:
+          type: object
+          properties:
+            data:
+              type: object
+              properties:
+                id:
+                  type: string
+                  description: File ID
+                name:
+                  type: string
+                  description: File name
+                parent_id:
+                  type: string
+                  description: Parent folder ID
+    """
+    req = await get_request_json()
+    try:
+        file_id = get_uuid()
+        file = FileService.insert({
+            "id": file_id,
+            "parent_id": req["parent_id"],
+            "tenant_id": tenant_id,
+            "created_by": tenant_id,
+            "name": req["name"],
+            "location": req["location"],
+            "size": req["size"],
+            "type": req["file_type"],
+            "source_type": "upload"
+        })
+
+        if not file:
+            return get_json_result(message="Failed to create file record!", code=RetCode.SERVER_ERROR)
+
+        return get_json_result(data=file.to_json())
+    except Exception as e:
+        return server_error_response(e)

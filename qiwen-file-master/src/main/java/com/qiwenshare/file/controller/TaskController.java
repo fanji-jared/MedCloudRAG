@@ -32,7 +32,7 @@ public class TaskController {
 
     @Scheduled(fixedRate = 1000 * 60 * 60 * 24)
     public void updateElasticSearch() {
-        List<UserFile> userfileList = userFileService.list(new QueryWrapper<UserFile>().eq("deleteFlag", 0));
+        List<UserFile> userfileList = userFileService.list(new QueryWrapper<UserFile>().eq("delete_flag", 0));
         for (int i = 0; i < userfileList.size(); i++) {
             try {
 
@@ -46,7 +46,7 @@ public class TaskController {
                 log.error(e.getMessage());
             }
         }
-        userfileList = userFileService.list(new QueryWrapper<UserFile>().eq("deleteFlag", 0));
+        userfileList = userFileService.list(new QueryWrapper<UserFile>().eq("delete_flag", 0));
         for (UserFile userFile : userfileList) {
             fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
         }

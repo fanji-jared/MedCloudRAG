@@ -7,17 +7,29 @@
 <mapper namespace="com.qiwenshare.file.mapper.CommonFileMapper">
 
     <select id="selectCommonFileUser" parameterType="java.lang.Long" resultType="com.qiwenshare.file.vo.commonfile.CommonFileUser">
-        SELECT c.userId, (SELECT username FROM user WHERE user.userId = c.userId) username FROM commonfile a
+        SELECT c.user_id AS userId, (SELECT username FROM user WHERE user.userId = c.user_id) username 
+        FROM commonfile a
         LEFT JOIN filepermission b ON a.commonFileId = b.commonFileId
-        LEFT JOIN userfile c ON c.userFileId = a.userFileId
+        LEFT JOIN userfile c ON c.user_file_id = a.userFileId
         WHERE b.userId = #{userId}
     </select>
 
     <select id="selectCommonFileByUser" resultType="com.qiwenshare.file.vo.commonfile.CommonFileListVo">
-        SELECT * FROM commonfile a
-        LEFT JOIN userfile b ON b.userFileId = a.userFileId
-        left join filepermission c on c.commonFileId = a.commonFileId
-        WHERE b.userId = #{userId} and c.userId = #{sessionUserId}
+        SELECT 
+            a.commonFileId AS commonFileId,
+            a.userFileId AS userFileId,
+            b.file_name AS fileName,
+            b.file_path AS filePath,
+            b.extend_name AS extendName,
+            b.is_dir AS isDir,
+            b.upload_time AS uploadTime,
+            c.file_size AS fileSize,
+            c.file_url AS fileUrl
+        FROM commonfile a
+        LEFT JOIN userfile b ON b.user_file_id = a.userFileId
+        LEFT JOIN filepermission c ON c.commonFileId = a.commonFileId
+        LEFT JOIN file d ON d.file_id = b.file_id
+        WHERE b.user_id = #{userId} AND c.userId = #{sessionUserId}
     </select>
     
 

@@ -239,10 +239,18 @@ public class FiletransferService implements IFiletransferService {
                 userFile.setUserFileId(userFileId);
                 userFile.setRagflowParentId(ragflowParentId);
 
-
                 try {
                     userFileMapper.insert(userFile);
                     fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
+                    
+                    ragflowApiClient.createRagflowFileRecord(
+                        fileName, 
+                        location, 
+                        ragflowParentId, 
+                        "2fbabf571b0211f1aa39e298dcbb4c0b", 
+                        uploadFileResult.getFileSize(), 
+                        qiwenFile.getExtendName()
+                    );
                 } catch (Exception e) {
                     UserFile userFile1 = userFileMapper.selectOne(new QueryWrapper<UserFile>().lambda()
                             .eq(UserFile::getUserId, userFile.getUserId())
@@ -601,54 +609,75 @@ public class FiletransferService implements IFiletransferService {
     }
 
     private String getOrCreateRagflowParentId(String filePath, String userId) {
+        log.info("getOrCreateRagflowParentId 开始: filePath={}, userId={}", filePath, userId);
+        
         UserFile rootFolder = getRootFolder(userId);
+        log.info("getRootFolder 结果: {}", rootFolder != null ? "找到根文件夹" : "未找到根文件夹");
+        
         String currentRagflowParentId = null;
         
         if (rootFolder != null && rootFolder.getRagflowParentId() != null) {
             currentRagflowParentId = rootFolder.getRagflowParentId();
+            log.info("使用缓存的 RAGFlow 根文件夹 ID: {}", currentRagflowParentId);
         } else {
-            JSONObject ragflowRoot = ragflowApiClient.getRagflowRootFolder();
-            if (ragflowRoot != null) {
-                currentRagflowParentId = ragflowRoot.getString("id");
-                if (rootFolder != null) {
-                    rootFolder.setRagflowParentId(currentRagflowParentId);
-                    rootFolder.setRagflowFileId(currentRagflowParentId);
-                    userFileMapper.updateById(rootFolder);
-                }
-            } else {
-                currentRagflowParentId = cn.hutool.core.util.IdUtil.fastSimpleUUID();
+            log.info("调用 ragflowApiClient.getRagflowRootFolderId()...");
+            currentRagflowParentId = ragflowApiClient.getRagflowRootFolderId();
+            log.info("RAGFlow 根文件夹 ID 查询结果: {}", currentRagflowParentId);
+            
+            if (currentRagflowParentId != null && rootFolder != null) {
+                rootFolder.setRagflowParentId(currentRagflowParentId);
+                rootFolder.setRagflowFileId(currentRagflowParentId);
+                userFileMapper.updateById(rootFolder);
+                log.info("更新根文件夹的 RAGFlow ID: {}", currentRagflowParentId);
+            }
+            if (currentRagflowParentId == null) {
+                log.error("无法获取 RAGFlow 根文件夹 ID，请确保 RAGFlow 服务正常运行");
+                throw new RuntimeException("无法连接到 RAGFlow 服务，请检查 RAGFlow 是否正常运行");
             }
         }
         
         if (filePath == null || filePath.isEmpty() || "/".equals(filePath)) {
+            log.info("根目录上传，返回 RAGFlow 根文件夹 ID: {}", currentRagflowParentId);
             return currentRagflowParentId;
         }
         
+        String currentPath = "";
         String[] pathParts = filePath.split("/");
         for (String folderName : pathParts) {
             if (folderName.isEmpty()) continue;
             
+            currentPath = currentPath.isEmpty() ? "/" + folderName : currentPath + "/" + folderName;
+            
             UserFile folder = userFileMapper.selectOne(new LambdaQueryWrapper<UserFile>()
                     .eq(UserFile::getUserId, userId)
-                    .eq(UserFile::getFilePath, filePath.substring(0, filePath.indexOf(folderName) + folderName.length()))
+                    .eq(UserFile::getFilePath, currentPath.substring(0, currentPath.lastIndexOf(folderName)))
                     .eq(UserFile::getFileName, folderName)
                     .eq(UserFile::getIsDir, 1)
                     .eq(UserFile::getDeleteFlag, 0));
             
-            if (folder == null || folder.getRagflowParentId() == null) {
-                String newRagflowFolderId = ragflowApiClient.createRagflowFolder(folderName, currentRagflowParentId);
-                if (newRagflowFolderId != null) {
-                    currentRagflowParentId = newRagflowFolderId;
+            if (folder != null && folder.getRagflowParentId() != null) {
+                currentRagflowParentId = folder.getRagflowParentId();
+            } else {
+                String existingFolderId = ragflowApiClient.findRagflowFolder(folderName, currentRagflowParentId);
+                
+                if (existingFolderId != null) {
+                    currentRagflowParentId = existingFolderId;
                     if (folder != null) {
-                        folder.setRagflowParentId(newRagflowFolderId);
-                        folder.setRagflowFileId(newRagflowFolderId);
+                        folder.setRagflowParentId(existingFolderId);
+                        folder.setRagflowFileId(existingFolderId);
                         userFileMapper.updateById(folder);
                     }
                 } else {
-                    currentRagflowParentId = cn.hutool.core.util.IdUtil.fastSimpleUUID();
+                    String newRagflowFolderId = ragflowApiClient.createRagflowFolder(folderName, currentRagflowParentId);
+                    if (newRagflowFolderId != null) {
+                        currentRagflowParentId = newRagflowFolderId;
+                        if (folder != null) {
+                            folder.setRagflowParentId(newRagflowFolderId);
+                            folder.setRagflowFileId(newRagflowFolderId);
+                            userFileMapper.updateById(folder);
+                        }
+                    }
                 }
-            } else {
-                currentRagflowParentId = folder.getRagflowParentId();
             }
         }
         

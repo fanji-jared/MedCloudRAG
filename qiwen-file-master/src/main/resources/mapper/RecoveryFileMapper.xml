@@ -7,9 +7,23 @@
 <mapper namespace="com.qiwenshare.file.mapper.RecoveryFileMapper">
 
     <select id="selectRecoveryFileList" resultType="com.qiwenshare.file.vo.file.RecoveryFileListVo">
-        SELECT * FROM recoveryfile a
-        LEFT JOIN userfile b ON a.userFileId = b.userFileId
-        left join file c on c.fileId = b.fileId
-        WHERE userId = #{userId}
+        SELECT 
+            a.recoveryFileId AS recoveryFileId,
+            a.deleteBatchNum AS deleteBatchNum,
+            a.deleteTime AS deleteTime,
+            a.userFileId AS userFileId,
+            b.file_name AS fileName,
+            b.file_path AS filePath,
+            b.extend_name AS extendName,
+            b.is_dir AS isDir,
+            b.upload_time AS uploadTime,
+            b.delete_flag AS deleteFlag,
+            b.user_id AS userId,
+            c.file_size AS fileSize,
+            c.file_url AS fileUrl
+        FROM recoveryfile a
+        LEFT JOIN userfile b ON a.userFileId = b.user_file_id
+        LEFT JOIN file c ON c.file_id = b.file_id
+        WHERE b.user_id = #{userId}
     </select>
 </mapper>

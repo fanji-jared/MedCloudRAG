@@ -13,9 +13,7 @@ import javax.persistence.*;
 import javax.validation.constraints.NotNull;
 
 @Data
-@Table(name = "userfile", uniqueConstraints = {
-        @UniqueConstraint(name = "fileindex", columnNames = {"userId", "filePath", "fileName", "extendName", "deleteFlag", "isDir"})
-})
+@Table(name = "userfile")
 @Entity
 @TableName("userfile")
 public class UserFile {
@@ -25,11 +23,11 @@ public class UserFile {
     @Column(nullable = false, columnDefinition = "varchar(20)")
     private String userFileId;
 
-    @Column(columnDefinition = "bigint(20) comment '用户id'")
+    @Column(columnDefinition = "bigint(20) comment '用户 id'")
     @TableField("user_id")
     private String userId;
 
-    @Column(columnDefinition="varchar(20) comment '文件id'")
+    @Column(columnDefinition="varchar(20) comment '文件 id'")
     @TableField("file_id")
     private String fileId;
 
@@ -53,7 +51,7 @@ public class UserFile {
     @TableField("extend_name")
     private String extendName;
 
-    @Column(columnDefinition="int(1) comment '是否是目录(0-否,1-是)'")
+    @Column(columnDefinition="int(1) comment '是否是目录 (0-否，1-是)'")
     @TableField("is_dir")
     private Integer isDir;
 
@@ -61,7 +59,7 @@ public class UserFile {
     @TableField("upload_time")
     private String uploadTime;
 
-    @Column(columnDefinition="int(11) comment '删除标识(0-未删除，1-已删除)'")
+    @Column(columnDefinition="int(11) comment '删除标识 (0-未删除，1-已删除)'")
     @TableField("delete_flag")
     private Integer deleteFlag;
 
@@ -77,7 +75,7 @@ public class UserFile {
     @TableField("create_time")
     private String createTime;
     
-    @Column(columnDefinition="varchar(20) comment '创建用户id'")
+    @Column(columnDefinition="varchar(20) comment '创建用户 id'")
     @TableField("create_user_id")
     private String createUserId;
     
@@ -85,7 +83,7 @@ public class UserFile {
     @TableField("modify_time")
     private String modifyTime;
     
-    @Column(columnDefinition="varchar(20) comment '修改用户id'")
+    @Column(columnDefinition="varchar(20) comment '修改用户 id'")
     @TableField("modify_user_id")
     private String modifyUserId;
 

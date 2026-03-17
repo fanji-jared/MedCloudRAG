@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -14,11 +15,15 @@ import org.springframework.web.client.RestTemplate;
 
 import java.io.InputStream;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 @Slf4j
 @Component
 public class RAGFlowApiClient {
+
+    private static final String REDIS_KEY_ROOT_FOLDER_ID = "ragflow:root_folder_id";
+    private static final long CACHE_EXPIRE_HOURS = 24;
 
     @Value("${ragflow.api.url}")
     private String ragflowUrl;
@@ -33,6 +38,11 @@ public class RAGFlowApiClient {
     private String prefixPath;
 
     private final RestTemplate restTemplate = new RestTemplate();
+    private final StringRedisTemplate redisTemplate;
+
+    public RAGFlowApiClient(StringRedisTemplate redisTemplate) {
+        this.redisTemplate = redisTemplate;
+    }
 
     private HttpHeaders createHeaders() {
         HttpHeaders headers = new HttpHeaders();
@@ -436,7 +446,7 @@ public class RAGFlowApiClient {
     }
 
     public String createRagflowFolder(String name, String parentId) {
-        String url = ragflowUrl + "/v1/file/create";
+        String url = ragflowUrl + "/api/v1/file/create";
         
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
@@ -463,7 +473,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getRagflowRootFolder() {
-        String url = ragflowUrl + "/v1/file/list";
+        String url = ragflowUrl + "/api/v1/file/root_folder";
         
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
         
@@ -472,17 +482,117 @@ public class RAGFlowApiClient {
             if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
                 JSONObject jsonResponse = JSON.parseObject(response.getBody());
                 if (jsonResponse.getInteger("code") == 0) {
-                    return jsonResponse.getJSONObject("data").getJSONObject("parent_folder");
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    if (data != null) {
+                        return data.getJSONObject("root_folder");
+                    }
                 }
             }
+            log.error("获取RAGFlow根文件夹失败: response={}", response.getBody());
         } catch (Exception e) {
             log.error("获取RAGFlow根文件夹异常", e);
         }
         return null;
     }
 
+    public String getRagflowRootFolderId() {
+        try {
+            String cachedId = redisTemplate.opsForValue().get(REDIS_KEY_ROOT_FOLDER_ID);
+            if (cachedId != null && !cachedId.isEmpty()) {
+                log.debug("从Redis缓存获取RAGFlow根目录ID: {}", cachedId);
+                return cachedId;
+            }
+        } catch (Exception e) {
+            log.warn("读取Redis缓存失败，将从API获取: {}", e.getMessage());
+        }
+        
+        JSONObject rootFolder = getRagflowRootFolder();
+        if (rootFolder != null) {
+            String id = rootFolder.getString("id");
+            if (id != null && !id.isEmpty()) {
+                try {
+                    redisTemplate.opsForValue().set(REDIS_KEY_ROOT_FOLDER_ID, id, CACHE_EXPIRE_HOURS, TimeUnit.HOURS);
+                    log.info("RAGFlow根目录ID已缓存到Redis: {}", id);
+                } catch (Exception e) {
+                    log.warn("写入Redis缓存失败: {}", e.getMessage());
+                }
+                return id;
+            }
+        }
+        
+        log.error("无法获取RAGFlow根目录ID，请检查RAGFlow服务是否正常运行");
+        return null;
+    }
+    
+    public void refreshRootFolderCache() {
+        try {
+            redisTemplate.delete(REDIS_KEY_ROOT_FOLDER_ID);
+            log.info("RAGFlow根目录Redis缓存已清除");
+        } catch (Exception e) {
+            log.warn("清除Redis缓存失败: {}", e.getMessage());
+        }
+    }
+
+    public String findRagflowFolder(String name, String parentId) {
+        String url = ragflowUrl + "/api/v1/file/list?parent_id=" + parentId;
+        
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONArray files = jsonResponse.getJSONObject("data").getJSONArray("files");
+                    if (files != null) {
+                        for (int i = 0; i < files.size(); i++) {
+                            JSONObject file = files.getJSONObject(i);
+                            if (name.equals(file.getString("name")) && "folder".equals(file.getString("type"))) {
+                                log.info("在RAGFlow中找到已存在的文件夹: name={}, id={}", name, file.getString("id"));
+                                return file.getString("id");
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("查找RAGFlow文件夹失败: name={}, parentId={}", name, parentId, e);
+        }
+        return null;
+    }
+
+    public String createRagflowFileRecord(String name, String location, String parentId, String tenantId, Long fileSize, String fileType) {
+        String url = ragflowUrl + "/api/v1/file/create_record";
+        
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", name);
+        body.put("location", location);
+        body.put("parent_id", parentId);
+        body.put("size", fileSize);
+        body.put("file_type", fileType);
+        
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    String fileId = data.getString("id");
+                    log.info("通过API创建RAGFlow文件记录成功: id={}, name={}, location={}", fileId, name, location);
+                    return fileId;
+                }
+            }
+            log.error("通过API创建RAGFlow文件记录失败: name={}, response={}", name, response.getBody());
+        } catch (Exception e) {
+            log.error("通过API创建RAGFlow文件记录异常: name={}, location={}", name, location, e);
+        }
+        return null;
+    }
+
     public JSONObject uploadFileToRagflow(String parentId, InputStream inputStream, String fileName) {
-        String url = ragflowUrl + "/v1/file/upload";
+        String url = ragflowUrl + "/api/v1/file/upload";
         
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
