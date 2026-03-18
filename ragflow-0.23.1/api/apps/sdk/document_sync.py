@@ -23,9 +23,11 @@ from api.db import FileType
 from api.db.db_models import Document, File2Document, File
 from api.db.services.document_service import DocumentService
 from api.db.services.file2document_service import File2DocumentService
+from api.db.services.file_service import FileService
 from api.db.services.knowledgebase_service import KnowledgebaseService
 from api.utils.api_utils import get_error_data_result, get_result, token_required, get_request_json
-from common.constants import RetCode, TaskStatus
+from common.constants import RetCode, TaskStatus, FileSource
+from common.misc_utils import get_uuid
 from common.time_utils import current_timestamp, get_format_time
 from common import settings
 
@@ -101,8 +103,9 @@ async def sync_document(tenant_id):
             return get_error_data_result(message="You don't own this knowledge base.", code=RetCode.AUTHENTICATION_ERROR)
         
         existing_doc = DocumentService.query(id=doc_id)
+        existing_f2d = File2DocumentService.get_by_document_id(doc_id) if existing_doc else None
         
-        if existing_doc:
+        if existing_doc and existing_f2d:
             update_data = {
                 "name": name,
                 "location": url,
@@ -116,6 +119,10 @@ async def sync_document(tenant_id):
                 return get_error_data_result(message="Failed to update document.", code=RetCode.SERVER_ERROR)
             doc = existing_doc[0]
         else:
+            if existing_doc and not existing_f2d:
+                DocumentService.delete_by_id(doc_id)
+                logging.info(f"Removed orphan document without File2Document: {doc_id}")
+            
             suffix = name.split('.')[-1].lower() if '.' in name else ''
             
             doc_data = {
@@ -139,6 +146,38 @@ async def sync_document(tenant_id):
             
             try:
                 doc = DocumentService.insert(doc_data)
+                
+                kb_folder = FileService.get_kb_folder(tenant_id)
+                if not kb_folder:
+                    kb_folder = FileService.new_a_file_from_kb(
+                        tenant_id, 
+                        kb.name, 
+                        FileService.get_root_folder(tenant_id)["id"]
+                    )
+                
+                file_id = get_uuid()
+                file_record = {
+                    "id": file_id,
+                    "parent_id": kb_folder["id"],
+                    "tenant_id": tenant_id,
+                    "created_by": tenant_id,
+                    "name": name,
+                    "type": file_type,
+                    "size": size,
+                    "location": url,
+                    "source_type": FileSource.KNOWLEDGEBASE,
+                }
+                FileService.save(**file_record)
+                
+                f2d_id = get_uuid()
+                File2DocumentService.save(**{
+                    "id": f2d_id,
+                    "file_id": file_id,
+                    "document_id": doc_id
+                })
+                
+                logging.info(f"Created File and File2Document records for document: {doc_id}, file_id: {file_id}")
+                
             except Exception as e:
                 logging.exception(f"Failed to insert document: {e}")
                 return get_error_data_result(message=f"Failed to create document: {str(e)}", code=RetCode.SERVER_ERROR)
@@ -240,8 +279,9 @@ async def sync_documents_batch(tenant_id):
                 metadata = doc_data.get('metadata', {})
                 
                 existing_doc = DocumentService.query(id=doc_id)
+                existing_f2d = File2DocumentService.get_by_document_id(doc_id) if existing_doc else None
                 
-                if existing_doc:
+                if existing_doc and existing_f2d:
                     update_data = {
                         "name": name,
                         "location": url,
@@ -253,6 +293,10 @@ async def sync_documents_batch(tenant_id):
                     }
                     DocumentService.update_by_id(doc_id, update_data)
                 else:
+                    if existing_doc and not existing_f2d:
+                        DocumentService.delete_by_id(doc_id)
+                        logging.info(f"Removed orphan document without File2Document: {doc_id}")
+                    
                     suffix = name.split('.')[-1].lower() if '.' in name else ''
                     
                     new_doc_data = {
@@ -274,6 +318,35 @@ async def sync_documents_batch(tenant_id):
                         "progress_msg": "",
                     }
                     DocumentService.insert(new_doc_data)
+                    
+                    kb_folder = FileService.get_kb_folder(tenant_id)
+                    if not kb_folder:
+                        kb_folder = FileService.new_a_file_from_kb(
+                            tenant_id, 
+                            kb.name, 
+                            FileService.get_root_folder(tenant_id)["id"]
+                        )
+                    
+                    file_id = get_uuid()
+                    file_record = {
+                        "id": file_id,
+                        "parent_id": kb_folder["id"],
+                        "tenant_id": tenant_id,
+                        "created_by": tenant_id,
+                        "name": name,
+                        "type": file_type,
+                        "size": size,
+                        "location": url,
+                        "source_type": FileSource.KNOWLEDGEBASE,
+                    }
+                    FileService.save(**file_record)
+                    
+                    f2d_id = get_uuid()
+                    File2DocumentService.save(**{
+                        "id": f2d_id,
+                        "file_id": file_id,
+                        "document_id": doc_id
+                    })
                 
                 results.append({
                     "doc_id": doc_id,
@@ -408,6 +481,17 @@ async def delete_synced_document(tenant_id, doc_id):
             settings.docStoreConn.delete({"doc_id": doc_id}, search.index_name(tenant_id), doc.kb_id)
         except Exception:
             pass
+        
+        f2d_list = File2DocumentService.get_by_document_id(doc_id)
+        for f2d in f2d_list:
+            try:
+                FileService.delete_by_id(f2d.file_id)
+            except Exception as e:
+                logging.warning(f"Failed to delete file record: {f2d.file_id}, error: {e}")
+            try:
+                File2DocumentService.delete_by_document_id(doc_id)
+            except Exception as e:
+                logging.warning(f"Failed to delete File2Document record for doc: {doc_id}, error: {e}")
         
         if not DocumentService.remove_document(doc, tenant_id):
             return get_error_data_result(message="Failed to delete document.", code=RetCode.SERVER_ERROR)

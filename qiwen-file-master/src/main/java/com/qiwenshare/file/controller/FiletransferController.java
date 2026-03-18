@@ -104,7 +104,7 @@ public class FiletransferController {
     @Operation(summary = "下载文件", description = "下载文件接口", tags = {"filetransfer"})
     @MyLog(operation = "下载文件", module = CURRENT_MODULE)
     @RequestMapping(value = "/downloadfile", method = RequestMethod.GET)
-    public void downloadFile(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, DownloadFileDTO downloadFileDTO) {
+    public void downloadFile(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, DownloadFileDTO downloadFileDTO) throws IOException {
         Cookie[] cookieArr = httpServletRequest.getCookies();
         String token = "";
         if (cookieArr != null) {
@@ -120,6 +120,9 @@ public class FiletransferController {
                 downloadFileDTO.getUserFileId(), null);
         if (!authResult) {
             log.error("没有权限下载！！！");
+            httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            httpServletResponse.setContentType("application/json;charset=UTF-8");
+            httpServletResponse.getWriter().write("{\"code\":401,\"message\":\"用户未登录或登录已过期\"}");
             return;
         }
         httpServletResponse.setContentType("application/force-download");// 设置强制下载不打开
@@ -146,7 +149,7 @@ public class FiletransferController {
     @RequestMapping(value = "/batchDownloadFile", method = RequestMethod.GET)
     @MyLog(operation = "批量下载文件", module = CURRENT_MODULE)
     @ResponseBody
-    public void batchDownloadFile(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, BatchDownloadFileDTO batchDownloadFileDTO) {
+    public void batchDownloadFile(HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse, BatchDownloadFileDTO batchDownloadFileDTO) throws IOException {
         Cookie[] cookieArr = httpServletRequest.getCookies();
         String token = "";
         if (cookieArr != null) {
@@ -162,6 +165,9 @@ public class FiletransferController {
                 batchDownloadFileDTO.getUserFileIds(), null);
         if (!authResult) {
             log.error("没有权限下载！！！");
+            httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            httpServletResponse.setContentType("application/json;charset=UTF-8");
+            httpServletResponse.getWriter().write("{\"code\":401,\"message\":\"用户未登录或登录已过期\"}");
             return;
         }
 
@@ -220,6 +226,9 @@ public class FiletransferController {
 
         if (!authResult) {
             log.error("没有权限预览！！！");
+            httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            httpServletResponse.setContentType("application/json;charset=UTF-8");
+            httpServletResponse.getWriter().write("{\"code\":401,\"message\":\"用户未登录或登录已过期\"}");
             return;
         }
 
