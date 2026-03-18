@@ -86,12 +86,19 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         KnowledgeBase kb = getById(kbId);
         if (kb != null && kb.getRagflowDatasetId() != null) {
             try {
-                ragflowApiClient.deleteDocument(kb.getRagflowDatasetId(), kb.getRagflowDatasetId());
-                log.info("删除RAGFlow知识库成功: kbId={}", kbId);
+                boolean deleted = ragflowApiClient.deleteDataset(kb.getRagflowDatasetId());
+                if (deleted) {
+                    log.info("删除RAGFlow知识库成功: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
+                } else {
+                    log.warn("删除RAGFlow知识库返回失败: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
+                }
             } catch (Exception e) {
-                log.error("删除RAGFlow知识库失败: {}", e.getMessage(), e);
+                log.error("删除RAGFlow知识库异常: {}", e.getMessage(), e);
             }
         }
+        
+        kbFileAssociationMapper.deleteByKbId(kbId);
+        
         removeById(kbId);
     }
 

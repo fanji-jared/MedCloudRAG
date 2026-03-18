@@ -399,6 +399,94 @@ public class RAGFlowApiClient {
         }
     }
 
+    public JSONArray listDatasets(int page, int pageSize) {
+        String url = ragflowUrl + "/api/v1/datasets?page=" + page + "&page_size=" + pageSize;
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    return jsonResponse.getJSONArray("data");
+                }
+            }
+            log.error("获取RAGFlow知识库列表失败: response={}", response.getBody());
+            return null;
+        } catch (Exception e) {
+            log.error("获取RAGFlow知识库列表异常", e);
+            return null;
+        }
+    }
+
+    public JSONObject getDataset(String datasetId) {
+        String url = ragflowUrl + "/api/v1/datasets?id=" + datasetId;
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONArray data = jsonResponse.getJSONArray("data");
+                    if (data != null && !data.isEmpty()) {
+                        return data.getJSONObject(0);
+                    }
+                }
+            }
+            log.error("获取RAGFlow知识库详情失败: datasetId={}, response={}", datasetId, response.getBody());
+            return null;
+        } catch (Exception e) {
+            log.error("获取RAGFlow知识库详情异常: datasetId={}", datasetId, e);
+            return null;
+        }
+    }
+
+    public boolean deleteDataset(String datasetId) {
+        String url = ragflowUrl + "/api/v1/datasets";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("ids", Collections.singletonList(datasetId));
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("删除RAGFlow知识库成功: datasetId={}", datasetId);
+                    return true;
+                }
+            }
+            log.error("删除RAGFlow知识库失败: datasetId={}, response={}", datasetId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("删除RAGFlow知识库异常: datasetId={}", datasetId, e);
+            return false;
+        }
+    }
+
     public void chat(String kbId, String question, Consumer<String> chunkConsumer) {
         String url = ragflowUrl + "/api/v1/chat/completion";
 
