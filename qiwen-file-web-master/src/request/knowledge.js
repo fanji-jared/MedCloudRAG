@@ -16,6 +16,10 @@ export const revokeAuthorization = (kbId, userId) => axiosDelete(`/knowledge/${k
 export const getAuthorizations = (kbId) => get(`/knowledge/${kbId}/authorizations`)
 export const getAuthorizedKbList = () => get('/knowledge/authorized')
 export const checkPermission = (kbId) => get(`/knowledge/${kbId}/permission`)
+export const enableKb = (kbId) => put(`/knowledge/${kbId}/enable`)
+export const disableKb = (kbId) => put(`/knowledge/${kbId}/disable`)
+export const batchEnableKb = (kbIds) => put('/knowledge/batch/enable', { kbIds })
+export const batchDisableKb = (kbIds) => put('/knowledge/batch/disable', { kbIds })
 
 export default {
   getKbList,
@@ -32,5 +36,9 @@ export default {
   revokeAuthorization,
   getAuthorizations,
   getAuthorizedKbList,
-  checkPermission
+  checkPermission,
+  enableKb,
+  disableKb,
+  batchEnableKb,
+  batchDisableKb
 }
