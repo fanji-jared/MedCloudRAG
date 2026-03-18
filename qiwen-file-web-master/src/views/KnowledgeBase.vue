@@ -261,13 +261,30 @@
       :knowledge-base="editingKB"
     />
 
-    <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="480px" @close="resetCreateForm" custom-class="create-kb-dialog">
-      <el-form ref="createForm" :model="newKB" :rules="rules" label-width="90px" label-position="top">
-        <el-form-item label="知识库名称" prop="name">
+    <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="700px" @close="resetCreateForm">
+      <el-form ref="createForm" :model="newKB" :rules="rules" label-width="100px">
+        <el-form-item label="库名称" prop="name">
           <el-input v-model="newKB.name" placeholder="请输入知识库名称"></el-input>
         </el-form-item>
-        <el-form-item label="嵌入模型" prop="embeddingModel">
-          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型" style="width: 100%">
+        <el-form-item label="描述" prop="description">
+          <el-input v-model="newKB.description" type="textarea" rows="3" placeholder="请输入知识库描述"></el-input>
+        </el-form-item>
+        <el-form-item label="可见性" prop="visibility">
+          <el-radio-group v-model="newKB.visibility">
+            <el-radio label="private">私有</el-radio>
+            <el-radio label="shared">共享</el-radio>
+            <el-radio label="public">公开</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-divider content-position="left">解析模式</el-divider>
+        <el-form-item label="解析模式" prop="parseMode">
+          <ParseModeSelect v-model="newKB.parseMode" />
+        </el-form-item>
+
+        <el-divider content-position="left">RAG 配置</el-divider>
+        <el-form-item label="嵌入模型">
+          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型">
             <el-option
               v-for="model in embeddingModels"
               :key="model.value"
@@ -279,8 +296,13 @@
             </el-option>
           </el-select>
         </el-form-item>
-        <el-form-item label="解析方式" prop="parseMode">
-          <ParseModeSelect v-model="newKB.parseMode" style="width: 100%" />
+        <el-form-item label="分块大小">
+          <el-input-number v-model="newKB.chunkSize" :min="128" :max="2048" :step="64"></el-input-number>
+          <span class="form-hint">每个文本块的最大 Token 数</span>
+        </el-form-item>
+        <el-form-item label="重叠大小">
+          <el-input-number v-model="newKB.chunkOverlap" :min="0" :max="512" :step="16"></el-input-number>
+          <span class="form-hint">相邻文本块之间的重叠 Token 数</span>
         </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
@@ -577,13 +599,17 @@ export default {
       viewMode: 'list',
       newKB: {
         name: '',
+        description: '',
+        visibility: 'private',
+        parseMode: defaultRagConfig.parseMode,
         embeddingModel: defaultRagConfig.embeddingModel,
-        parseMode: defaultRagConfig.parseMode
+        chunkSize: defaultRagConfig.chunkSize,
+        chunkOverlap: defaultRagConfig.chunkOverlap
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
-        embeddingModel: [{ required: true, message: '请选择嵌入模型', trigger: 'change' }],
-        parseMode: [{ required: true, message: '请选择解析方式', trigger: 'change' }]
+        description: [{ required: true, message: '请输入知识库描述', trigger: 'blur' }],
+        parseMode: [{ required: true, message: '请选择解析模式', trigger: 'change' }]
       }
     }
   },
@@ -773,8 +799,12 @@ export default {
     resetCreateForm() {
       this.newKB = {
         name: '',
+        description: '',
+        visibility: 'private',
+        parseMode: defaultRagConfig.parseMode,
         embeddingModel: defaultRagConfig.embeddingModel,
-        parseMode: defaultRagConfig.parseMode
+        chunkSize: defaultRagConfig.chunkSize,
+        chunkOverlap: defaultRagConfig.chunkOverlap
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
@@ -1987,22 +2017,4 @@ export default {
   font-size 12px
   color #909399
   margin-left 8px
-
-.create-kb-dialog
-  .el-dialog__body
-    padding 20px 24px
-    
-  .el-form-item
-    margin-bottom 20px
-    
-  .el-form-item__label
-    font-weight 500
-    color #303133
-    padding-bottom 8px
-    
-  .el-input__inner
-    border-radius 6px
-    
-  .el-select
-    width 100%
 </style>
