@@ -239,6 +239,17 @@ async def list_kbs():
             total = len(kbs)
             if page_number and items_per_page:
                 kbs = kbs[(page_number-1)*items_per_page:page_number*items_per_page]
+        
+        # 将数据库字段映射为前端期望的格式，并计算实际的文件数量和总大小
+        for kb in kbs:
+            kb["fileCount"] = kb.get("doc_num", 0)
+            # 从 Document 表中获取实际的总文件大小（字节）
+            kb["totalSize"] = DocumentService.get_total_size_by_kb_id(kb_id=kb.get("id"))
+            kb["kbId"] = kb.get("id")
+            kb["createTime"] = kb.get("update_time", "")
+            kb["ownerName"] = kb.get("nickname", "")
+            kb["enabled"] = True
+        
         return get_json_result(data={"kbs": kbs, "total": total})
     except Exception as e:
         return server_error_response(e)

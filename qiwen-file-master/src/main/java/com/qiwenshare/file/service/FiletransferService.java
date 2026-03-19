@@ -247,7 +247,7 @@ public class FiletransferService implements IFiletransferService {
                         fileName, 
                         location, 
                         ragflowParentId, 
-                        "2fbabf571b0211f1aa39e298dcbb4c0b", 
+                        userId, 
                         uploadFileResult.getFileSize(), 
                         qiwenFile.getExtendName()
                     );

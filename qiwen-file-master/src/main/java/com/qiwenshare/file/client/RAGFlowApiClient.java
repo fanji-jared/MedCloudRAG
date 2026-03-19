@@ -658,6 +658,7 @@ public class RAGFlowApiClient {
         body.put("parent_id", parentId);
         body.put("size", fileSize);
         body.put("file_type", fileType);
+        body.put("source_type", "");  // 设置为空字符串，这样 get_storage_address() 会使用 file.parent_id 和 file.location
         
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
         
