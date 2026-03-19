@@ -284,16 +284,26 @@
 
         <el-divider content-position="left">RAG 配置</el-divider>
         <el-form-item label="嵌入模型">
-          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型">
-            <el-option
-              v-for="model in embeddingModels"
-              :key="model.value"
-              :label="model.label"
-              :value="model.value"
+          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型" style="width: 100%" filterable>
+            <el-option-group
+              v-for="group in embeddingModelGroups"
+              :key="group.label"
+              :label="group.label"
             >
-              <span>{{ model.label }}</span>
-              <span style="float: right; color: #8492a6; font-size: 12px">{{ model.dimension }} 维</span>
-            </el-option>
+              <el-option
+                v-for="model in group.options"
+                :key="model.value"
+                :label="model.label"
+                :value="model.value"
+                :disabled="!model.available"
+              >
+                <span>{{ model.label }}</span>
+                <span style="float: right; color: #8492a6; font-size: 12px">
+                  <el-tag v-if="model.available" type="success" size="mini">可用</el-tag>
+                  <el-tag v-else type="info" size="mini">未配置</el-tag>
+                </span>
+              </el-option>
+            </el-option-group>
           </el-select>
         </el-form-item>
         <el-form-item label="分块大小">
@@ -311,7 +321,7 @@
       </span>
     </el-dialog>
 
-    <el-dialog title="知识库详情" :visible.sync="detailDialogVisible" width="800px" custom-class="kb-detail-dialog">
+    <el-dialog title="知识库详情" :visible.sync="detailDialogVisible" width="1000px" custom-class="kb-detail-dialog">
       <div v-if="selectedKB" class="kb-detail-beauty">
         <div class="kb-header">
           <div class="kb-icon">
@@ -560,7 +570,7 @@ import common from '@/libs/globalFunction/common.js'
 import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
 import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
 import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
-import { embeddingModels, defaultRagConfig } from '@/data/ragConfig'
+import { fetchRagConfig, getDefaultEmbeddingModels, getDefaultChunkMethods, getDefaultRagConfig } from '@/hooks/useRagConfig'
 
 export default {
   name: 'KnowledgeBase',
@@ -589,7 +599,10 @@ export default {
       fileExtensionFilter: '',
       fileDateRange: null,
       currentFilePath: '/',
-      embeddingModels: embeddingModels,
+      embeddingModels: getDefaultEmbeddingModels(),
+      chunkMethods: getDefaultChunkMethods(),
+      ragConfigDefaults: getDefaultRagConfig(),
+      ragConfigLoading: false,
       contextMenuVisible: false,
       contextMenuLeft: 0,
       contextMenuTop: 0,
@@ -601,10 +614,10 @@ export default {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: defaultRagConfig.parseMode,
-        embeddingModel: defaultRagConfig.embeddingModel,
-        chunkSize: defaultRagConfig.chunkSize,
-        chunkOverlap: defaultRagConfig.chunkOverlap
+        parseMode: 'naive',
+        embeddingModel: 'BAAI/bge-large-zh-v1.5@BAAI',
+        chunkSize: 512,
+        chunkOverlap: 50
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -617,9 +630,48 @@ export default {
     ...mapGetters(['userInfo', 'role', 'isAdmin', 'isDoctor']),
     canCreate() {
       return this.isDoctor || this.isAdmin
+    },
+    embeddingModelGroups() {
+      const groups = {}
+      this.embeddingModels.forEach(model => {
+        const provider = model.provider || 'Other'
+        if (!groups[provider]) {
+          groups[provider] = {
+            label: provider,
+            options: []
+          }
+        }
+        groups[provider].options.push(model)
+      })
+      return Object.values(groups)
     }
   },
   methods: {
+    async loadRagConfig() {
+      this.ragConfigLoading = true
+      try {
+        const config = await fetchRagConfig()
+        this.embeddingModels = config.embeddingModels || getDefaultEmbeddingModels()
+        this.chunkMethods = config.chunkMethods || getDefaultChunkMethods()
+        this.ragConfigDefaults = config.defaults || getDefaultRagConfig()
+        
+        if (this.embeddingModels && this.embeddingModels.length > 0) {
+          this.newKB.embeddingModel = this.ragConfigDefaults.embeddingModel || this.embeddingModels[0].value
+        }
+        if (this.chunkMethods && this.chunkMethods.length > 0) {
+          this.newKB.parseMode = this.ragConfigDefaults.parseMode || this.chunkMethods[0].value
+        }
+        this.newKB.chunkSize = this.ragConfigDefaults.chunkSize || 512
+        this.newKB.chunkOverlap = this.ragConfigDefaults.chunkOverlap || 50
+      } catch (e) {
+        console.error('加载RAG配置失败:', e)
+        this.embeddingModels = getDefaultEmbeddingModels()
+        this.chunkMethods = getDefaultChunkMethods()
+        this.ragConfigDefaults = getDefaultRagConfig()
+      } finally {
+        this.ragConfigLoading = false
+      }
+    },
     async loadData() {
       this.loading = true
       try {
@@ -753,14 +805,20 @@ export default {
           break
       }
     },
-    editKnowledge(kb) {
+    async editKnowledge(kb) {
       this.editingKB = kb
       this.$nextTick(() => {
         if (this.$refs.editKnowledgeDialog) {
           this.$refs.editKnowledgeDialog.visible = true
-          this.$refs.editKnowledgeDialog.callback = (action) => {
+          this.$refs.editKnowledgeDialog.callback = async (action) => {
             if (action === 'confirm') {
-              this.loadData()
+              await this.loadData()
+              if (this.selectedKB) {
+                const updated = this.knowledgeBaseList.find(item => item.id === this.selectedKB.id)
+                if (updated) {
+                  this.selectedKB = { ...updated }
+                }
+              }
             }
           }
         }
@@ -801,10 +859,10 @@ export default {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: defaultRagConfig.parseMode,
-        embeddingModel: defaultRagConfig.embeddingModel,
-        chunkSize: defaultRagConfig.chunkSize,
-        chunkOverlap: defaultRagConfig.chunkOverlap
+        parseMode: this.ragConfigDefaults.parseMode || 'naive',
+        embeddingModel: this.ragConfigDefaults.embeddingModel || 'BAAI/bge-large-zh-v1.5@BAAI',
+        chunkSize: this.ragConfigDefaults.chunkSize || 512,
+        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
@@ -1152,6 +1210,7 @@ export default {
   },
   mounted() {
     this.loadData()
+    this.loadRagConfig()
   }
 }
 </script>
@@ -1672,7 +1731,7 @@ export default {
   .kb-stats
     display grid
     grid-template-columns repeat(4, 1fr)
-    gap 16px
+    gap 20px
     margin-bottom 24px
 
     .stat-card
@@ -1736,12 +1795,12 @@ export default {
     .config-cards
       display grid
       grid-template-columns repeat(3, 1fr)
-      gap 12px
+      gap 16px
 
       .config-item
         background #f5f7fa
         border-radius 8px
-        padding 16px
+        padding 20px
 
         .config-label
           font-size 12px

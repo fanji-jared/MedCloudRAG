@@ -717,4 +717,82 @@ public class RAGFlowApiClient {
         }
         return null;
     }
+
+    public JSONObject getLlmList(String modelType) {
+        String url = ragflowUrl + "/api/v1/model/list";
+        if (modelType != null && !modelType.isEmpty()) {
+            url += "?model_type=" + modelType;
+        }
+        
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("获取RAGFlow模型列表成功: modelType={}", modelType);
+                    return jsonResponse;
+                }
+            }
+            log.error("获取RAGFlow模型列表失败: modelType={}, response={}", modelType, response.getBody());
+        } catch (Exception e) {
+            log.error("获取RAGFlow模型列表异常: modelType={}", modelType, e);
+        }
+        return null;
+    }
+
+    public JSONObject getMyLlmList() {
+        String url = ragflowUrl + "/api/v1/llm/my_llms";
+        
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+        
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("获取我的RAGFlow模型列表成功");
+                    return jsonResponse;
+                }
+            }
+            log.error("获取我的RAGFlow模型列表失败: response={}", response.getBody());
+        } catch (Exception e) {
+            log.error("获取我的RAGFlow模型列表异常", e);
+        }
+        return null;
+    }
+
+    public JSONArray getChunkMethods() {
+        JSONArray methods = new JSONArray();
+        
+        String[][] chunkMethodData = {
+            {"naive", "General", "通用解析", "适用于大多数文档类型，自动识别文档结构"},
+            {"qa", "QA", "问答对解析", "适用于 FAQ 文档，自动提取问答对"},
+            {"table", "Table", "表格解析", "适用于表格数据，保持表格结构"},
+            {"paper", "Paper", "论文解析", "支持学术论文结构，识别摘要、参考文献等"},
+            {"book", "Book", "书籍解析", "支持目录识别，适合长篇文档"},
+            {"laws", "Laws", "法律文档解析", "法律文书解析，识别条款结构"},
+            {"presentation", "Presentation", "演示文稿解析", "PPT/PPTX 文档解析"},
+            {"picture", "Picture", "图片 OCR", "图片文字识别，支持扫描件"},
+            {"resume", "Resume", "简历解析", "简历文档解析，提取关键信息"},
+            {"manual", "Manual", "手动解析", "手动选择分块方式"},
+            {"one", "One", "整体解析", "整个文档作为一个块"},
+            {"knowledge-graph", "Knowledge Graph", "知识图谱", "构建知识图谱"},
+            {"email", "Email", "邮件解析", "邮件文档解析"},
+            {"tag", "Tag", "标签解析", "标签集解析"},
+            {"audio", "Audio", "音频转写", "音频文件转文字"}
+        };
+        
+        for (String[] data : chunkMethodData) {
+            JSONObject method = new JSONObject();
+            method.put("value", data[0]);
+            method.put("name", data[1]);
+            method.put("label", data[2]);
+            method.put("description", data[3]);
+            methods.add(method);
+        }
+        
+        return methods;
+    }
 }

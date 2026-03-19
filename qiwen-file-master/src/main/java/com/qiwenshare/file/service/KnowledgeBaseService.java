@@ -171,7 +171,8 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                     kbFileAssociationMapper.updateById(association);
 
                     baseMapper.updateFileCount(kbId, 1);
-                    log.info("文件同步成功: userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
+                    baseMapper.updateTotalSize(kbId, fileSize);
+                    log.info("文件同步成功：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
                 } else {
                     throw new RuntimeException("RAGFlow同步返回失败");
                 }
@@ -202,19 +203,89 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                 }
             }
 
+            UserFile userFile = userFileMapper.selectById(userFileId);
+            Long fileSize = 0L;
+            if (userFile != null && userFile.getFileId() != null) {
+                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                if (fileBean != null) {
+                    fileSize = fileBean.getFileSize();
+                }
+            }
+            
             kbFileAssociationMapper.deleteById(association.getAssociationId());
             baseMapper.updateFileCount(kbId, -1);
+            if (fileSize > 0) {
+                baseMapper.updateTotalSize(kbId, -fileSize);
+            }
         }
     }
 
     public List<KbFileAssociation> getFilesByKbId(String kbId) {
-        return kbFileAssociationMapper.selectList(
+        List<KbFileAssociation> associations = kbFileAssociationMapper.selectList(
             new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KbFileAssociation>()
                 .eq(KbFileAssociation::getKbId, kbId)
         );
+
+        // 填充文件名和文件大小
+        for (KbFileAssociation assoc : associations) {
+            UserFile userFile = userFileMapper.selectById(assoc.getUserFileId());
+            if (userFile != null) {
+                assoc.setFileName(userFile.getFileName());
+                if (userFile.getFileId() != null) {
+                    FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                    if (fileBean != null) {
+                        assoc.setFileSize(String.valueOf(fileBean.getFileSize()));
+                    }
+                }
+            }
+        }
+
+        return associations;
     }
 
     public KbFileAssociation getFileStatus(String kbId, String userFileId) {
         return kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+    }
+
+    public void syncAllKnowledgeBaseStats() {
+        List<KnowledgeBase> allKb = list();
+        for (KnowledgeBase kb : allKb) {
+            try {
+                syncKnowledgeBaseStats(kb.getKbId());
+            } catch (Exception e) {
+                log.error("同步知识库统计失败：kbId={}", kb.getKbId(), e);
+            }
+        }
+        log.info("同步所有知识库统计完成");
+    }
+
+    @Transactional
+    public void syncKnowledgeBaseStats(String kbId) {
+        List<KbFileAssociation> associations = kbFileAssociationMapper.selectList(
+            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KbFileAssociation>()
+                .eq(KbFileAssociation::getKbId, kbId)
+                .eq(KbFileAssociation::getStatus, "indexed")
+        );
+
+        int fileCount = associations.size();
+        long totalSize = 0L;
+
+        for (KbFileAssociation assoc : associations) {
+            UserFile userFile = userFileMapper.selectById(assoc.getUserFileId());
+            if (userFile != null && userFile.getFileId() != null) {
+                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                if (fileBean != null) {
+                    totalSize += fileBean.getFileSize();
+                }
+            }
+        }
+
+        KnowledgeBase kb = getById(kbId);
+        if (kb != null) {
+            kb.setFileCount(fileCount);
+            kb.setTotalSize(totalSize);
+            updateById(kb);
+            log.info("同步知识库统计：kbId={}, fileCount={}, totalSize={}", kbId, fileCount, totalSize);
+        }
     }
 }

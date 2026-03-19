@@ -1,61 +1,69 @@
 <template>
   <div class="parse-mode-select">
-    <div class="mode-grid">
-      <div
+    <el-select v-model="selectedMode" @change="handleChange" placeholder="请选择解析模式" style="width: 100%">
+      <el-option
         v-for="mode in modes"
         :key="mode.value"
-        class="mode-card"
-        :class="{ active: value === mode.value }"
-        @click="handleSelect(mode.value)"
-      >
-        <div class="mode-icon">
-          <i :class="mode.icon"></i>
-        </div>
-        <div class="mode-info">
-          <div class="mode-label">{{ mode.label }}</div>
-          <div class="mode-desc">{{ mode.description }}</div>
-          <div class="mode-formats">
-            <el-tag
-              v-for="format in mode.supportedFormats.slice(0, 3)"
-              :key="format"
-              size="mini"
-              type="info"
-            >{{ format }}</el-tag>
-            <el-tag
-              v-if="mode.supportedFormats.length > 3"
-              size="mini"
-              type="info"
-            >+{{ mode.supportedFormats.length - 3 }}</el-tag>
-          </div>
-        </div>
-        <div v-if="value === mode.value" class="mode-check">
-          <i class="el-icon-check"></i>
-        </div>
-      </div>
-    </div>
+        :label="mode.label"
+        :value="mode.value"
+      />
+    </el-select>
   </div>
 </template>
 
 <script>
-import { parseModes } from '@/data/ragConfig'
+import { fetchRagConfig, getDefaultChunkMethods } from '@/hooks/useRagConfig'
 
 export default {
   name: 'ParseModeSelect',
   props: {
     value: {
       type: String,
-      default: 'general'
+      default: 'naive'
+    },
+    chunkMethods: {
+      type: Array,
+      default: null
     }
   },
   data() {
     return {
-      modes: parseModes
+      selectedMode: this.value,
+      localChunkMethods: []
+    }
+  },
+  computed: {
+    modes() {
+      const methods = this.chunkMethods || this.localChunkMethods
+      if (!methods || methods.length === 0) {
+        return getDefaultChunkMethods()
+      }
+      return methods.map(method => ({
+        value: method.value,
+        label: method.label || method.name
+      }))
+    }
+  },
+  watch: {
+    value(newVal) {
+      this.selectedMode = newVal
     }
   },
   methods: {
-    handleSelect(mode) {
-      this.$emit('input', mode)
-      this.$emit('change', mode)
+    handleChange(val) {
+      this.$emit('input', val)
+      this.$emit('change', val)
+    }
+  },
+  async mounted() {
+    if (!this.chunkMethods) {
+      try {
+        const config = await fetchRagConfig()
+        this.localChunkMethods = config.chunkMethods || getDefaultChunkMethods()
+      } catch (e) {
+        console.error('加载分块方法失败:', e)
+        this.localChunkMethods = getDefaultChunkMethods()
+      }
     }
   }
 }
@@ -63,106 +71,6 @@ export default {
 
 <style lang="stylus" scoped>
 .parse-mode-select {
-  .mode-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    
-    @media (max-width: 1200px) {
-      grid-template-columns: repeat(2, 1fr);
-    }
-    
-    @media (max-width: 768px) {
-      grid-template-columns: 1fr;
-    }
-  }
-  
-  .mode-card {
-    position: relative;
-    display: flex;
-    align-items: flex-start;
-    padding: 16px;
-    border: 1px solid #dcdfe6;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.3s;
-    
-    &:hover {
-      border-color: #409eff;
-      box-shadow: 0 2px 12px rgba(64, 158, 255, 0.1);
-    }
-    
-    &.active {
-      border-color: #409eff;
-      background-color: #ecf5ff;
-      
-      .mode-icon {
-        background-color: #409eff;
-        color: #fff;
-      }
-    }
-    
-    .mode-icon {
-      flex-shrink: 0;
-      width: 40px;
-      height: 40px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background-color: #f5f7fa;
-      border-radius: 8px;
-      font-size: 20px;
-      color: #606266;
-      margin-right: 12px;
-      transition: all 0.3s;
-    }
-    
-    .mode-info {
-      flex: 1;
-      min-width: 0;
-      
-      .mode-label {
-        font-size: 14px;
-        font-weight: 500;
-        color: #303133;
-        margin-bottom: 4px;
-      }
-      
-      .mode-desc {
-        font-size: 12px;
-        color: #909399;
-        margin-bottom: 8px;
-        line-height: 1.4;
-      }
-      
-      .mode-formats {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        
-        .el-tag {
-          font-size: 10px;
-          padding: 0 4px;
-          height: 18px;
-          line-height: 16px;
-        }
-      }
-    }
-    
-    .mode-check {
-      position: absolute;
-      top: 8px;
-      right: 8px;
-      width: 20px;
-      height: 20px;
-      background-color: #409eff;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-size: 12px;
-    }
-  }
+  width: 100%;
 }
 </style>
