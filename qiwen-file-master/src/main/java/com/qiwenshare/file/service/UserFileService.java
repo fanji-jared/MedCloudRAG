@@ -14,9 +14,14 @@ import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.api.IUserFileService;
 import com.qiwenshare.file.component.FileDealComp;
+import com.qiwenshare.file.domain.FileBean;
+import com.qiwenshare.file.domain.KbFileAssociation;
 import com.qiwenshare.file.domain.RecoveryFile;
 import com.qiwenshare.file.domain.UserFile;
 import com.qiwenshare.file.io.QiwenFile;
+import com.qiwenshare.file.mapper.FileMapper;
+import com.qiwenshare.file.mapper.KbFileAssociationMapper;
+import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
 import com.qiwenshare.file.mapper.RecoveryFileMapper;
 import com.qiwenshare.file.mapper.UserFileMapper;
 import com.qiwenshare.file.vo.file.FileListVO;
@@ -43,6 +48,12 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
     RecoveryFileMapper recoveryFileMapper;
     @Resource
     FileDealComp fileDealComp;
+    @Resource
+    KbFileAssociationMapper kbFileAssociationMapper;
+    @Resource
+    KnowledgeBaseMapper knowledgeBaseMapper;
+    @Resource
+    FileMapper fileMapper;
 
     public static Executor executor = Executors.newFixedThreadPool(20);
 
@@ -220,6 +231,8 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
                     .set(UserFile::getDeleteBatchNum, uuid)
                     .eq(UserFile::getUserFileId, userFileId);
             userFileMapper.update(null, userFileLambdaUpdateWrapper);
+            
+            updateKnowledgeBaseStatsOnFileDelete(userFileId);
         }
 
         RecoveryFile recoveryFile = new RecoveryFile();
@@ -229,6 +242,32 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
         recoveryFileMapper.insert(recoveryFile);
 
 
+    }
+
+    private void updateKnowledgeBaseStatsOnFileDelete(String userFileId) {
+        List<KbFileAssociation> associations = kbFileAssociationMapper.selectByUserFileId(userFileId);
+        if (CollectionUtils.isEmpty(associations)) {
+            return;
+        }
+        
+        UserFile userFile = userFileMapper.selectById(userFileId);
+        if (userFile == null || userFile.getFileId() == null) {
+            return;
+        }
+        
+        FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+        long fileSize = (fileBean != null) ? fileBean.getFileSize() : 0L;
+        
+        for (KbFileAssociation association : associations) {
+            if ("indexed".equals(association.getStatus())) {
+                knowledgeBaseMapper.updateFileCount(association.getKbId(), -1);
+                if (fileSize > 0) {
+                    knowledgeBaseMapper.updateTotalSize(association.getKbId(), -fileSize);
+                }
+                log.info("文件删除时更新知识库统计：kbId={}, userFileId={}, fileSize={}", 
+                    association.getKbId(), userFileId, fileSize);
+            }
+        }
     }
 
     @Override
@@ -253,6 +292,7 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
             }
             for (String userFileId : userFileIds) {
                 fileDealComp.deleteESByUserFileId(userFileId);
+                updateKnowledgeBaseStatsOnFileDelete(userFileId);
             }
         });
     }

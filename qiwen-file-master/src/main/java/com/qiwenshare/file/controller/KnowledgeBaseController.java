@@ -89,24 +89,14 @@ public class KnowledgeBaseController {
 
     @PutMapping("/{kbId}")
     @Operation(summary = "更新知识库")
-    public RestResult<Void> update(@PathVariable String kbId, @RequestBody KnowledgeBase kb) {
+    public RestResult<KnowledgeBase> update(@PathVariable String kbId, @RequestBody KnowledgeBase kb) {
         KnowledgeBase existing = knowledgeBaseService.getById(kbId);
         if (existing == null) {
             return RestResult.fail().message("知识库不存在");
         }
 
-        if (kb.getName() != null) {
-            existing.setName(kb.getName());
-        }
-        if (kb.getDescription() != null) {
-            existing.setDescription(kb.getDescription());
-        }
-        if (kb.getVisibility() != null) {
-            existing.setVisibility(kb.getVisibility());
-        }
-
-        knowledgeBaseService.updateById(existing);
-        return RestResult.success();
+        KnowledgeBase updated = knowledgeBaseService.updateKnowledgeBase(kbId, kb);
+        return RestResult.success().data(updated);
     }
 
     @DeleteMapping("/{kbId}")

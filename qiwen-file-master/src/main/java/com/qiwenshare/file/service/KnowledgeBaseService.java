@@ -54,7 +54,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         kb.setDocumentCount(0);
         kb.setTotalSize(0L);
         kb.setVisibility(kb.getVisibility() != null ? kb.getVisibility() : "private");
-        kb.setParseMode(kb.getParseMode() != null ? kb.getParseMode() : "general");
+        kb.setParseMode(kb.getParseMode() != null ? kb.getParseMode() : "naive");
         kb.setCreateTime(DateUtil.getCurrentTime());
         kb.setUpdateTime(DateUtil.getCurrentTime());
 
@@ -62,7 +62,13 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
         boolean ragflowSuccess = false;
         try {
-            String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(kb.getName());
+            Map<String, Object> parserConfig = buildParserConfig(kb);
+            String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(
+                kb.getName(),
+                kb.getEmbeddingModel(),
+                kb.getParseMode(),
+                parserConfig
+            );
             if (ragflowDatasetId != null && !ragflowDatasetId.isEmpty()) {
                 kb.setRagflowDatasetId(ragflowDatasetId);
                 ragflowSuccess = true;
@@ -79,6 +85,87 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         updateById(kb);
 
         return kb;
+    }
+
+    private Map<String, Object> buildParserConfig(KnowledgeBase kb) {
+        Map<String, Object> parserConfig = new HashMap<>();
+        if (kb.getChunkSize() != null && kb.getChunkSize() > 0) {
+            parserConfig.put("chunk_token_num", kb.getChunkSize());
+        }
+        if (kb.getChunkOverlap() != null && kb.getChunkOverlap() > 0) {
+            parserConfig.put("overlapped_percent", kb.getChunkOverlap());
+        }
+        return parserConfig;
+    }
+
+    @Transactional
+    public KnowledgeBase updateKnowledgeBase(String kbId, KnowledgeBase updates) {
+        KnowledgeBase existing = getById(kbId);
+        if (existing == null) {
+            throw new RuntimeException("知识库不存在: " + kbId);
+        }
+
+        boolean needSyncToRagflow = false;
+        Map<String, Object> ragflowUpdates = new HashMap<>();
+
+        if (updates.getName() != null && !updates.getName().equals(existing.getName())) {
+            existing.setName(updates.getName());
+            ragflowUpdates.put("name", updates.getName());
+            needSyncToRagflow = true;
+        }
+        if (updates.getDescription() != null) {
+            existing.setDescription(updates.getDescription());
+        }
+        if (updates.getVisibility() != null && !updates.getVisibility().equals(existing.getVisibility())) {
+            existing.setVisibility(updates.getVisibility());
+        }
+        if (updates.getParseMode() != null && !updates.getParseMode().equals(existing.getParseMode())) {
+            existing.setParseMode(updates.getParseMode());
+            ragflowUpdates.put("chunk_method", updates.getParseMode());
+            needSyncToRagflow = true;
+        }
+        if (updates.getEmbeddingModel() != null && !updates.getEmbeddingModel().equals(existing.getEmbeddingModel())) {
+            existing.setEmbeddingModel(updates.getEmbeddingModel());
+            ragflowUpdates.put("embedding_model", updates.getEmbeddingModel());
+            needSyncToRagflow = true;
+        }
+        if (updates.getLlmModel() != null) {
+            existing.setLlmModel(updates.getLlmModel());
+        }
+        if (updates.getTopK() != null) {
+            existing.setTopK(updates.getTopK());
+        }
+        if (updates.getChunkSize() != null && !updates.getChunkSize().equals(existing.getChunkSize())) {
+            existing.setChunkSize(updates.getChunkSize());
+            needSyncToRagflow = true;
+        }
+        if (updates.getChunkOverlap() != null && !updates.getChunkOverlap().equals(existing.getChunkOverlap())) {
+            existing.setChunkOverlap(updates.getChunkOverlap());
+            needSyncToRagflow = true;
+        }
+
+        if (needSyncToRagflow && existing.getRagflowDatasetId() != null) {
+            Map<String, Object> parserConfig = buildParserConfig(existing);
+            if (!parserConfig.isEmpty()) {
+                ragflowUpdates.put("parser_config", parserConfig);
+            }
+            
+            try {
+                boolean success = ragflowApiClient.updateDataset(existing.getRagflowDatasetId(), ragflowUpdates);
+                if (success) {
+                    log.info("同步更新RAGFlow知识库成功: kbId={}, ragflowDatasetId={}", kbId, existing.getRagflowDatasetId());
+                } else {
+                    log.warn("同步更新RAGFlow知识库失败: kbId={}, ragflowDatasetId={}", kbId, existing.getRagflowDatasetId());
+                }
+            } catch (Exception e) {
+                log.error("同步更新RAGFlow知识库异常: kbId={}", kbId, e);
+            }
+        }
+
+        existing.setUpdateTime(DateUtil.getCurrentTime());
+        updateById(existing);
+
+        return existing;
     }
 
     @Transactional

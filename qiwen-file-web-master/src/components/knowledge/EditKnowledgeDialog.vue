@@ -177,7 +177,7 @@
 
 <script>
 import { parseModes, embeddingModels, defaultRagConfig } from '@/data/ragConfig'
-import { mock } from '@/mock'
+import knowledgeApi from '@/request/knowledge'
 
 export default {
   name: 'EditKnowledgeDialog',
@@ -266,10 +266,7 @@ export default {
       
       this.saving = true
       try {
-        const res = await mock.knowledgeBase.mockUpdateKb({
-          id: this.knowledgeBase.id,
-          ...this.editForm
-        })
+        const res = await knowledgeApi.updateKb(this.knowledgeBase.id || this.knowledgeBase.kbId, this.editForm)
         
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('保存成功')

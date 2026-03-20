@@ -367,6 +367,10 @@ public class RAGFlowApiClient {
     }
 
     public String createKnowledgeBase(String name) {
+        return createKnowledgeBase(name, null, null, null);
+    }
+
+    public String createKnowledgeBase(String name, String embeddingModel, String chunkMethod, Map<String, Object> parserConfig) {
         String url = ragflowUrl + "/api/v1/datasets";
 
         HttpHeaders headers = new HttpHeaders();
@@ -377,6 +381,15 @@ public class RAGFlowApiClient {
 
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
+        if (embeddingModel != null && !embeddingModel.isEmpty()) {
+            body.put("embedding_model", embeddingModel);
+        }
+        if (chunkMethod != null && !chunkMethod.isEmpty()) {
+            body.put("chunk_method", chunkMethod);
+        }
+        if (parserConfig != null && !parserConfig.isEmpty()) {
+            body.put("parser_config", parserConfig);
+        }
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
 
@@ -396,6 +409,34 @@ public class RAGFlowApiClient {
         } catch (Exception e) {
             log.error("创建RAGFlow知识库异常: name={}", name, e);
             throw new RuntimeException("创建RAGFlow知识库异常: " + e.getMessage(), e);
+        }
+    }
+
+    public boolean updateDataset(String datasetId, Map<String, Object> updates) {
+        String url = ragflowUrl + "/api/v1/datasets/" + datasetId;
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(updates, headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("更新RAGFlow知识库成功: datasetId={}, updates={}", datasetId, updates.keySet());
+                    return true;
+                }
+            }
+            log.error("更新RAGFlow知识库失败: datasetId={}, response={}", datasetId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("更新RAGFlow知识库异常: datasetId={}", datasetId, e);
+            return false;
         }
     }
 

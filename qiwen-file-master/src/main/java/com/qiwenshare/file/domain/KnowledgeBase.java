@@ -4,10 +4,12 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 
 @Data
 @TableName("knowledge_base")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class KnowledgeBase {
 
     @TableId(value = "kb_id", type = IdType.ASSIGN_UUID)

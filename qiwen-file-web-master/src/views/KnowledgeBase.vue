@@ -261,7 +261,7 @@
       :knowledge-base="editingKB"
     />
 
-    <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="700px" @close="resetCreateForm">
+    <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="600px" @close="resetCreateForm">
       <el-form ref="createForm" :model="newKB" :rules="rules" label-width="100px">
         <el-form-item label="库名称" prop="name">
           <el-input v-model="newKB.name" placeholder="请输入知识库名称"></el-input>
@@ -280,39 +280,6 @@
         <el-divider content-position="left">解析模式</el-divider>
         <el-form-item label="解析模式" prop="parseMode">
           <ParseModeSelect v-model="newKB.parseMode" />
-        </el-form-item>
-
-        <el-divider content-position="left">RAG 配置</el-divider>
-        <el-form-item label="嵌入模型">
-          <el-select v-model="newKB.embeddingModel" placeholder="选择嵌入模型" style="width: 100%" filterable>
-            <el-option-group
-              v-for="group in embeddingModelGroups"
-              :key="group.label"
-              :label="group.label"
-            >
-              <el-option
-                v-for="model in group.options"
-                :key="model.value"
-                :label="model.label"
-                :value="model.value"
-                :disabled="!model.available"
-              >
-                <span>{{ model.label }}</span>
-                <span style="float: right; color: #8492a6; font-size: 12px">
-                  <el-tag v-if="model.available" type="success" size="mini">可用</el-tag>
-                  <el-tag v-else type="info" size="mini">未配置</el-tag>
-                </span>
-              </el-option>
-            </el-option-group>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="分块大小">
-          <el-input-number v-model="newKB.chunkSize" :min="128" :max="2048" :step="64"></el-input-number>
-          <span class="form-hint">每个文本块的最大 Token 数</span>
-        </el-form-item>
-        <el-form-item label="重叠大小">
-          <el-input-number v-model="newKB.chunkOverlap" :min="0" :max="512" :step="16"></el-input-number>
-          <span class="form-hint">相邻文本块之间的重叠 Token 数</span>
         </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
@@ -614,10 +581,7 @@ export default {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: 'naive',
-        embeddingModel: 'BAAI/bge-large-zh-v1.5@BAAI',
-        chunkSize: 512,
-        chunkOverlap: 50
+        parseMode: 'naive'
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -859,10 +823,7 @@ export default {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: this.ragConfigDefaults.parseMode || 'naive',
-        embeddingModel: this.ragConfigDefaults.embeddingModel || 'BAAI/bge-large-zh-v1.5@BAAI',
-        chunkSize: this.ragConfigDefaults.chunkSize || 512,
-        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50
+        parseMode: this.ragConfigDefaults.parseMode || 'naive'
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
