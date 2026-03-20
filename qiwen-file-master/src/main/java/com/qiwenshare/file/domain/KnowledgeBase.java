@@ -26,13 +26,10 @@ public class KnowledgeBase {
 
     private String status;
 
-    @TableField("file_count")
+    @TableField(exist = false)
     private Integer fileCount;
 
-    @TableField("document_count")
-    private Integer documentCount;
-
-    @TableField("total_size")
+    @TableField(exist = false)
     private Long totalSize;
 
     @TableField("parse_mode")

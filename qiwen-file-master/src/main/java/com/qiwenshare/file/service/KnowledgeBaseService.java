@@ -50,9 +50,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kb.setKbId(UUID.randomUUID().toString().replace("-", ""));
         }
         kb.setStatus("ready");
-        kb.setFileCount(0);
-        kb.setDocumentCount(0);
-        kb.setTotalSize(0L);
         kb.setVisibility(kb.getVisibility() != null ? kb.getVisibility() : "private");
         kb.setParseMode(kb.getParseMode() != null ? kb.getParseMode() : "naive");
         kb.setCreateTime(DateUtil.getCurrentTime());
@@ -257,8 +254,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                     association.setSyncTime(DateUtil.getCurrentTime());
                     kbFileAssociationMapper.updateById(association);
 
-                    baseMapper.updateFileCount(kbId, 1);
-                    baseMapper.updateTotalSize(kbId, fileSize);
                     log.info("文件同步成功：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
                 } else {
                     throw new RuntimeException("RAGFlow同步返回失败");
@@ -300,10 +295,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             }
             
             kbFileAssociationMapper.deleteById(association.getAssociationId());
-            baseMapper.updateFileCount(kbId, -1);
-            if (fileSize > 0) {
-                baseMapper.updateTotalSize(kbId, -fileSize);
-            }
         }
     }
 
@@ -332,47 +323,5 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     public KbFileAssociation getFileStatus(String kbId, String userFileId) {
         return kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
-    }
-
-    public void syncAllKnowledgeBaseStats() {
-        List<KnowledgeBase> allKb = list();
-        for (KnowledgeBase kb : allKb) {
-            try {
-                syncKnowledgeBaseStats(kb.getKbId());
-            } catch (Exception e) {
-                log.error("同步知识库统计失败：kbId={}", kb.getKbId(), e);
-            }
-        }
-        log.info("同步所有知识库统计完成");
-    }
-
-    @Transactional
-    public void syncKnowledgeBaseStats(String kbId) {
-        List<KbFileAssociation> associations = kbFileAssociationMapper.selectList(
-            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KbFileAssociation>()
-                .eq(KbFileAssociation::getKbId, kbId)
-                .eq(KbFileAssociation::getStatus, "indexed")
-        );
-
-        int fileCount = associations.size();
-        long totalSize = 0L;
-
-        for (KbFileAssociation assoc : associations) {
-            UserFile userFile = userFileMapper.selectById(assoc.getUserFileId());
-            if (userFile != null && userFile.getFileId() != null) {
-                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
-                if (fileBean != null) {
-                    totalSize += fileBean.getFileSize();
-                }
-            }
-        }
-
-        KnowledgeBase kb = getById(kbId);
-        if (kb != null) {
-            kb.setFileCount(fileCount);
-            kb.setTotalSize(totalSize);
-            updateById(kb);
-            log.info("同步知识库统计：kbId={}, fileCount={}, totalSize={}", kbId, fileCount, totalSize);
-        }
     }
 }
