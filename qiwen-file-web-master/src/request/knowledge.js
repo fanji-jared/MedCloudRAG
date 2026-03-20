@@ -10,6 +10,18 @@ export const associateFiles = (kbId, p) => post(`/knowledge/${kbId}/associate`, 
 export const removeFileAssociation = (kbId, fileId) => axiosDelete(`/knowledge/${kbId}/files/${fileId}`)
 export const getFileStatus = (kbId, fileId) => get(`/knowledge/${kbId}/files/${fileId}/status`)
 
+export const getFileDetail = (kbId, fileId) => get(`/knowledge/${kbId}/files/${fileId}/detail`)
+export const enableFile = (kbId, fileId) => put(`/knowledge/${kbId}/files/${fileId}/enable`)
+export const disableFile = (kbId, fileId) => put(`/knowledge/${kbId}/files/${fileId}/disable`)
+export const parseFile = (kbId, fileId) => put(`/knowledge/${kbId}/files/${fileId}/parse`)
+export const getFileParsingProgress = (kbId, fileId) => get(`/knowledge/${kbId}/files/${fileId}/progress`)
+export const getFileChunks = (kbId, fileId, p) => get(`/knowledge/${kbId}/files/${fileId}/chunks`, p)
+
+export const batchEnableFiles = (kbId, fileIds) => put(`/knowledge/${kbId}/files/batch/enable`, { fileIds })
+export const batchDisableFiles = (kbId, fileIds) => put(`/knowledge/${kbId}/files/batch/disable`, { fileIds })
+export const batchParseFiles = (kbId, fileIds) => put(`/knowledge/${kbId}/files/batch/parse`, { fileIds })
+export const batchRemoveFiles = (kbId, fileIds) => axiosDelete(`/knowledge/${kbId}/files/batch`, { data: { fileIds } })
+
 export const authorizeUser = (kbId, data) => post(`/knowledge/${kbId}/authorize`, data)
 export const updateAuthorization = (kbId, userId, data) => put(`/knowledge/${kbId}/authorize/${userId}`, data)
 export const revokeAuthorization = (kbId, userId) => axiosDelete(`/knowledge/${kbId}/authorize/${userId}`)
@@ -31,6 +43,16 @@ export default {
   associateFiles,
   removeFileAssociation,
   getFileStatus,
+  getFileDetail,
+  enableFile,
+  disableFile,
+  parseFile,
+  getFileParsingProgress,
+  getFileChunks,
+  batchEnableFiles,
+  batchDisableFiles,
+  batchParseFiles,
+  batchRemoveFiles,
   authorizeUser,
   updateAuthorization,
   revokeAuthorization,

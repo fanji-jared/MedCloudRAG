@@ -393,7 +393,24 @@
               关联文件
               <span class="file-count">{{ kbFiles.length }}</span>
             </div>
-            <el-button v-if="canManageFiles(selectedKB)" type="primary" size="mini" icon="el-icon-plus" @click="openAssociateDialog">添加文件</el-button>
+            <div class="section-actions" v-if="canManageFiles(selectedKB)">
+              <el-button type="primary" size="mini" icon="el-icon-plus" @click="openAssociateDialog">添加文件</el-button>
+            </div>
+          </div>
+
+          <div v-if="selectedKbFiles.length > 0" class="file-batch-operation-bar">
+            <div class="batch-info">
+              <i class="el-icon-check"></i>
+              已选择 <strong>{{ selectedKbFiles.length }}</strong> 个文件
+              <el-button type="text" size="mini" @click="selectedKbFiles = []">取消选择</el-button>
+            </div>
+            <div class="batch-actions">
+              <el-button size="mini" type="success" icon="el-icon-check" @click="handleBatchEnableFiles">启用</el-button>
+              <el-button size="mini" type="warning" icon="el-icon-close" @click="handleBatchDisableFiles">禁用</el-button>
+              <el-divider direction="vertical"></el-divider>
+              <el-button size="mini" type="primary" icon="el-icon-refresh" @click="handleBatchParseFiles">解析</el-button>
+              <el-button size="mini" type="danger" icon="el-icon-delete" @click="handleBatchRemoveFiles">移除</el-button>
+            </div>
           </div>
 
           <div v-if="kbFiles.length === 0" class="empty-files">
@@ -402,27 +419,93 @@
             <el-button v-if="canManageFiles(selectedKB)" type="text" @click="openAssociateDialog">立即添加</el-button>
           </div>
 
-          <div v-else class="file-list">
-            <div v-for="file in kbFiles" :key="file.id" class="file-item">
-              <div class="file-icon">
-                <i :class="getFileIcon(file.fileName)"></i>
-              </div>
-              <div class="file-info">
-                <div class="file-name">{{ file.fileName }}</div>
-                <div class="file-meta">
-                  <span>{{ file.sizeFormat || '未知大小' }}</span>
-                  <span>·</span>
-                  <span>{{ file.indexedTime || '未索引' }}</span>
-                </div>
-              </div>
-              <el-tag :type="file.status === 'indexed' ? 'success' : 'warning'" size="mini" effect="plain">
-                {{ file.status === 'indexed' ? '已索引' : '处理中' }}
-              </el-tag>
-            </div>
+          <div v-else class="file-table-container">
+            <el-table
+              ref="fileTable"
+              :data="kbFiles"
+              @selection-change="handleFileSelectionChange"
+              class="file-table"
+              :row-class-name="getFileRowClassName"
+            >
+              <el-table-column type="selection" width="45" align="center"></el-table-column>
+              <el-table-column label="文件名" prop="fileName" min-width="200">
+                <template slot-scope="scope">
+                  <div class="file-name-cell">
+                    <div class="file-icon-small">
+                      <i :class="getFileIcon(scope.row.fileName)"></i>
+                    </div>
+                    <div class="file-name-info">
+                      <span class="file-name-text" :title="scope.row.fileName">{{ scope.row.fileName }}</span>
+                      <span class="file-ext" v-if="scope.row.extendName">.{{ scope.row.extendName }}</span>
+                    </div>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column label="大小" prop="fileSize" width="100" align="center">
+                <template slot-scope="scope">
+                  <span class="file-size-text">{{ scope.row.sizeFormat || formatSize(scope.row.fileSize) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" prop="status" width="100" align="center">
+                <template slot-scope="scope">
+                  <el-tag :type="getFileStatusType(scope.row.status)" size="mini" effect="plain">
+                    <i :class="getFileStatusIcon(scope.row.status)"></i>
+                    {{ getFileStatusName(scope.row.status) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="启用" prop="enabled" width="70" align="center">
+                <template slot-scope="scope">
+                  <el-switch
+                    v-model="scope.row.enabled"
+                    :disabled="!canManageFiles(selectedKB)"
+                    @change="handleFileEnableChange(scope.row)"
+                    active-color="#67c23a"
+                    inactive-color="#dcdfe6"
+                  ></el-switch>
+                </template>
+              </el-table-column>
+              <el-table-column label="进度" prop="progress" width="100" align="center">
+                <template slot-scope="scope">
+                  <el-progress 
+                    v-if="scope.row.status === 'parsing'" 
+                    :percentage="scope.row.progress || 0" 
+                    :stroke-width="6"
+                    :show-text="false"
+                  ></el-progress>
+                  <span v-else class="progress-placeholder">-</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="160" align="center">
+                <template slot-scope="scope">
+                  <el-button type="text" size="mini" icon="el-icon-view" @click="viewFileDetail(scope.row)">详情</el-button>
+                  <el-button 
+                    v-if="canParseFile(scope.row)" 
+                    type="text" 
+                    size="mini" 
+                    icon="el-icon-refresh" 
+                    @click="parseSingleFile(scope.row)"
+                  >解析</el-button>
+                  <el-button 
+                    type="text" 
+                    size="mini" 
+                    icon="el-icon-delete" 
+                    class="danger-btn"
+                    @click="removeSingleFile(scope.row)"
+                  >移除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
           </div>
         </div>
       </div>
     </el-dialog>
+
+    <FileParseDetailDialog
+      ref="fileParseDetailDialog"
+      :kb-id="selectedKB ? selectedKB.id : ''"
+      @parsed="loadKbFiles"
+    />
 
     <el-dialog title="关联文件到知识库" :visible.sync="associateDialogVisible" width="800px" custom-class="associate-file-dialog">
       <div v-if="selectedKB">
@@ -537,6 +620,7 @@ import common from '@/libs/globalFunction/common.js'
 import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
 import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
 import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
+import FileParseDetailDialog from '@/components/knowledge/FileParseDetailDialog.vue'
 import { fetchRagConfig, getDefaultEmbeddingModels, getDefaultChunkMethods, getDefaultRagConfig } from '@/hooks/useRagConfig'
 
 export default {
@@ -544,7 +628,8 @@ export default {
   components: {
     ParseModeSelect,
     EditKnowledgeDialog,
-    AuthorizationManager
+    AuthorizationManager,
+    FileParseDetailDialog
   },
   data() {
     return {
@@ -553,6 +638,7 @@ export default {
       availableFiles: [],
       filteredFiles: [],
       kbFiles: [],
+      selectedKbFiles: [],
       createDialogVisible: false,
       detailDialogVisible: false,
       associateDialogVisible: false,
@@ -648,7 +734,7 @@ export default {
             size: kb.totalSize || 0,
             createdTime: kb.createTime || '',
             owner: kb.ownerName || '未知',
-            enabled: kb.enabled !== false
+            enabled: kb.status !== 'disabled'
           }))
         } else {
           this.$message.error(kbRes.message || '获取知识库列表失败')
@@ -831,14 +917,8 @@ export default {
     },
     async viewKBDetails(kb) {
       this.selectedKB = kb
-      try {
-        const res = await knowledgeApi.getKbFiles(kb.id || kb.kbId, { currentPage: 1, pageCount: 100 })
-        if (res.success || res.code === 0 || res.code === 200) {
-          this.kbFiles = res.data.list || []
-        }
-      } catch (e) {
-        this.kbFiles = []
-      }
+      this.selectedKbFiles = []
+      await this.loadKbFiles()
       this.detailDialogVisible = true
     },
     goToChat(kb) {
@@ -1165,6 +1245,225 @@ export default {
           this.clearSelection()
         } catch (e) {
           this.$message.error('批量删除失败')
+        }
+      }).catch(() => {})
+    },
+    async loadKbFiles() {
+      if (!this.selectedKB) return
+      try {
+        const res = await knowledgeApi.getKbFiles(this.selectedKB.id || this.selectedKB.kbId, { currentPage: 1, pageCount: 100 })
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.kbFiles = (res.data.list || []).map(file => ({
+            ...file,
+            enabled: file.enabled !== false,
+            progress: file.progress || 0
+          }))
+        }
+      } catch (e) {
+        console.error('加载知识库文件失败:', e)
+        this.kbFiles = []
+      }
+    },
+    handleFileSelectionChange(selection) {
+      this.selectedKbFiles = selection
+    },
+    getFileRowClassName({ row }) {
+      if (!row.enabled) return 'disabled-row'
+      return ''
+    },
+    getFileStatusType(status) {
+      const types = {
+        pending: 'info',
+        parsing: 'warning',
+        indexed: 'success',
+        failed: 'danger',
+        disabled: 'info'
+      }
+      return types[status] || 'info'
+    },
+    getFileStatusName(status) {
+      const names = {
+        pending: '待解析',
+        parsing: '解析中',
+        indexed: '已索引',
+        failed: '解析失败',
+        disabled: '已禁用'
+      }
+      return names[status] || status
+    },
+    getFileStatusIcon(status) {
+      const icons = {
+        pending: 'el-icon-time',
+        parsing: 'el-icon-loading',
+        indexed: 'el-icon-success',
+        failed: 'el-icon-error',
+        disabled: 'el-icon-remove'
+      }
+      return icons[status] || 'el-icon-question'
+    },
+    canParseFile(file) {
+      if (!file) return false
+      return ['pending', 'failed'].includes(file.status)
+    },
+    async handleFileEnableChange(file) {
+      try {
+        const kbId = this.selectedKB.id || this.selectedKB.kbId
+        const res = file.enabled
+          ? await knowledgeApi.enableFile(kbId, file.userFileId)
+          : await knowledgeApi.disableFile(kbId, file.userFileId)
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.$message.success(file.enabled ? '文件已启用' : '文件已禁用')
+        } else {
+          file.enabled = !file.enabled
+          this.$message.error(res.message || '操作失败')
+        }
+      } catch (e) {
+        file.enabled = !file.enabled
+        this.$message.error('操作失败')
+      }
+    },
+    viewFileDetail(file) {
+      if (this.$refs.fileParseDetailDialog) {
+        this.$refs.fileParseDetailDialog.show(file.userFileId)
+      }
+    },
+    async parseSingleFile(file) {
+      try {
+        const kbId = this.selectedKB.id || this.selectedKB.kbId
+        const res = await knowledgeApi.parseFile(kbId, file.userFileId)
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.$message.success('已触发解析')
+          await this.loadKbFiles()
+        } else {
+          this.$message.error(res.message || '触发解析失败')
+        }
+      } catch (e) {
+        this.$message.error('触发解析失败')
+      }
+    },
+    removeSingleFile(file) {
+      this.$confirm(`确定要移除文件 "${file.fileName}" 吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(async () => {
+        try {
+          const kbId = this.selectedKB.id || this.selectedKB.kbId
+          const res = await knowledgeApi.removeFileAssociation(kbId, file.userFileId)
+          if (res.success || res.code === 0 || res.code === 200) {
+            this.$message.success('文件已移除')
+            await this.loadKbFiles()
+            this.loadData()
+          } else {
+            this.$message.error(res.message || '移除失败')
+          }
+        } catch (e) {
+          this.$message.error('移除失败')
+        }
+      }).catch(() => {})
+    },
+    handleBatchEnableFiles() {
+      if (this.selectedKbFiles.length === 0) {
+        this.$message.warning('请先选择文件')
+        return
+      }
+      const fileIds = this.selectedKbFiles.map(f => f.userFileId)
+      const kbId = this.selectedKB.id || this.selectedKB.kbId
+      this.$confirm(`确定要启用选中的 ${fileIds.length} 个文件吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info'
+      }).then(async () => {
+        try {
+          const res = await knowledgeApi.batchEnableFiles(kbId, fileIds)
+          if (res.success || res.code === 0 || res.code === 200) {
+            this.$message.success(`成功启用 ${res.data.successCount} 个文件`)
+            await this.loadKbFiles()
+            this.selectedKbFiles = []
+          } else {
+            this.$message.error(res.message || '批量启用失败')
+          }
+        } catch (e) {
+          this.$message.error('批量启用失败')
+        }
+      }).catch(() => {})
+    },
+    handleBatchDisableFiles() {
+      if (this.selectedKbFiles.length === 0) {
+        this.$message.warning('请先选择文件')
+        return
+      }
+      const fileIds = this.selectedKbFiles.map(f => f.userFileId)
+      const kbId = this.selectedKB.id || this.selectedKB.kbId
+      this.$confirm(`确定要禁用选中的 ${fileIds.length} 个文件吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(async () => {
+        try {
+          const res = await knowledgeApi.batchDisableFiles(kbId, fileIds)
+          if (res.success || res.code === 0 || res.code === 200) {
+            this.$message.success(`成功禁用 ${res.data.successCount} 个文件`)
+            await this.loadKbFiles()
+            this.selectedKbFiles = []
+          } else {
+            this.$message.error(res.message || '批量禁用失败')
+          }
+        } catch (e) {
+          this.$message.error('批量禁用失败')
+        }
+      }).catch(() => {})
+    },
+    handleBatchParseFiles() {
+      if (this.selectedKbFiles.length === 0) {
+        this.$message.warning('请先选择文件')
+        return
+      }
+      const fileIds = this.selectedKbFiles.map(f => f.userFileId)
+      const kbId = this.selectedKB.id || this.selectedKB.kbId
+      this.$confirm(`确定要解析选中的 ${fileIds.length} 个文件吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info'
+      }).then(async () => {
+        try {
+          const res = await knowledgeApi.batchParseFiles(kbId, fileIds)
+          if (res.success || res.code === 0 || res.code === 200) {
+            this.$message.success(`成功触发 ${res.data.successCount} 个文件解析`)
+            await this.loadKbFiles()
+            this.selectedKbFiles = []
+          } else {
+            this.$message.error(res.message || '批量解析失败')
+          }
+        } catch (e) {
+          this.$message.error('批量解析失败')
+        }
+      }).catch(() => {})
+    },
+    handleBatchRemoveFiles() {
+      if (this.selectedKbFiles.length === 0) {
+        this.$message.warning('请先选择文件')
+        return
+      }
+      const fileIds = this.selectedKbFiles.map(f => f.userFileId)
+      const kbId = this.selectedKB.id || this.selectedKB.kbId
+      this.$confirm(`确定要移除选中的 ${fileIds.length} 个文件吗？此操作不可恢复。`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(async () => {
+        try {
+          const res = await knowledgeApi.batchRemoveFiles(kbId, fileIds)
+          if (res.success || res.code === 0 || res.code === 200) {
+            this.$message.success(`成功移除 ${res.data.successCount} 个文件`)
+            await this.loadKbFiles()
+            this.loadData()
+            this.selectedKbFiles = []
+          } else {
+            this.$message.error(res.message || '批量移除失败')
+          }
+        } catch (e) {
+          this.$message.error('批量移除失败')
         }
       }).catch(() => {})
     }
@@ -1805,6 +2104,37 @@ export default {
           border-radius 10px
           margin-left 8px
 
+    .file-batch-operation-bar
+      display flex
+      justify-content space-between
+      align-items center
+      padding 10px 16px
+      background linear-gradient(135deg, #ecf5ff 0%, #f0f9ff 100%)
+      border 1px solid #b3d8ff
+      border-radius 8px
+      margin-bottom 12px
+
+      .batch-info
+        display flex
+        align-items center
+        gap 6px
+        font-size 13px
+        color #409eff
+
+        i
+          font-size 14px
+
+        strong
+          color #303133
+
+      .batch-actions
+        display flex
+        align-items center
+        gap 6px
+
+        .el-divider
+          margin 0 6px
+
     .empty-files
       text-align center
       padding 40px 0
@@ -1819,51 +2149,82 @@ export default {
         margin 0 0 12px
         font-size 14px
 
-    .file-list
-      max-height 300px
+    .file-table-container
+      max-height 400px
       overflow-y auto
+      border 1px solid #e4e7ed
+      border-radius 8px
 
-      .file-item
-        display flex
-        align-items center
-        padding 12px
-        border 1px solid #e4e7ed
-        border-radius 8px
-        margin-bottom 8px
-        transition all 0.2s
+      .file-table
+        width 100%
 
-        &:hover
-          background #f5f7fa
-          border-color #409eff
+        >>> .el-table__header-wrapper
+          th
+            background #f5f7fa
+            color #606266
+            font-weight 500
+            font-size 13px
 
-        .file-icon
-          width 40px
-          height 40px
-          background #f0f2f5
-          border-radius 8px
+        >>> .el-table__body-wrapper
+          .el-table__row
+            transition all 0.2s
+
+            &:hover
+              background #f5f7fa
+
+            &.disabled-row
+              background #fafafa
+              color #909399
+
+        .file-name-cell
           display flex
           align-items center
-          justify-content center
-          margin-right 12px
+          gap 10px
 
-          i
-            font-size 20px
-            color #409eff
+          .file-icon-small
+            width 32px
+            height 32px
+            background linear-gradient(135deg, #667eea 0%, #764ba2 100%)
+            border-radius 6px
+            display flex
+            align-items center
+            justify-content center
+            flex-shrink 0
 
-        .file-info
-          flex 1
+            i
+              font-size 16px
+              color #fff
 
-          .file-name
-            font-size 14px
-            color #303133
-            margin-bottom 4px
+          .file-name-info
+            flex 1
+            min-width 0
+            display flex
+            align-items center
 
-          .file-meta
-            font-size 12px
-            color #909399
+            .file-name-text
+              font-size 13px
+              color #303133
+              overflow hidden
+              text-overflow ellipsis
+              white-space nowrap
 
-            span
-              margin-right 4px
+            .file-ext
+              font-size 12px
+              color #909399
+              flex-shrink 0
+
+        .file-size-text
+          font-size 13px
+          color #606266
+
+        .progress-placeholder
+          color #c0c4cc
+
+        .danger-btn
+          color #f56c6c
+
+          &:hover
+            color #f78989
 
 .file-filter-section
   display flex

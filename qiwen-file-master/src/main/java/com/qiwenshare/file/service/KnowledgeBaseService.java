@@ -1,5 +1,7 @@
 package com.qiwenshare.file.service;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiwenshare.common.util.DateUtil;
 import com.qiwenshare.file.client.RAGFlowApiClient;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -248,13 +252,13 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                 if (syncSuccess) {
                     ragflowApiClient.runParsing(kb.getRagflowDatasetId(), docId);
 
-                    association.setStatus("indexed");
+                    association.setStatus("parsing");
+                    association.setProgress(0);
                     association.setRagflowDocumentId(docId);
-                    association.setIndexedTime(DateUtil.getCurrentTime());
                     association.setSyncTime(DateUtil.getCurrentTime());
                     kbFileAssociationMapper.updateById(association);
 
-                    log.info("文件同步成功：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
+                    log.info("文件同步并触发解析成功：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
                 } else {
                     throw new RuntimeException("RAGFlow同步返回失败");
                 }
@@ -323,5 +327,429 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
     public KbFileAssociation getFileStatus(String kbId, String userFileId) {
         return kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+    }
+
+    public Map<String, Object> getFileDetail(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null) {
+            return null;
+        }
+
+        KnowledgeBase kb = getById(kbId);
+        UserFile userFile = userFileMapper.selectById(userFileId);
+        
+        Map<String, Object> detail = new HashMap<>();
+        
+        detail.put("associationId", association.getAssociationId());
+        detail.put("kbId", kbId);
+        detail.put("userFileId", userFileId);
+        detail.put("status", association.getStatus());
+        detail.put("enabled", association.getEnabled() != null ? association.getEnabled() : true);
+        detail.put("progress", association.getProgress() != null ? association.getProgress() : 0);
+        detail.put("chunkCount", association.getChunkCount());
+        detail.put("indexedTime", association.getIndexedTime());
+        detail.put("createTime", association.getCreateTime());
+        detail.put("syncTime", association.getSyncTime());
+        detail.put("errorMessage", association.getErrorMessage());
+        detail.put("ragflowDocumentId", association.getRagflowDocumentId());
+        
+        if (userFile != null) {
+            detail.put("fileName", userFile.getFileName());
+            detail.put("extendName", userFile.getExtendName());
+            if (userFile.getFileId() != null) {
+                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                if (fileBean != null) {
+                    detail.put("fileSize", fileBean.getFileSize());
+                    detail.put("fileSizeFormat", formatFileSize(fileBean.getFileSize()));
+                }
+            }
+        }
+        
+        if (kb != null) {
+            Map<String, Object> parseConfig = new HashMap<>();
+            parseConfig.put("parseMode", kb.getParseMode());
+            parseConfig.put("chunkSize", kb.getChunkSize());
+            parseConfig.put("chunkOverlap", kb.getChunkOverlap());
+            parseConfig.put("embeddingModel", kb.getEmbeddingModel());
+            detail.put("parseConfig", parseConfig);
+        }
+        
+        return detail;
+    }
+
+    private String formatFileSize(Long size) {
+        if (size == null || size < 0) {
+            return "未知";
+        }
+        if (size < 1024) {
+            return size + " B";
+        } else if (size < 1024 * 1024) {
+            return String.format("%.2f KB", size / 1024.0);
+        } else if (size < 1024 * 1024 * 1024) {
+            return String.format("%.2f MB", size / (1024.0 * 1024));
+        } else {
+            return String.format("%.2f GB", size / (1024.0 * 1024 * 1024));
+        }
+    }
+
+    @Transactional
+    public void enableFile(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association != null) {
+            association.setEnabled(true);
+            association.setUpdateTime(DateUtil.getCurrentTime());
+            kbFileAssociationMapper.updateById(association);
+            log.info("启用文件成功: kbId={}, userFileId={}", kbId, userFileId);
+        }
+    }
+
+    @Transactional
+    public void disableFile(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association != null) {
+            association.setEnabled(false);
+            association.setUpdateTime(DateUtil.getCurrentTime());
+            kbFileAssociationMapper.updateById(association);
+            log.info("禁用文件成功: kbId={}, userFileId={}", kbId, userFileId);
+        }
+    }
+
+    @Transactional
+    public void parseFile(String kbId, String userFileId) {
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null) {
+            throw new RuntimeException("知识库不存在: " + kbId);
+        }
+
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null) {
+            throw new RuntimeException("文件未关联到知识库");
+        }
+
+        if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+            throw new RuntimeException("知识库未关联RAGFlow数据集");
+        }
+
+        association.setStatus("parsing");
+        association.setProgress(0);
+        association.setUpdateTime(DateUtil.getCurrentTime());
+        kbFileAssociationMapper.updateById(association);
+
+        try {
+            if (association.getRagflowDocumentId() != null) {
+                ragflowApiClient.runParsing(kb.getRagflowDatasetId(), association.getRagflowDocumentId());
+                log.info("触发文件解析成功: kbId={}, userFileId={}, docId={}", kbId, userFileId, association.getRagflowDocumentId());
+            } else {
+                UserFile userFile = userFileMapper.selectById(userFileId);
+                if (userFile == null) {
+                    throw new RuntimeException("用户文件不存在: " + userFileId);
+                }
+
+                FileBean fileBean = fileMapper.selectById(userFile.getFileId());
+                if (fileBean == null) {
+                    throw new RuntimeException("物理文件不存在: " + userFile.getFileId());
+                }
+
+                String minioPath = fileBean.getFileUrl();
+                String fileName = userFile.getFileName() + "." + userFile.getExtendName();
+                long fileSize = fileBean.getFileSize();
+                String fileType = userFile.getExtendName();
+                String docId = UUID.randomUUID().toString().replace("-", "").replace("-", "");
+
+                Map<String, Object> metadata = new HashMap<>();
+                metadata.put("user_file_id", userFileId);
+                metadata.put("original_file_name", fileName);
+                metadata.put("upload_time", userFile.getUploadTime());
+
+                boolean syncSuccess = ragflowApiClient.syncDocument(
+                    docId,
+                    kb.getRagflowDatasetId(),
+                    fileName,
+                    minioPath,
+                    fileSize,
+                    fileType,
+                    metadata
+                );
+
+                if (syncSuccess) {
+                    ragflowApiClient.runParsing(kb.getRagflowDatasetId(), docId);
+
+                    association.setRagflowDocumentId(docId);
+                    association.setSyncTime(DateUtil.getCurrentTime());
+                    kbFileAssociationMapper.updateById(association);
+
+                    log.info("文件同步并触发解析成功: userFileId={}, docId={}", userFileId, docId);
+                }
+            }
+        } catch (Exception e) {
+            log.error("触发文件解析失败: kbId={}, userFileId={}", kbId, userFileId, e);
+            association.setStatus("failed");
+            association.setErrorMessage(e.getMessage());
+            association.setUpdateTime(DateUtil.getCurrentTime());
+            kbFileAssociationMapper.updateById(association);
+            throw new RuntimeException("触发解析失败: " + e.getMessage());
+        }
+    }
+
+    @Transactional
+    public int batchEnableFiles(String kbId, List<String> fileIds) {
+        int successCount = 0;
+        for (String fileId : fileIds) {
+            try {
+                enableFile(kbId, fileId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量启用文件失败: kbId={}, fileId={}", kbId, fileId, e);
+            }
+        }
+        return successCount;
+    }
+
+    @Transactional
+    public int batchDisableFiles(String kbId, List<String> fileIds) {
+        int successCount = 0;
+        for (String fileId : fileIds) {
+            try {
+                disableFile(kbId, fileId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量禁用文件失败: kbId={}, fileId={}", kbId, fileId, e);
+            }
+        }
+        return successCount;
+    }
+
+    @Transactional
+    public int batchParseFiles(String kbId, List<String> fileIds) {
+        int successCount = 0;
+        for (String fileId : fileIds) {
+            try {
+                parseFile(kbId, fileId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量解析文件失败: kbId={}, fileId={}", kbId, fileId, e);
+            }
+        }
+        return successCount;
+    }
+
+    @Transactional
+    public int batchRemoveFileAssociations(String kbId, List<String> fileIds) {
+        int successCount = 0;
+        for (String fileId : fileIds) {
+            try {
+                removeFileAssociation(kbId, fileId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量移除文件关联失败: kbId={}, fileId={}", kbId, fileId, e);
+            }
+        }
+        return successCount;
+    }
+
+    public Map<String, Object> getDocumentParsingProgress(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null) {
+            return null;
+        }
+
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null || kb.getRagflowDatasetId() == null) {
+            Map<String, Object> result = new HashMap<>();
+            result.put("status", association.getStatus());
+            result.put("progress", association.getProgress() != null ? association.getProgress() : 0);
+            result.put("chunkCount", association.getChunkCount());
+            result.put("errorMessage", association.getErrorMessage());
+            return result;
+        }
+
+        try {
+            JSONObject docInfo = ragflowApiClient.getDocumentInfo(kb.getRagflowDatasetId(), association.getRagflowDocumentId());
+            if (docInfo != null) {
+                Map<String, Object> result = new HashMap<>();
+                result.put("status", convertRagflowStatus(docInfo.getString("run")));
+                result.put("progress", docInfo.getDouble("progress") != null ? (int)(docInfo.getDouble("progress") * 100) : 0);
+                result.put("chunkCount", docInfo.getInteger("chunk_count"));
+                result.put("tokenCount", docInfo.getInteger("token_count"));
+                result.put("progressMsg", docInfo.getString("progress_msg"));
+                result.put("processDuration", docInfo.getDouble("process_duration"));
+                result.put("processBeginAt", docInfo.getString("process_begin_at"));
+
+                String newStatus = convertRagflowStatus(docInfo.getString("run"));
+                if (!newStatus.equals(association.getStatus())) {
+                    association.setStatus(newStatus);
+                    association.setProgress((int)(docInfo.getDouble("progress") * 100));
+                    association.setChunkCount(docInfo.getInteger("chunk_count"));
+                    association.setUpdateTime(DateUtil.getCurrentTime());
+                    kbFileAssociationMapper.updateById(association);
+                }
+
+                return result;
+            }
+        } catch (Exception e) {
+            log.error("获取RAGFlow文档解析进度失败: kbId={}, userFileId={}", kbId, userFileId, e);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", association.getStatus());
+        result.put("progress", association.getProgress() != null ? association.getProgress() : 0);
+        result.put("chunkCount", association.getChunkCount());
+        result.put("errorMessage", association.getErrorMessage());
+        return result;
+    }
+
+    private String convertRagflowStatus(String run) {
+        if (run == null) return "pending";
+        switch (run) {
+            case "0":
+            case "UNSTART":
+                return "pending";
+            case "1":
+            case "RUNNING":
+                return "parsing";
+            case "2":
+            case "CANCEL":
+                return "cancelled";
+            case "3":
+            case "DONE":
+                return "indexed";
+            case "4":
+            case "FAIL":
+                return "failed";
+            default:
+                return "pending";
+        }
+    }
+
+    public List<Map<String, Object>> getDocumentChunks(String kbId, String userFileId, int page, int pageSize) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null || association.getRagflowDocumentId() == null) {
+            return Collections.emptyList();
+        }
+
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null || kb.getRagflowDatasetId() == null) {
+            return Collections.emptyList();
+        }
+
+        try {
+            JSONObject response = ragflowApiClient.getDocumentChunks(kb.getRagflowDatasetId(), association.getRagflowDocumentId(), page, pageSize);
+            if (response != null) {
+                JSONObject data = response.getJSONObject("data");
+                if (data != null) {
+                    JSONArray chunks = data.getJSONArray("chunks");
+                    List<Map<String, Object>> result = new ArrayList<>();
+                    if (chunks != null) {
+                        for (int i = 0; i < chunks.size(); i++) {
+                            JSONObject chunk = chunks.getJSONObject(i);
+                            Map<String, Object> chunkMap = new HashMap<>();
+                            chunkMap.put("id", chunk.getString("id"));
+                            chunkMap.put("content", chunk.getString("content"));
+                            chunkMap.put("documentId", chunk.getString("document_id"));
+                            chunkMap.put("documentName", chunk.getString("docnm_kwd"));
+                            chunkMap.put("importantKeywords", chunk.getString("important_keywords"));
+                            chunkMap.put("available", chunk.getBoolean("available"));
+                            chunkMap.put("positions", chunk.getJSONArray("positions"));
+                            result.add(chunkMap);
+                        }
+                    }
+                    return result;
+                }
+            }
+        } catch (Exception e) {
+            log.error("获取RAGFlow文档分块失败: kbId={}, userFileId={}", kbId, userFileId, e);
+        }
+        return Collections.emptyList();
+    }
+
+    public int getDocumentChunkCount(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null) {
+            return 0;
+        }
+        return association.getChunkCount() != null ? association.getChunkCount() : 0;
+    }
+
+    public boolean triggerRagflowParsing(String kbId, String userFileId) {
+        KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
+        if (association == null) {
+            return false;
+        }
+
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null || kb.getRagflowDatasetId() == null) {
+            return false;
+        }
+
+        if (association.getRagflowDocumentId() == null) {
+            return false;
+        }
+
+        try {
+            JSONObject result = ragflowApiClient.parseDocuments(kb.getRagflowDatasetId(), Collections.singletonList(association.getRagflowDocumentId()));
+            if (result != null) {
+                association.setStatus("parsing");
+                association.setProgress(0);
+                association.setUpdateTime(DateUtil.getCurrentTime());
+                kbFileAssociationMapper.updateById(association);
+                log.info("触发RAGFlow解析成功: kbId={}, userFileId={}", kbId, userFileId);
+                return true;
+            }
+        } catch (Exception e) {
+            log.error("触发RAGFlow解析失败: kbId={}, userFileId={}", kbId, userFileId, e);
+        }
+        return false;
+    }
+
+    @Transactional
+    public void enableKnowledgeBase(String kbId) {
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null) {
+            throw new RuntimeException("知识库不存在: " + kbId);
+        }
+        kb.setStatus("ready");
+        kb.setUpdateTime(DateUtil.getCurrentTime());
+        updateById(kb);
+        log.info("启用知识库成功: kbId={}", kbId);
+    }
+
+    @Transactional
+    public void disableKnowledgeBase(String kbId) {
+        KnowledgeBase kb = getById(kbId);
+        if (kb == null) {
+            throw new RuntimeException("知识库不存在: " + kbId);
+        }
+        kb.setStatus("disabled");
+        kb.setUpdateTime(DateUtil.getCurrentTime());
+        updateById(kb);
+        log.info("禁用知识库成功: kbId={}", kbId);
+    }
+
+    @Transactional
+    public int batchEnableKnowledgeBases(List<String> kbIds) {
+        int successCount = 0;
+        for (String kbId : kbIds) {
+            try {
+                enableKnowledgeBase(kbId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量启用知识库失败: kbId={}", kbId, e);
+            }
+        }
+        return successCount;
+    }
+
+    @Transactional
+    public int batchDisableKnowledgeBases(List<String> kbIds) {
+        int successCount = 0;
+        for (String kbId : kbIds) {
+            try {
+                disableKnowledgeBase(kbId);
+                successCount++;
+            } catch (Exception e) {
+                log.warn("批量禁用知识库失败: kbId={}", kbId, e);
+            }
+        }
+        return successCount;
     }
 }

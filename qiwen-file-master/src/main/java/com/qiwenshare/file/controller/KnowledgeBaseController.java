@@ -179,4 +179,206 @@ public class KnowledgeBaseController {
         }
         return RestResult.success().data(association);
     }
+
+    @GetMapping("/{kbId}/files/{fileId}/detail")
+    @Operation(summary = "获取文件解析详情")
+    public RestResult<Map<String, Object>> getFileDetail(
+            @PathVariable String kbId,
+            @PathVariable String fileId) {
+
+        Map<String, Object> detail = knowledgeBaseService.getFileDetail(kbId, fileId);
+        if (detail == null) {
+            return RestResult.fail().message("文件未关联到知识库");
+        }
+        return RestResult.success().data(detail);
+    }
+
+    @PutMapping("/{kbId}/files/{fileId}/enable")
+    @Operation(summary = "启用文件")
+    public RestResult<Void> enableFile(
+            @PathVariable String kbId,
+            @PathVariable String fileId) {
+
+        knowledgeBaseService.enableFile(kbId, fileId);
+        return RestResult.success();
+    }
+
+    @PutMapping("/{kbId}/files/{fileId}/disable")
+    @Operation(summary = "禁用文件")
+    public RestResult<Void> disableFile(
+            @PathVariable String kbId,
+            @PathVariable String fileId) {
+
+        knowledgeBaseService.disableFile(kbId, fileId);
+        return RestResult.success();
+    }
+
+    @PutMapping("/{kbId}/files/{fileId}/parse")
+    @Operation(summary = "触发文件解析")
+    public RestResult<Void> parseFile(
+            @PathVariable String kbId,
+            @PathVariable String fileId) {
+
+        knowledgeBaseService.parseFile(kbId, fileId);
+        return RestResult.success();
+    }
+
+    @PutMapping("/{kbId}/files/batch/enable")
+    @Operation(summary = "批量启用文件")
+    public RestResult<Map<String, Object>> batchEnableFiles(
+            @PathVariable String kbId,
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> fileIds = request.get("fileIds");
+        if (fileIds == null || fileIds.isEmpty()) {
+            return RestResult.fail().message("请选择要启用的文件");
+        }
+
+        int successCount = knowledgeBaseService.batchEnableFiles(kbId, fileIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", fileIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
+
+    @PutMapping("/{kbId}/files/batch/disable")
+    @Operation(summary = "批量禁用文件")
+    public RestResult<Map<String, Object>> batchDisableFiles(
+            @PathVariable String kbId,
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> fileIds = request.get("fileIds");
+        if (fileIds == null || fileIds.isEmpty()) {
+            return RestResult.fail().message("请选择要禁用的文件");
+        }
+
+        int successCount = knowledgeBaseService.batchDisableFiles(kbId, fileIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", fileIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
+
+    @PutMapping("/{kbId}/files/batch/parse")
+    @Operation(summary = "批量触发文件解析")
+    public RestResult<Map<String, Object>> batchParseFiles(
+            @PathVariable String kbId,
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> fileIds = request.get("fileIds");
+        if (fileIds == null || fileIds.isEmpty()) {
+            return RestResult.fail().message("请选择要解析的文件");
+        }
+
+        int successCount = knowledgeBaseService.batchParseFiles(kbId, fileIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", fileIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
+
+    @DeleteMapping("/{kbId}/files/batch")
+    @Operation(summary = "批量移除文件关联")
+    public RestResult<Map<String, Object>> batchRemoveFiles(
+            @PathVariable String kbId,
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> fileIds = request.get("fileIds");
+        if (fileIds == null || fileIds.isEmpty()) {
+            return RestResult.fail().message("请选择要移除的文件");
+        }
+
+        int successCount = knowledgeBaseService.batchRemoveFileAssociations(kbId, fileIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", fileIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
+
+    @GetMapping("/{kbId}/files/{fileId}/progress")
+    @Operation(summary = "获取文件解析进度")
+    public RestResult<Map<String, Object>> getFileParsingProgress(
+            @PathVariable String kbId,
+            @PathVariable String fileId) {
+
+        Map<String, Object> progress = knowledgeBaseService.getDocumentParsingProgress(kbId, fileId);
+        if (progress == null) {
+            return RestResult.fail().message("文件未关联到知识库");
+        }
+        return RestResult.success().data(progress);
+    }
+
+    @GetMapping("/{kbId}/files/{fileId}/chunks")
+    @Operation(summary = "获取文件分块列表")
+    public RestResult<Map<String, Object>> getFileChunks(
+            @PathVariable String kbId,
+            @PathVariable String fileId,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+
+        List<Map<String, Object>> chunks = knowledgeBaseService.getDocumentChunks(kbId, fileId, page, pageSize);
+        int totalCount = knowledgeBaseService.getDocumentChunkCount(kbId, fileId);
+        
+        Map<String, Object> result = new HashMap<>();
+        result.put("list", chunks);
+        result.put("total", totalCount);
+        result.put("page", page);
+        result.put("pageSize", pageSize);
+
+        return RestResult.success().data(result);
+    }
+
+    @PutMapping("/{kbId}/enable")
+    @Operation(summary = "启用知识库")
+    public RestResult<Void> enableKnowledgeBase(@PathVariable String kbId) {
+        knowledgeBaseService.enableKnowledgeBase(kbId);
+        return RestResult.success();
+    }
+
+    @PutMapping("/{kbId}/disable")
+    @Operation(summary = "禁用知识库")
+    public RestResult<Void> disableKnowledgeBase(@PathVariable String kbId) {
+        knowledgeBaseService.disableKnowledgeBase(kbId);
+        return RestResult.success();
+    }
+
+    @PutMapping("/batch/enable")
+    @Operation(summary = "批量启用知识库")
+    public RestResult<Map<String, Object>> batchEnableKnowledgeBases(
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> kbIds = request.get("kbIds");
+        if (kbIds == null || kbIds.isEmpty()) {
+            return RestResult.fail().message("请选择要启用的知识库");
+        }
+
+        int successCount = knowledgeBaseService.batchEnableKnowledgeBases(kbIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", kbIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
+
+    @PutMapping("/batch/disable")
+    @Operation(summary = "批量禁用知识库")
+    public RestResult<Map<String, Object>> batchDisableKnowledgeBases(
+            @RequestBody Map<String, List<String>> request) {
+
+        List<String> kbIds = request.get("kbIds");
+        if (kbIds == null || kbIds.isEmpty()) {
+            return RestResult.fail().message("请选择要禁用的知识库");
+        }
+
+        int successCount = knowledgeBaseService.batchDisableKnowledgeBases(kbIds);
+        Map<String, Object> result = new HashMap<>();
+        result.put("successCount", successCount);
+        result.put("failedCount", kbIds.size() - successCount);
+
+        return RestResult.success().data(result);
+    }
 }

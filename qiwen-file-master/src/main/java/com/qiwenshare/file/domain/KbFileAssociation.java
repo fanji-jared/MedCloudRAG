@@ -41,10 +41,22 @@ public class KbFileAssociation {
     
     @TableField("sync_time")
     private String syncTime;
+
+    @TableField("enabled")
+    private Boolean enabled;
+
+    @TableField("progress")
+    private Integer progress;
     
     @TableField(exist = false)
     private String fileName;
     
     @TableField(exist = false)
     private String fileSize;
+
+    @TableField(exist = false)
+    private String sizeFormat;
+
+    @TableField(exist = false)
+    private String extendName;
 }

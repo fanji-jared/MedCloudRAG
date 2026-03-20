@@ -14,11 +14,11 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
     @Select("SELECT DISTINCT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, " +
             "COALESCE(u.realName, u.username) as ownerName, " +
             "kb.visibility, kb.status, " +
-            "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND kfa.status = 'indexed') as fileCount, " +
+            "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as fileCount, " +
             "(SELECT COALESCE(SUM(f.file_size), 0) FROM kb_file_association kfa " +
             "JOIN userfile uf ON kfa.user_file_id = uf.user_file_id " +
             "JOIN file f ON uf.file_id = f.file_id " +
-            "WHERE kfa.kb_id = kb.kb_id AND kfa.status = 'indexed') as totalSize, " +
+            "WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as totalSize, " +
             "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
             "kb.top_k as topK, kb.chunk_size as chunkSize, kb.chunk_overlap as chunkOverlap, " +
             "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime, " +
@@ -28,19 +28,19 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "LEFT JOIN user u ON kb.owner_id = u.userId " +
             "LEFT JOIN kb_permission kp ON kb.kb_id = kp.kb_id AND kp.user_id = #{userId} " +
             "LEFT JOIN user au ON kp.authorized_by = au.userId " +
-            "WHERE kb.owner_id = #{userId} OR (kp.user_id = #{userId} AND (kp.expire_time IS NULL OR kp.expire_time > NOW())) " +
+            "WHERE (kb.owner_id = #{userId} OR (kp.user_id = #{userId} AND (kp.expire_time IS NULL OR kp.expire_time > NOW()))) " +
             "ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectByUserId(@Param("userId") String userId);
 
     @Select("SELECT kb_id as kbId, name, description, owner_id as ownerId, visibility, status, " +
-            "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND kfa.status = 'indexed') as fileCount, " +
+            "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as fileCount, " +
             "(SELECT COALESCE(SUM(f.file_size), 0) FROM kb_file_association kfa " +
             "JOIN userfile uf ON kfa.user_file_id = uf.user_file_id " +
             "JOIN file f ON uf.file_id = f.file_id " +
-            "WHERE kfa.kb_id = kb.kb_id AND kfa.status = 'indexed') as totalSize, " +
+            "WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as totalSize, " +
             "parse_mode as parseMode, embedding_model as embeddingModel, llm_model as llmModel, " +
             "top_k as topK, chunk_size as chunkSize, chunk_overlap as chunkOverlap, " +
             "ragflow_dataset_id as ragflowDatasetId, create_time as createTime, update_time as updateTime " +
-            "FROM knowledge_base WHERE visibility = 'public' ORDER BY update_time DESC")
+            "FROM knowledge_base WHERE visibility = 'public' AND (status IS NULL OR status != 'disabled') ORDER BY update_time DESC")
     List<KnowledgeBase> selectPublicKnowledgeBases();
 }
