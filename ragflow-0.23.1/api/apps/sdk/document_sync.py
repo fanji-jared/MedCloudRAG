@@ -14,6 +14,7 @@
 #  limitations under the License.
 #
 import logging
+import re
 from datetime import datetime
 
 from quart import request
@@ -30,6 +31,31 @@ from common.constants import RetCode, TaskStatus, FileSource
 from common.misc_utils import get_uuid
 from common.time_utils import current_timestamp, get_format_time
 from common import settings
+
+
+def parse_minio_url(url):
+    """
+    Parse minio:// URL to extract bucket and path.
+    
+    Args:
+        url: URL string, could be:
+            - minio://bucket/path/to/file.pdf
+            - or a plain relative path
+    
+    Returns:
+        tuple: (bucket, path) where bucket may be None if not a minio URL
+    """
+    if not url:
+        return None, url
+    
+    minio_pattern = re.match(r'^minio://([^/]+)/(.+)$', url)
+    if minio_pattern:
+        bucket = minio_pattern.group(1)
+        path = minio_pattern.group(2)
+        logging.info(f"Parsed minio URL: bucket={bucket}, path={path}")
+        return bucket, path
+    
+    return None, url
 
 
 @manager.route("/document/sync", methods=["POST"])  # noqa: F821
@@ -95,6 +121,10 @@ async def sync_document(tenant_id):
         parser_id = req.get('parser_id', 'naive')
         metadata = req.get('metadata', {})
         
+        minio_bucket, storage_path = parse_minio_url(url)
+        if minio_bucket:
+            logging.info(f"Parsed minio URL for document sync: bucket={minio_bucket}, path={storage_path}")
+        
         e, kb = KnowledgebaseService.get_by_id(kb_id)
         if not e:
             return get_error_data_result(message=f"Knowledge base not found: {kb_id}", code=RetCode.DATA_ERROR)
@@ -108,7 +138,7 @@ async def sync_document(tenant_id):
         if existing_doc and existing_f2d:
             update_data = {
                 "name": name,
-                "location": url,
+                "location": storage_path,
                 "size": size,
                 "type": file_type,
                 "meta_fields": metadata,
@@ -134,7 +164,7 @@ async def sync_document(tenant_id):
                 "type": file_type,
                 "created_by": tenant_id,
                 "name": name,
-                "location": url,
+                "location": storage_path,
                 "size": size,
                 "suffix": suffix,
                 "meta_fields": metadata,
@@ -164,7 +194,7 @@ async def sync_document(tenant_id):
                     "name": name,
                     "type": file_type,
                     "size": size,
-                    "location": url,
+                    "location": storage_path,
                     "source_type": FileSource.KNOWLEDGEBASE,
                 }
                 FileService.save(**file_record)

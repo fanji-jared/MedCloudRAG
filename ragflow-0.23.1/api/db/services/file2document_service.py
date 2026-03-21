@@ -13,6 +13,8 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 #
+import logging
+import re
 from datetime import datetime
 
 from common.constants import FileSource
@@ -21,6 +23,30 @@ from api.db.db_models import File, File2Document
 from api.db.services.common_service import CommonService
 from api.db.services.document_service import DocumentService
 from common.time_utils import current_timestamp, datetime_format
+
+
+def parse_minio_location(location):
+    """
+    Parse minio:// URL from location field.
+    
+    Args:
+        location: Could be:
+            - minio://bucket/path/to/file.pdf
+            - or a plain relative path
+    
+    Returns:
+        tuple: (bucket, path) where bucket may be None
+    """
+    if not location:
+        return None, location
+    
+    minio_pattern = re.match(r'^minio://([^/]+)/(.+)$', location)
+    if minio_pattern:
+        bucket = minio_pattern.group(1)
+        path = minio_pattern.group(2)
+        return bucket, path
+    
+    return None, location
 
 
 class File2DocumentService(CommonService):
@@ -85,12 +111,41 @@ class File2DocumentService(CommonService):
             f2d = cls.get_by_document_id(doc_id)
         else:
             f2d = cls.get_by_file_id(file_id)
+        
         if f2d:
-            file = File.get_by_id(f2d[0].file_id)
+            f2d_list = list(f2d)
+            if not f2d_list:
+                logging.warning(f"File2Document not found for doc_id={doc_id}, file_id={file_id}")
+                if not doc_id:
+                    raise AssertionError("please specify doc_id")
+                e, doc = DocumentService.get_by_id(doc_id)
+                if not e:
+                    raise AssertionError(f"Document not found: {doc_id}")
+                bucket, path = parse_minio_location(doc.location)
+                return bucket or doc.kb_id, path
+            
+            file = File.get_by_id(f2d_list[0].file_id)
+            if not file:
+                logging.warning(f"File record not found for file_id={f2d_list[0].file_id}")
+                if not doc_id:
+                    doc_id = f2d_list[0].document_id
+                e, doc = DocumentService.get_by_id(doc_id)
+                if not e:
+                    raise AssertionError(f"Document not found: {doc_id}")
+                bucket, path = parse_minio_location(doc.location)
+                return bucket or doc.kb_id, path
+            
             if not file.source_type or file.source_type == FileSource.LOCAL:
                 return file.parent_id, file.location
-            doc_id = f2d[0].document_id
+            
+            doc_id = f2d_list[0].document_id
 
-        assert doc_id, "please specify doc_id"
+        if not doc_id:
+            raise AssertionError("please specify doc_id")
+        
         e, doc = DocumentService.get_by_id(doc_id)
-        return doc.kb_id, doc.location
+        if not e:
+            raise AssertionError(f"Document not found: {doc_id}")
+        
+        bucket, path = parse_minio_location(doc.location)
+        return bucket or doc.kb_id, path

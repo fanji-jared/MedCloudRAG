@@ -59,32 +59,23 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         kb.setCreateTime(DateUtil.getCurrentTime());
         kb.setUpdateTime(DateUtil.getCurrentTime());
 
+        Map<String, Object> parserConfig = buildParserConfig(kb);
+        String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(
+            kb.getName(),
+            kb.getEmbeddingModel(),
+            kb.getParseMode(),
+            parserConfig
+        );
+        
+        if (ragflowDatasetId == null || ragflowDatasetId.isEmpty()) {
+            throw new RuntimeException("创建RAGFlow知识库失败: 返回的datasetId为空");
+        }
+        
+        kb.setRagflowDatasetId(ragflowDatasetId);
         save(kb);
-
-        boolean ragflowSuccess = false;
-        try {
-            Map<String, Object> parserConfig = buildParserConfig(kb);
-            String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(
-                kb.getName(),
-                kb.getEmbeddingModel(),
-                kb.getParseMode(),
-                parserConfig
-            );
-            if (ragflowDatasetId != null && !ragflowDatasetId.isEmpty()) {
-                kb.setRagflowDatasetId(ragflowDatasetId);
-                ragflowSuccess = true;
-                log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
-            }
-        } catch (Exception e) {
-            log.warn("创建RAGFlow知识库失败，知识库将仅保存到本地: {}", e.getMessage());
-        }
-
-        if (!ragflowSuccess) {
-            kb.setStatus("local_only");
-            log.info("知识库仅保存到本地: kbId={}", kb.getKbId());
-        }
-        updateById(kb);
-
+        
+        log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
+        
         return kb;
     }
 
@@ -92,9 +83,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         Map<String, Object> parserConfig = new HashMap<>();
         if (kb.getChunkSize() != null && kb.getChunkSize() > 0) {
             parserConfig.put("chunk_token_num", kb.getChunkSize());
-        }
-        if (kb.getChunkOverlap() != null && kb.getChunkOverlap() > 0) {
-            parserConfig.put("overlapped_percent", kb.getChunkOverlap());
         }
         return parserConfig;
     }
