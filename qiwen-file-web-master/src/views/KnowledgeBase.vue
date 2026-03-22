@@ -458,7 +458,7 @@
                 <template slot-scope="scope">
                   <el-switch
                     v-model="scope.row.enabled"
-                    :disabled="!canManageFiles(selectedKB)"
+                    :disabled="!canManageFiles(selectedKB) || scope.row.status !== 'indexed'"
                     @change="handleFileEnableChange(scope.row)"
                     active-color="#67c23a"
                     inactive-color="#dcdfe6"
@@ -1024,6 +1024,7 @@ export default {
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('文件关联成功')
           this.associateDialogVisible = false
+          await this.loadKbFiles()
           this.loadData()
         } else {
           this.$message.error(res.message || '关联失败')
@@ -1255,7 +1256,7 @@ export default {
         if (res.success || res.code === 0 || res.code === 200) {
           this.kbFiles = (res.data.list || []).map(file => ({
             ...file,
-            enabled: file.enabled !== false,
+            enabled: file.enabled === true,
             progress: file.progress || 0
           }))
         }

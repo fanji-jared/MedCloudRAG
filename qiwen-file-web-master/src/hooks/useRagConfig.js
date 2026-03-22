@@ -1,8 +1,9 @@
 import ragConfigApi from '@/request/ragConfig'
 
 const defaultEmbeddingModels = [
-  { value: 'BAAI/bge-large-zh-v1.5@BAAI', label: 'BGE Large 中文', provider: 'BAAI', available: true },
-  { value: 'BAAI/bge-small-zh-v1.5@BAAI', label: 'BGE Small 中文', provider: 'BAAI', available: true },
+  { value: 'BAAI/bge-m3@Builtin', label: 'BGE M3', provider: 'Builtin', available: true },
+  { value: 'BAAI/bge-small-en-v1.5@Builtin', label: 'BGE Small 英文', provider: 'Builtin', available: true },
+  { value: 'Qwen/Qwen3-Embedding-0.6B@Builtin', label: 'Qwen3 Embedding', provider: 'Builtin', available: true },
   { value: 'text-embedding-ada-002@OpenAI', label: 'OpenAI Ada-002', provider: 'OpenAI', available: true },
   { value: 'text-embedding-3-small@OpenAI', label: 'OpenAI Embedding-3 Small', provider: 'OpenAI', available: true },
   { value: 'text-embedding-3-large@OpenAI', label: 'OpenAI Embedding-3 Large', provider: 'OpenAI', available: true },
@@ -29,7 +30,7 @@ const defaultChunkMethods = [
 
 const defaultRagConfig = {
   parseMode: 'naive',
-  embeddingModel: 'BAAI/bge-large-zh-v1.5@BAAI',
+  embeddingModel: 'BAAI/bge-m3@Builtin',
   chunkSize: 512,
   chunkOverlap: 50
 }

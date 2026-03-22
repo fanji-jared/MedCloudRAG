@@ -238,15 +238,14 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                 );
 
                 if (syncSuccess) {
-                    ragflowApiClient.runParsing(kb.getRagflowDatasetId(), docId);
-
-                    association.setStatus("parsing");
+                    association.setStatus("pending");
+                    association.setEnabled(false);
                     association.setProgress(0);
                     association.setRagflowDocumentId(docId);
                     association.setSyncTime(DateUtil.getCurrentTime());
                     kbFileAssociationMapper.updateById(association);
 
-                    log.info("文件同步并触发解析成功：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
+                    log.info("文件同步成功，等待手动触发解析：userFileId={}, docId={}, minioPath={}", userFileId, docId, minioPath);
                 } else {
                     throw new RuntimeException("RAGFlow同步返回失败");
                 }
@@ -384,6 +383,9 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     public void enableFile(String kbId, String userFileId) {
         KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
         if (association != null) {
+            if (!"indexed".equals(association.getStatus())) {
+                throw new RuntimeException("只有解析成功的文件才能启用");
+            }
             association.setEnabled(true);
             association.setUpdateTime(DateUtil.getCurrentTime());
             kbFileAssociationMapper.updateById(association);
