@@ -176,7 +176,7 @@
 </template>
 
 <script>
-import { parseModes, embeddingModels, defaultRagConfig } from '@/data/ragConfig'
+import { fetchRagConfig } from '@/hooks/useRagConfig'
 import knowledgeApi from '@/request/knowledge'
 
 export default {
@@ -191,16 +191,19 @@ export default {
     return {
       visible: false,
       saving: false,
-      parseModes: parseModes,
-      embeddingModels: embeddingModels,
+      modelsLoading: false,
+      parseModes: [],
+      embeddingModels: [],
+      llmModels: [],
+      ragConfigDefaults: {},
       editForm: {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: defaultRagConfig.parseMode,
-        embeddingModel: defaultRagConfig.embeddingModel,
-        chunkSize: defaultRagConfig.chunkSize,
-        chunkOverlap: defaultRagConfig.chunkOverlap,
+        parseMode: 'naive',
+        embeddingModel: '',
+        chunkSize: 512,
+        chunkOverlap: 50,
         separator: '\n\n',
         topK: 5,
         similarityThreshold: 0.7,
@@ -226,21 +229,40 @@ export default {
   watch: {
     visible(val) {
       if (val && this.knowledgeBase) {
+        this.loadModels()
         this.loadFormData()
       }
     }
   },
   methods: {
+    async loadModels() {
+      this.modelsLoading = true
+      try {
+        const config = await fetchRagConfig()
+        this.embeddingModels = config.embeddingModels || []
+        this.llmModels = config.llmModels || []
+        this.parseModes = config.chunkMethods || []
+        this.ragConfigDefaults = config.defaults || {}
+      } catch (e) {
+        console.error('加载模型列表失败:', e)
+        this.embeddingModels = []
+        this.llmModels = []
+        this.parseModes = []
+      } finally {
+        this.modelsLoading = false
+      }
+    },
+    
     loadFormData() {
       if (this.knowledgeBase) {
         this.editForm = {
           name: this.knowledgeBase.name || '',
           description: this.knowledgeBase.description || '',
           visibility: this.knowledgeBase.visibility || 'private',
-          parseMode: this.knowledgeBase.parseMode || defaultRagConfig.parseMode,
-          embeddingModel: this.knowledgeBase.embeddingModel || defaultRagConfig.embeddingModel,
-          chunkSize: this.knowledgeBase.chunkSize || defaultRagConfig.chunkSize,
-          chunkOverlap: this.knowledgeBase.chunkOverlap || defaultRagConfig.chunkOverlap,
+          parseMode: this.knowledgeBase.parseMode || this.ragConfigDefaults.parseMode || 'naive',
+          embeddingModel: this.knowledgeBase.embeddingModel || this.ragConfigDefaults.embeddingModel || '',
+          chunkSize: this.knowledgeBase.chunkSize || this.ragConfigDefaults.chunkSize || 512,
+          chunkOverlap: this.knowledgeBase.chunkOverlap || this.ragConfigDefaults.chunkOverlap || 50,
           separator: this.knowledgeBase.separator || '\n\n',
           topK: this.knowledgeBase.topK || 5,
           similarityThreshold: this.knowledgeBase.similarityThreshold || 0.7,

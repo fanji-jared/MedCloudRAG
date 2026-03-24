@@ -663,11 +663,15 @@ export default {
       editingKB: null,
       authorizingKB: null,
       viewMode: 'list',
+      parsingTimer: null,
       newKB: {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: 'naive'
+        parseMode: 'naive',
+        embeddingModel: '',
+        chunkSize: 512,
+        chunkOverlap: 50
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -882,6 +886,10 @@ export default {
       this.createDialogVisible = true
     },
     async createKB() {
+      if (!this.newKB.embeddingModel) {
+        this.$message.error('请先在管理员界面配置默认嵌入模型')
+        return
+      }
       this.$refs.createForm.validate(async (valid) => {
         if (valid) {
           this.creating = true
@@ -909,7 +917,10 @@ export default {
         name: '',
         description: '',
         visibility: 'private',
-        parseMode: this.ragConfigDefaults.parseMode || 'naive'
+        parseMode: this.ragConfigDefaults.parseMode || 'naive',
+        embeddingModel: this.ragConfigDefaults.embeddingModel || '',
+        chunkSize: this.ragConfigDefaults.chunkSize || 512,
+        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
@@ -1259,10 +1270,55 @@ export default {
             enabled: file.enabled === true,
             progress: file.progress || 0
           }))
+          const hasParsingFile = this.kbFiles.some(f => f.status === 'parsing')
+          if (hasParsingFile) {
+            this.startParsingPolling()
+          } else {
+            this.stopParsingPolling()
+          }
         }
       } catch (e) {
         console.error('加载知识库文件失败:', e)
         this.kbFiles = []
+      }
+    },
+    startParsingPolling() {
+      if (this.parsingTimer) return
+      this.parsingTimer = setInterval(() => {
+        this.updateParsingFilesProgress()
+      }, 3000)
+    },
+    stopParsingPolling() {
+      if (this.parsingTimer) {
+        clearInterval(this.parsingTimer)
+        this.parsingTimer = null
+      }
+    },
+    async updateParsingFilesProgress() {
+      const parsingFiles = this.kbFiles.filter(f => f.status === 'parsing')
+      if (parsingFiles.length === 0) {
+        this.stopParsingPolling()
+        return
+      }
+      const kbId = this.selectedKB.id || this.selectedKB.kbId
+      for (const file of parsingFiles) {
+        try {
+          const res = await knowledgeApi.getFileParsingProgress(kbId, file.userFileId)
+          if (res.success || res.code === 0 || res.code === 200) {
+            const progressData = res.data
+            const fileIndex = this.kbFiles.findIndex(f => f.userFileId === file.userFileId)
+            if (fileIndex !== -1) {
+              this.kbFiles[fileIndex].status = progressData.status
+              this.kbFiles[fileIndex].progress = progressData.progress || 0
+              this.kbFiles[fileIndex].chunkCount = progressData.chunkCount
+              if (progressData.status !== 'parsing') {
+                this.$message.info(`文件 "${file.fileName}" 解析${progressData.status === 'indexed' ? '完成' : '失败'}`)
+              }
+            }
+          }
+        } catch (e) {
+          console.error('更新解析进度失败:', e)
+        }
       }
     },
     handleFileSelectionChange(selection) {

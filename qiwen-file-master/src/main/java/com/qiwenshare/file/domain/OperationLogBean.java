@@ -57,7 +57,7 @@ public class OperationLogBean {
     /**
      * 操作详情
      */
-    @Column(columnDefinition="varchar(100) comment '操作详情'")
+    @Column(columnDefinition="varchar(2000) comment '操作详情'")
     private String detail;
 
     /**

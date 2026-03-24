@@ -44,6 +44,9 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     @Resource
     private UnifiedStorageService unifiedStorageService;
 
+    @Resource
+    private SystemConfigService systemConfigService;
+
     public List<KnowledgeBase> listByUserId(String userId) {
         return baseMapper.selectByUserId(userId);
     }
@@ -58,6 +61,24 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         kb.setParseMode(kb.getParseMode() != null ? kb.getParseMode() : "naive");
         kb.setCreateTime(DateUtil.getCurrentTime());
         kb.setUpdateTime(DateUtil.getCurrentTime());
+
+        if (kb.getEmbeddingModel() == null || kb.getEmbeddingModel().isEmpty()) {
+            String defaultEmbeddingModel = systemConfigService.getConfigValue("ragflow", "default_embedding_model");
+            if (defaultEmbeddingModel == null || defaultEmbeddingModel.isEmpty()) {
+                throw new RuntimeException("请管理员先在系统配置中设置默认嵌入模型");
+            }
+            kb.setEmbeddingModel(defaultEmbeddingModel);
+        }
+
+        if (kb.getChunkSize() == null || kb.getChunkSize() <= 0) {
+            String defaultChunkSize = systemConfigService.getConfigValue("ragflow", "default_chunk_size");
+            kb.setChunkSize(defaultChunkSize != null && !defaultChunkSize.isEmpty() ? Integer.parseInt(defaultChunkSize) : 512);
+        }
+
+        if (kb.getChunkOverlap() == null || kb.getChunkOverlap() < 0) {
+            String defaultChunkOverlap = systemConfigService.getConfigValue("ragflow", "default_chunk_overlap");
+            kb.setChunkOverlap(defaultChunkOverlap != null && !defaultChunkOverlap.isEmpty() ? Integer.parseInt(defaultChunkOverlap) : 50);
+        }
 
         Map<String, Object> parserConfig = buildParserConfig(kb);
         String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(
@@ -74,7 +95,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         kb.setRagflowDatasetId(ragflowDatasetId);
         save(kb);
         
-        log.info("创建知识库成功: kbId={}, ragflowDatasetId={}", kb.getKbId(), ragflowDatasetId);
+        log.info("创建知识库成功: kbId={}, ragflowDatasetId={}, embeddingModel={}", kb.getKbId(), ragflowDatasetId, kb.getEmbeddingModel());
         
         return kb;
     }

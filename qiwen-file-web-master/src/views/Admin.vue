@@ -313,6 +313,77 @@
                 :max="720"
               ></el-input-number>
             </el-form-item>
+            
+            <el-divider content-position="left">RAG 默认配置</el-divider>
+            
+            <el-form-item label="默认嵌入模型">
+              <el-select 
+                v-model="sysConfig.defaultEmbeddingModel" 
+                placeholder="选择默认嵌入模型" 
+                style="width: 100%"
+                :loading="modelsLoading"
+              >
+                <el-option-group
+                  v-for="group in embeddingModelGroups"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <el-option
+                    v-for="model in group.options"
+                    :key="model.value"
+                    :label="model.label"
+                    :value="model.value"
+                  >
+                    <span>{{ model.label }}</span>
+                    <span style="float: right; color: #8492a6; font-size: 12px">{{ model.provider }}</span>
+                  </el-option>
+                </el-option-group>
+              </el-select>
+              <div class="form-hint">创建知识库时使用的默认嵌入模型，如未配置将无法创建知识库</div>
+            </el-form-item>
+            
+            <el-form-item label="默认 LLM 模型">
+              <el-select 
+                v-model="sysConfig.defaultLlmModel" 
+                placeholder="选择默认 LLM 模型" 
+                style="width: 100%"
+                :loading="modelsLoading"
+              >
+                <el-option
+                  v-for="model in llmModels"
+                  :key="model.value"
+                  :label="model.label"
+                  :value="model.value"
+                />
+              </el-select>
+              <div class="form-hint">对话和图谱生成使用的默认 LLM 模型</div>
+            </el-form-item>
+            
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="默认分块大小">
+                  <el-input-number 
+                    v-model="sysConfig.defaultChunkSize" 
+                    :min="128" 
+                    :max="2048" 
+                    style="width: 100%" 
+                  />
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="默认分块重叠">
+                  <el-input-number 
+                    v-model="sysConfig.defaultChunkOverlap" 
+                    :min="0" 
+                    :max="512" 
+                    style="width: 100%" 
+                  />
+                </el-form-item>
+              </el-col>
+            </el-row>
+            
+            <el-divider></el-divider>
+            
             <el-form-item label="邮件通知">
               <el-switch v-model="sysConfig.emailEnabled"></el-switch>
             </el-form-item>
@@ -482,6 +553,7 @@
 
 <script>
 import adminApi from '@/request/admin'
+import { fetchRagConfig } from '@/hooks/useRagConfig'
 import WatermarkManager from '@/components/admin/WatermarkManager.vue'
 
 export default {
@@ -507,7 +579,15 @@ export default {
         totalFiles: 0,
         totalStorage: 0
       },
-      sysConfig: {},
+      sysConfig: {
+        defaultEmbeddingModel: '',
+        defaultLlmModel: '',
+        defaultChunkSize: 512,
+        defaultChunkOverlap: 50
+      },
+      embeddingModels: [],
+      llmModels: [],
+      modelsLoading: false,
       editingUser: null,
       newQuota: 10,
       userSearchQuery: '',
@@ -554,6 +634,20 @@ export default {
         )
       }
       return filtered
+    },
+    embeddingModelGroups() {
+      const groups = {}
+      this.embeddingModels.forEach(model => {
+        const provider = model.provider || 'Other'
+        if (!groups[provider]) {
+          groups[provider] = {
+            label: provider,
+            options: []
+          }
+        }
+        groups[provider].options.push(model)
+      })
+      return Object.values(groups)
     }
   },
   methods: {
@@ -562,6 +656,21 @@ export default {
       await this.loadLogs()
       await this.loadMonitor()
       await this.loadConfig()
+      await this.loadModels()
+    },
+    async loadModels() {
+      this.modelsLoading = true
+      try {
+        const config = await fetchRagConfig()
+        this.embeddingModels = config.embeddingModels || []
+        this.llmModels = config.llmModels || []
+      } catch (e) {
+        console.error('加载模型列表失败', e)
+        this.embeddingModels = []
+        this.llmModels = []
+      } finally {
+        this.modelsLoading = false
+      }
     },
     async loadUsers() {
       try {
@@ -642,7 +751,11 @@ export default {
             storageQuotaDefaultGB: parseInt(data['system.storageQuotaDefaultGB'] || data.storageQuotaDefaultGB) || 10,
             tokenExpirationHours: parseInt(data['system.tokenExpirationHours'] || data.tokenExpirationHours) || 24,
             emailEnabled: (data['system.emailEnabled'] || data.emailEnabled) === 'true',
-            wechatEnabled: (data['system.wechatEnabled'] || data.wechatEnabled) === 'true'
+            wechatEnabled: (data['system.wechatEnabled'] || data.wechatEnabled) === 'true',
+            defaultEmbeddingModel: data['ragflow.default_embedding_model'] || '',
+            defaultLlmModel: data['ragflow.default_llm_model'] || '',
+            defaultChunkSize: parseInt(data['ragflow.default_chunk_size']) || 512,
+            defaultChunkOverlap: parseInt(data['ragflow.default_chunk_overlap']) || 50
           }
         }
       } catch (e) {
@@ -838,7 +951,11 @@ export default {
           'system.storageQuotaDefaultGB': String(this.sysConfig.storageQuotaDefaultGB),
           'system.tokenExpirationHours': String(this.sysConfig.tokenExpirationHours),
           'system.emailEnabled': String(this.sysConfig.emailEnabled),
-          'system.wechatEnabled': String(this.sysConfig.wechatEnabled)
+          'system.wechatEnabled': String(this.sysConfig.wechatEnabled),
+          'ragflow.default_embedding_model': this.sysConfig.defaultEmbeddingModel || '',
+          'ragflow.default_llm_model': this.sysConfig.defaultLlmModel || '',
+          'ragflow.default_chunk_size': String(this.sysConfig.defaultChunkSize || 512),
+          'ragflow.default_chunk_overlap': String(this.sysConfig.defaultChunkOverlap || 50)
         })
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('系统配置已保存')
