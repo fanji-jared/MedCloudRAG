@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.file.client.RAGFlowApiClient;
+import com.qiwenshare.file.service.SystemConfigService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +21,9 @@ public class RAGConfigController {
 
     @Resource
     private RAGFlowApiClient ragFlowApiClient;
+
+    @Resource
+    private SystemConfigService systemConfigService;
 
     @GetMapping("/embedding-models")
     @Operation(summary = "获取嵌入模型列表")
@@ -140,9 +144,17 @@ public class RAGConfigController {
             
             Map<String, Object> defaults = new HashMap<>();
             defaults.put("parseMode", "naive");
-            defaults.put("embeddingModel", "BAAI/bge-large-zh-v1.5@BAAI");
-            defaults.put("chunkSize", 512);
-            defaults.put("chunkOverlap", 50);
+            
+            String defaultEmbeddingModel = systemConfigService.getConfigValue("ragflow", "default_embedding_model");
+            String defaultLlmModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
+            String defaultChunkSize = systemConfigService.getConfigValue("ragflow", "default_chunk_size");
+            String defaultChunkOverlap = systemConfigService.getConfigValue("ragflow", "default_chunk_overlap");
+            
+            defaults.put("embeddingModel", defaultEmbeddingModel != null ? defaultEmbeddingModel : "");
+            defaults.put("llmModel", defaultLlmModel != null ? defaultLlmModel : "");
+            defaults.put("chunkSize", defaultChunkSize != null ? Integer.parseInt(defaultChunkSize) : 512);
+            defaults.put("chunkOverlap", defaultChunkOverlap != null ? Integer.parseInt(defaultChunkOverlap) : 50);
+            
             config.put("defaults", defaults);
             
             return RestResult.success().data(config);

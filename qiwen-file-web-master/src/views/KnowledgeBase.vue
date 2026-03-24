@@ -710,10 +710,14 @@ export default {
         this.ragConfigDefaults = config.defaults || getDefaultRagConfig()
         
         if (this.embeddingModels && this.embeddingModels.length > 0) {
-          this.newKB.embeddingModel = this.ragConfigDefaults.embeddingModel || this.embeddingModels[0].value
+          const defaultModel = this.ragConfigDefaults.embeddingModel
+          const modelExists = defaultModel && this.embeddingModels.some(m => m.value === defaultModel)
+          this.newKB.embeddingModel = modelExists ? defaultModel : this.embeddingModels[0].value
         }
         if (this.chunkMethods && this.chunkMethods.length > 0) {
-          this.newKB.parseMode = this.ragConfigDefaults.parseMode || this.chunkMethods[0].value
+          const defaultMethod = this.ragConfigDefaults.parseMode
+          const methodExists = defaultMethod && this.chunkMethods.some(m => m.value === defaultMethod)
+          this.newKB.parseMode = methodExists ? defaultMethod : this.chunkMethods[0].value
         }
         this.newKB.chunkSize = this.ragConfigDefaults.chunkSize || 512
         this.newKB.chunkOverlap = this.ragConfigDefaults.chunkOverlap || 50

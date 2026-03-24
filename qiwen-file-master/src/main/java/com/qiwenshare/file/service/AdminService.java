@@ -225,12 +225,13 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         for (Map.Entry<String, String> entry : configs.entrySet()) {
             String[] keys = entry.getKey().split("\\.", 2);
             if (keys.length == 2) {
-                SystemConfig config = systemConfigMapper.selectByGroupAndKey(keys[0], keys[1]);
-                if (config != null) {
-                    config.setConfigValue(entry.getValue());
-                    config.setUpdateTime(DateUtil.getCurrentTime());
-                    systemConfigMapper.updateById(config);
-                }
+                SystemConfig config = new SystemConfig();
+                config.setConfigGroup(keys[0]);
+                config.setConfigKey(keys[1]);
+                config.setConfigValue(entry.getValue());
+                config.setCreateTime(DateUtil.getCurrentTime());
+                config.setUpdateTime(DateUtil.getCurrentTime());
+                systemConfigMapper.insertOrUpdate(config);
             }
         }
     }

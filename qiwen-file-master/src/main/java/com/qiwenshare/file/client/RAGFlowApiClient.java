@@ -290,7 +290,7 @@ public class RAGFlowApiClient {
     }
 
     public void runParsing(String kbId, String documentId) {
-        String url = ragflowUrl + "/api/v1/document/run";
+        String url = ragflowUrl + "/v1/document/run";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
