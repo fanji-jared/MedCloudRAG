@@ -263,133 +263,126 @@
             label-width="200px"
             class="config-form"
           >
-            <el-form-item label="MinIO服务地址">
-              <el-input v-model="sysConfig.minioUrl" placeholder="http://minio.example.com:9000"></el-input>
-            </el-form-item>
-            <el-form-item label="RAGFlow服务地址">
-              <el-input v-model="sysConfig.ragflowUrl" placeholder="http://ragflow.example.com:9380"></el-input>
-            </el-form-item>
-            <el-form-item label="RAGFlow API密钥">
-              <el-input v-model="sysConfig.ragflowApiKey" type="password"></el-input>
-            </el-form-item>
-            <el-form-item label="Ollama服务地址">
-              <el-input v-model="sysConfig.ollamaUrl" placeholder="http://ollama.example.com:11434"></el-input>
-            </el-form-item>
-            <el-form-item label="Ollama模型">
-              <el-select v-model="sysConfig.ollamaModel">
-                <el-option label="llama2" value="llama2"></el-option>
-                <el-option label="mistral" value="mistral"></el-option>
-                <el-option label="neural-chat" value="neural-chat"></el-option>
-              </el-select>
-            </el-form-item>
-            <el-form-item label="问答检索数量(top_k)">
-              <el-input-number v-model="sysConfig.topK" :min="1" :max="50"></el-input-number>
-            </el-form-item>
-            <el-form-item label="提示词模板">
-              <el-input
-                v-model="sysConfig.promptTemplate"
-                type="textarea"
-                rows="4"
-              ></el-input>
-            </el-form-item>
-            <el-form-item label="最大上传文件大小(MB)">
-              <el-input-number
-                v-model="sysConfig.maxUploadSizeMB"
-                :min="1"
-                :max="1000"
-              ></el-input-number>
-            </el-form-item>
-            <el-form-item label="默认存储配额(GB)">
-              <el-input-number
-                v-model="sysConfig.storageQuotaDefaultGB"
-                :min="1"
-                :max="1000"
-              ></el-input-number>
-            </el-form-item>
-            <el-form-item label="Token有效期(小时)">
-              <el-input-number
-                v-model="sysConfig.tokenExpirationHours"
-                :min="1"
-                :max="720"
-              ></el-input-number>
-            </el-form-item>
-            
-            <el-divider content-position="left">RAG 默认配置</el-divider>
-            
-            <el-form-item label="默认嵌入模型">
-              <el-select 
-                v-model="sysConfig.defaultEmbeddingModel" 
-                placeholder="选择默认嵌入模型" 
-                style="width: 100%"
-                :loading="modelsLoading"
-              >
-                <el-option-group
-                  v-for="group in embeddingModelGroups"
-                  :key="group.label"
-                  :label="group.label"
+            <div class="config-section">
+              <h4 class="section-title">存储服务</h4>
+              <el-form-item label="MinIO服务地址">
+                <el-input v-model="sysConfig.minioUrl" placeholder="http://minio.example.com:9000"></el-input>
+              </el-form-item>
+            </div>
+
+            <div class="config-section">
+              <h4 class="section-title">RAG 服务</h4>
+              <el-form-item label="RAGFlow服务地址">
+                <el-input v-model="sysConfig.ragflowUrl" placeholder="http://ragflow.example.com:9380"></el-input>
+              </el-form-item>
+              <el-form-item label="RAGFlow API密钥">
+                <el-input v-model="sysConfig.ragflowApiKey" type="password"></el-input>
+              </el-form-item>
+            </div>
+
+            <div class="config-section">
+              <h4 class="section-title">RAG 默认配置</h4>
+              <el-form-item label="默认嵌入模型">
+                <el-select
+                  v-model="sysConfig.defaultEmbeddingModel"
+                  placeholder="选择默认嵌入模型"
+                  style="width: 100%"
+                  :loading="modelsLoading"
+                >
+                  <el-option-group
+                    v-for="group in embeddingModelGroups"
+                    :key="group.label"
+                    :label="group.label"
+                  >
+                    <el-option
+                      v-for="model in group.options"
+                      :key="model.value"
+                      :label="model.label"
+                      :value="model.value"
+                    >
+                      <span>{{ model.label }}</span>
+                      <span style="float: right; color: #8492a6; font-size: 12px">{{ model.provider }}</span>
+                    </el-option>
+                  </el-option-group>
+                </el-select>
+                <div class="form-hint">创建知识库时使用的默认嵌入模型，如未配置将无法创建知识库</div>
+              </el-form-item>
+
+              <el-form-item label="默认 LLM 模型">
+                <el-select
+                  v-model="sysConfig.defaultLlmModel"
+                  placeholder="选择默认 LLM 模型"
+                  style="width: 100%"
+                  :loading="modelsLoading"
                 >
                   <el-option
-                    v-for="model in group.options"
+                    v-for="model in llmModels"
                     :key="model.value"
                     :label="model.label"
                     :value="model.value"
-                  >
-                    <span>{{ model.label }}</span>
-                    <span style="float: right; color: #8492a6; font-size: 12px">{{ model.provider }}</span>
-                  </el-option>
-                </el-option-group>
-              </el-select>
-              <div class="form-hint">创建知识库时使用的默认嵌入模型，如未配置将无法创建知识库</div>
-            </el-form-item>
-            
-            <el-form-item label="默认 LLM 模型">
-              <el-select 
-                v-model="sysConfig.defaultLlmModel" 
-                placeholder="选择默认 LLM 模型" 
-                style="width: 100%"
-                :loading="modelsLoading"
-              >
-                <el-option
-                  v-for="model in llmModels"
-                  :key="model.value"
-                  :label="model.label"
-                  :value="model.value"
-                />
-              </el-select>
-              <div class="form-hint">对话和图谱生成使用的默认 LLM 模型</div>
-            </el-form-item>
-            
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="默认分块大小">
-                  <el-input-number 
-                    v-model="sysConfig.defaultChunkSize" 
-                    :min="128" 
-                    :max="2048" 
-                    style="width: 100%" 
                   />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="默认分块重叠">
-                  <el-input-number 
-                    v-model="sysConfig.defaultChunkOverlap" 
-                    :min="0" 
-                    :max="512" 
-                    style="width: 100%" 
-                  />
-                </el-form-item>
-              </el-col>
-            </el-row>
-            
-            <el-divider></el-divider>
-            
-            <el-form-item label="邮件通知">
-              <el-switch v-model="sysConfig.emailEnabled"></el-switch>
-            </el-form-item>
-            <el-form-item label="微信集成">
-              <el-switch v-model="sysConfig.wechatEnabled"></el-switch>
-            </el-form-item>
+                </el-select>
+                <div class="form-hint">对话和图谱生成使用的默认 LLM 模型</div>
+              </el-form-item>
+
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="默认分块大小">
+                    <el-input-number
+                      v-model="sysConfig.defaultChunkSize"
+                      :min="128"
+                      :max="2048"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="Top K">
+                    <el-input-number
+                      v-model="sysConfig.topK"
+                      :min="1"
+                      :max="50"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+
+              <el-form-item label="提示词模板">
+                <el-input
+                  v-model="sysConfig.promptTemplate"
+                  type="textarea"
+                  rows="3"
+                ></el-input>
+                <div class="form-hint">知识库创建时的默认提示词模板，可使用 {content} 和 {question} 占位符</div>
+              </el-form-item>
+            </div>
+
+            <div class="config-section">
+              <h4 class="section-title">系统设置</h4>
+              <el-form-item label="最大上传文件大小(MB)">
+                <el-input-number
+                  v-model="sysConfig.maxUploadSizeMB"
+                  :min="1"
+                  :max="1000"
+                ></el-input-number>
+              </el-form-item>
+              <el-form-item label="默认存储配额(GB)">
+                <el-input-number
+                  v-model="sysConfig.storageQuotaDefaultGB"
+                  :min="1"
+                  :max="1000"
+                ></el-input-number>
+              </el-form-item>
+              <el-form-item label="Token有效期(小时)">
+                <el-input-number
+                  v-model="sysConfig.tokenExpirationHours"
+                  :min="1"
+                  :max="720"
+                ></el-input-number>
+              </el-form-item>
+            </div>
+
             <el-form-item>
               <el-button type="primary" @click="saveConfig">保存配置</el-button>
               <el-button @click="resetConfig">重置</el-button>
@@ -743,19 +736,14 @@ export default {
             minioUrl: data['minio.url'] || data.minioUrl || '',
             ragflowUrl: data['ragflow.url'] || data.ragflowUrl || '',
             ragflowApiKey: data['ragflow.apiKey'] || data.ragflowApiKey || '',
-            ollamaUrl: data['ollama.url'] || data.ollamaUrl || '',
-            ollamaModel: data['ollama.model'] || data.ollamaModel || 'llama2',
-            topK: parseInt(data['ragflow.topK'] || data.topK) || 5,
-            promptTemplate: data['ragflow.promptTemplate'] || data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
+            topK: parseInt(data['ragflow.default_top_k'] || data.topK) || 5,
+            promptTemplate: data['ragflow.default_prompt_template'] || data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
             maxUploadSizeMB: parseInt(data['system.maxUploadSizeMB'] || data.maxUploadSizeMB) || 100,
             storageQuotaDefaultGB: parseInt(data['system.storageQuotaDefaultGB'] || data.storageQuotaDefaultGB) || 10,
             tokenExpirationHours: parseInt(data['system.tokenExpirationHours'] || data.tokenExpirationHours) || 24,
-            emailEnabled: (data['system.emailEnabled'] || data.emailEnabled) === 'true',
-            wechatEnabled: (data['system.wechatEnabled'] || data.wechatEnabled) === 'true',
             defaultEmbeddingModel: data['ragflow.default_embedding_model'] || '',
             defaultLlmModel: data['ragflow.default_llm_model'] || '',
-            defaultChunkSize: parseInt(data['ragflow.default_chunk_size']) || 512,
-            defaultChunkOverlap: parseInt(data['ragflow.default_chunk_overlap']) || 50
+            defaultChunkSize: parseInt(data['ragflow.default_chunk_size']) || 512
           }
         }
       } catch (e) {
@@ -943,19 +931,14 @@ export default {
           'minio.url': this.sysConfig.minioUrl,
           'ragflow.url': this.sysConfig.ragflowUrl,
           'ragflow.apiKey': this.sysConfig.ragflowApiKey,
-          'ollama.url': this.sysConfig.ollamaUrl,
-          'ollama.model': this.sysConfig.ollamaModel,
-          'ragflow.topK': String(this.sysConfig.topK),
-          'ragflow.promptTemplate': this.sysConfig.promptTemplate,
+          'ragflow.default_top_k': String(this.sysConfig.topK),
+          'ragflow.default_prompt_template': this.sysConfig.promptTemplate,
           'system.maxUploadSizeMB': String(this.sysConfig.maxUploadSizeMB),
           'system.storageQuotaDefaultGB': String(this.sysConfig.storageQuotaDefaultGB),
           'system.tokenExpirationHours': String(this.sysConfig.tokenExpirationHours),
-          'system.emailEnabled': String(this.sysConfig.emailEnabled),
-          'system.wechatEnabled': String(this.sysConfig.wechatEnabled),
           'ragflow.default_embedding_model': this.sysConfig.defaultEmbeddingModel || '',
           'ragflow.default_llm_model': this.sysConfig.defaultLlmModel || '',
-          'ragflow.default_chunk_size': String(this.sysConfig.defaultChunkSize || 512),
-          'ragflow.default_chunk_overlap': String(this.sysConfig.defaultChunkOverlap || 50)
+          'ragflow.default_chunk_size': String(this.sysConfig.defaultChunkSize || 512)
         })
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('系统配置已保存')
@@ -1204,4 +1187,21 @@ export default {
   background #fff
   border-radius 8px
   box-shadow 0 2px 4px rgba(0, 0, 0, 0.1)
+
+.config-section
+  margin-bottom 24px
+  padding-bottom 16px
+  border-bottom 1px solid #ebeef5
+
+  &:last-of-type
+    border-bottom none
+    margin-bottom 16px
+
+.section-title
+  font-size 14px
+  font-weight 600
+  color #303133
+  margin 0 0 16px 0
+  padding-left 8px
+  border-left 3px solid #409eff
 </style>

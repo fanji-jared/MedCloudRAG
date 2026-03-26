@@ -60,9 +60,11 @@ qiwen-file-web-master/documents/
 
 # Trae IDE files
 .trae/
+docs/*
 
 # Lock files (keep package-lock.json but ignore others)
 # pnpm-lock.yaml
 # yarn.lock
 qiwen-file-master/*.gz
 qiwen-file-master/src/main/resources/static/*
+database_backup/*
