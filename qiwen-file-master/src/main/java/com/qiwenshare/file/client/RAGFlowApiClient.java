@@ -3,8 +3,8 @@ package com.qiwenshare.file.client;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.qiwenshare.file.service.SystemConfigService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
@@ -12,6 +12,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
+
+import javax.annotation.Resource;
 
 import java.io.InputStream;
 import java.util.*;
@@ -25,17 +27,13 @@ public class RAGFlowApiClient {
     private static final String REDIS_KEY_ROOT_FOLDER_ID = "ragflow:root_folder_id";
     private static final long CACHE_EXPIRE_HOURS = 24;
 
-    @Value("${ragflow.api.url}")
-    private String ragflowUrl;
+    private static final String DEFAULT_RAGFLOW_URL = "http://localhost:9380";
+    private static final String DEFAULT_RAGFLOW_API_KEY = "";
+    private static final String DEFAULT_MINIO_BUCKET = "medcloud-files";
+    private static final String DEFAULT_PREFIX_PATH = "files";
 
-    @Value("${ragflow.api.key}")
-    private String ragflowApiKey;
-
-    @Value("${storage.minio.bucket:medcloud-files}")
-    private String minioBucket;
-
-    @Value("${storage.prefix-path:files}")
-    private String prefixPath;
+    @Resource
+    private SystemConfigService systemConfigService;
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final StringRedisTemplate redisTemplate;
@@ -44,9 +42,30 @@ public class RAGFlowApiClient {
         this.redisTemplate = redisTemplate;
     }
 
+    private String getRagflowUrl() {
+        String url = systemConfigService.getConfigValue("ragflow", "url");
+        return (url != null && !url.isEmpty()) ? url : DEFAULT_RAGFLOW_URL;
+    }
+
+    private String getRagflowApiKey() {
+        String apiKey = systemConfigService.getConfigValue("ragflow", "api_key");
+        return (apiKey != null && !apiKey.isEmpty()) ? apiKey : DEFAULT_RAGFLOW_API_KEY;
+    }
+
+    private String getMinioBucket() {
+        String bucket = systemConfigService.getConfigValue("storage", "minio_bucket");
+        return (bucket != null && !bucket.isEmpty()) ? bucket : DEFAULT_MINIO_BUCKET;
+    }
+
+    private String getPrefixPath() {
+        String prefix = systemConfigService.getConfigValue("storage", "prefix_path");
+        return (prefix != null && !prefix.isEmpty()) ? prefix : DEFAULT_PREFIX_PATH;
+    }
+
     private HttpHeaders createHeaders() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -54,6 +73,7 @@ public class RAGFlowApiClient {
     }
 
     private String convertToRagflowPath(String minioPath) {
+        String prefixPath = getPrefixPath();
         if (prefixPath != null && !prefixPath.isEmpty() && minioPath.startsWith(prefixPath + "/")) {
             return minioPath.substring(prefixPath.length() + 1);
         }
@@ -61,10 +81,10 @@ public class RAGFlowApiClient {
     }
 
     public boolean syncDocument(String docId, String kbId, String name, String minioPath, long size, String fileType, Map<String, Object> metadata) {
-        String url = ragflowUrl + "/api/v1/document/sync";
+        String url = getRagflowUrl() + "/api/v1/document/sync";
 
         String ragflowPath = convertToRagflowPath(minioPath);
-        String minioUrl = "minio://" + minioBucket + "/" + ragflowPath;
+        String minioUrl = "minio://" + getMinioBucket() + "/" + ragflowPath;
 
         log.info("同步文档路径转换: 原始路径={}, RAGFlow路径={}", minioPath, minioUrl);
 
@@ -97,7 +117,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject syncDocumentsBatch(String kbId, List<Map<String, Object>> documents) {
-        String url = ragflowUrl + "/api/v1/document/sync/batch";
+        String url = getRagflowUrl() + "/api/v1/document/sync/batch";
 
         Map<String, Object> body = new HashMap<>();
         body.put("kb_id", kbId);
@@ -117,7 +137,7 @@ public class RAGFlowApiClient {
     }
 
     public boolean updateSyncedDocument(String docId, String name, Map<String, Object> metadata) {
-        String url = ragflowUrl + "/api/v1/document/sync/" + docId;
+        String url = getRagflowUrl() + "/api/v1/document/sync/" + docId;
 
         Map<String, Object> body = new HashMap<>();
         if (name != null) {
@@ -147,7 +167,7 @@ public class RAGFlowApiClient {
     }
 
     public boolean deleteSyncedDocument(String docId) {
-        String url = ragflowUrl + "/api/v1/document/sync/" + docId;
+        String url = getRagflowUrl() + "/api/v1/document/sync/" + docId;
 
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
 
@@ -169,7 +189,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getSyncStatus(String docId) {
-        String url = ragflowUrl + "/api/v1/document/sync/status/" + docId;
+        String url = getRagflowUrl() + "/api/v1/document/sync/status/" + docId;
 
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
 
@@ -188,10 +208,10 @@ public class RAGFlowApiClient {
     }
 
     public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
-        String url = ragflowUrl + "/api/v1/summary";
+        String url = getRagflowUrl() + "/api/v1/summary";
 
         String ragflowPath = convertToRagflowPath(minioPath);
-        String minioUrl = "minio://" + minioBucket + "/" + ragflowPath;
+        String minioUrl = "minio://" + getMinioBucket() + "/" + ragflowPath;
 
         Map<String, Object> body = new HashMap<>();
         body.put("doc_id", docId);
@@ -219,7 +239,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject generateNamingSuggestion(String originalName, String fileType, Map<String, Object> metadata, String summary) {
-        String url = ragflowUrl + "/api/v1/naming_suggest";
+        String url = getRagflowUrl() + "/api/v1/naming_suggest";
 
         Map<String, Object> body = new HashMap<>();
         body.put("original_name", originalName);
@@ -246,10 +266,11 @@ public class RAGFlowApiClient {
     }
 
     public String uploadDocument(String kbId, String fileName, InputStream inputStream) {
-        String url = ragflowUrl + "/api/v1/document/upload";
+        String url = getRagflowUrl() + "/api/v1/document/upload";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -290,17 +311,17 @@ public class RAGFlowApiClient {
     }
 
     public void runParsing(String kbId, String documentId) {
-        String url = ragflowUrl + "/v1/document/run";
+        String url = getRagflowUrl() + "/api/v1/datasets/" + kbId + "/chunks";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
 
         Map<String, Object> body = new HashMap<>();
-        body.put("doc_ids", Collections.singletonList(documentId));
-        body.put("run", 1);
+        body.put("document_ids", Collections.singletonList(documentId));
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
 
@@ -313,10 +334,11 @@ public class RAGFlowApiClient {
     }
 
     public void deleteDocument(String kbId, String documentId) {
-        String url = ragflowUrl + "/api/v1/document/delete";
+        String url = getRagflowUrl() + "/api/v1/document/delete";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -335,9 +357,10 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getDocumentStatus(String kbId, String documentId) {
-        String url = ragflowUrl + "/api/v1/document/list?kb_id=" + kbId;
+        String url = getRagflowUrl() + "/api/v1/document/list?kb_id=" + kbId;
 
         HttpHeaders headers = new HttpHeaders();
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -371,10 +394,11 @@ public class RAGFlowApiClient {
     }
 
     public String createKnowledgeBase(String name, String embeddingModel, String chunkMethod, Map<String, Object> parserConfig) {
-        String url = ragflowUrl + "/api/v1/datasets";
+        String url = getRagflowUrl() + "/api/v1/datasets";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -413,10 +437,11 @@ public class RAGFlowApiClient {
     }
 
     public boolean updateDataset(String datasetId, Map<String, Object> updates) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId;
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -441,10 +466,11 @@ public class RAGFlowApiClient {
     }
 
     public JSONArray listDatasets(int page, int pageSize) {
-        String url = ragflowUrl + "/api/v1/datasets?page=" + page + "&page_size=" + pageSize;
+        String url = getRagflowUrl() + "/api/v1/datasets?page=" + page + "&page_size=" + pageSize;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -468,10 +494,11 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getDataset(String datasetId) {
-        String url = ragflowUrl + "/api/v1/datasets?id=" + datasetId;
+        String url = getRagflowUrl() + "/api/v1/datasets?id=" + datasetId;
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -498,10 +525,11 @@ public class RAGFlowApiClient {
     }
 
     public boolean deleteDataset(String datasetId) {
-        String url = ragflowUrl + "/api/v1/datasets";
+        String url = getRagflowUrl() + "/api/v1/datasets";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -529,10 +557,11 @@ public class RAGFlowApiClient {
     }
 
     public void chat(String kbId, String question, Consumer<String> chunkConsumer) {
-        String url = ragflowUrl + "/api/v1/chat/completion";
+        String url = getRagflowUrl() + "/api/v1/chat/completion";
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -575,7 +604,7 @@ public class RAGFlowApiClient {
     }
 
     public String createRagflowFolder(String name, String parentId) {
-        String url = ragflowUrl + "/api/v1/file/create";
+        String url = getRagflowUrl() + "/api/v1/file/create";
         
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
@@ -602,7 +631,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getRagflowRootFolder() {
-        String url = ragflowUrl + "/api/v1/file/root_folder";
+        String url = getRagflowUrl() + "/api/v1/file/root_folder";
         
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
         
@@ -663,7 +692,7 @@ public class RAGFlowApiClient {
     }
 
     public String findRagflowFolder(String name, String parentId) {
-        String url = ragflowUrl + "/api/v1/file/list?parent_id=" + parentId;
+        String url = getRagflowUrl() + "/api/v1/file/list?parent_id=" + parentId;
         
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
         
@@ -691,15 +720,20 @@ public class RAGFlowApiClient {
     }
 
     public String createRagflowFileRecord(String name, String location, String parentId, String tenantId, Long fileSize, String fileType) {
-        String url = ragflowUrl + "/api/v1/file/create_record";
+        String url = getRagflowUrl() + "/api/v1/file/create_record";
+        
+        String ragflowLocation = location;
+        if (location != null && location.startsWith("files/")) {
+            ragflowLocation = location.substring(6);
+        }
         
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
-        body.put("location", location);
+        body.put("location", ragflowLocation);
         body.put("parent_id", parentId);
         body.put("size", fileSize);
         body.put("file_type", fileType);
-        body.put("source_type", "");  // 设置为空字符串，这样 get_storage_address() 会使用 file.parent_id 和 file.location
+        body.put("source_type", "");
         
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
         
@@ -710,22 +744,23 @@ public class RAGFlowApiClient {
                 if (jsonResponse.getInteger("code") == 0) {
                     JSONObject data = jsonResponse.getJSONObject("data");
                     String fileId = data.getString("id");
-                    log.info("通过API创建RAGFlow文件记录成功: id={}, name={}, location={}", fileId, name, location);
+                    log.info("通过API创建RAGFlow文件记录成功: id={}, name={}, location={}", fileId, name, ragflowLocation);
                     return fileId;
                 }
             }
             log.error("通过API创建RAGFlow文件记录失败: name={}, response={}", name, response.getBody());
         } catch (Exception e) {
-            log.error("通过API创建RAGFlow文件记录异常: name={}, location={}", name, location, e);
+            log.error("通过API创建RAGFlow文件记录异常: name={}, location={}", name, ragflowLocation, e);
         }
         return null;
     }
 
     public JSONObject uploadFileToRagflow(String parentId, InputStream inputStream, String fileName) {
-        String url = ragflowUrl + "/api/v1/file/upload";
+        String url = getRagflowUrl() + "/api/v1/file/upload";
         
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        String ragflowApiKey = getRagflowApiKey();
         if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
             headers.setBearerAuth(ragflowApiKey);
         }
@@ -761,7 +796,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getLlmList(String modelType) {
-        String url = ragflowUrl + "/api/v1/model/list";
+        String url = getRagflowUrl() + "/api/v1/model/list";
         if (modelType != null && !modelType.isEmpty()) {
             url += "?model_type=" + modelType;
         }
@@ -785,7 +820,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getMyLlmList() {
-        String url = ragflowUrl + "/api/v1/llm/my_llms";
+        String url = getRagflowUrl() + "/api/v1/llm/my_llms";
         
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
         
@@ -839,7 +874,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject parseDocuments(String datasetId, List<String> documentIds) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/chunks";
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/chunks";
 
         Map<String, Object> body = new HashMap<>();
         body.put("document_ids", documentIds);
@@ -863,7 +898,7 @@ public class RAGFlowApiClient {
     }
 
     public boolean stopParsing(String datasetId, List<String> documentIds) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/chunks";
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/chunks";
 
         Map<String, Object> body = new HashMap<>();
         body.put("document_ids", documentIds);
@@ -887,7 +922,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getDocumentChunks(String datasetId, String documentId, int page, int pageSize) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/documents/" + documentId + 
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents/" + documentId + 
                      "/chunks?page=" + page + "&page_size=" + pageSize;
 
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
@@ -909,7 +944,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject getDocumentInfo(String datasetId, String documentId) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/documents?id=" + documentId;
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents?id=" + documentId;
 
         HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
 
@@ -935,7 +970,7 @@ public class RAGFlowApiClient {
     }
 
     public JSONObject listDocumentsWithStatus(String datasetId, int page, int pageSize, String runStatus) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/documents?page=" + page + "&page_size=" + pageSize;
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents?page=" + page + "&page_size=" + pageSize;
         if (runStatus != null && !runStatus.isEmpty()) {
             url += "&run=" + runStatus;
         }
@@ -958,7 +993,7 @@ public class RAGFlowApiClient {
     }
 
     public boolean setDocumentEnabled(String datasetId, String documentId, boolean enabled) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/documents/" + documentId;
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents/" + documentId;
 
         Map<String, Object> body = new HashMap<>();
         body.put("enabled", enabled ? 1 : 0);
@@ -982,7 +1017,7 @@ public class RAGFlowApiClient {
     }
 
     public boolean deleteDocuments(String datasetId, List<String> documentIds) {
-        String url = ragflowUrl + "/api/v1/datasets/" + datasetId + "/documents";
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents";
 
         Map<String, Object> body = new HashMap<>();
         body.put("ids", documentIds);
