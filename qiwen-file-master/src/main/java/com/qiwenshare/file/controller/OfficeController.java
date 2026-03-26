@@ -95,7 +95,7 @@ public class OfficeController {
         RestResult<Object> result = new RestResult<>();
         try {
             String token = request.getHeader("token");
-            String previewUrl = request.getScheme() + "://" + deploymentHost + ":" + port + "/filetransfer/preview?userFileId=" + previewOfficeFileDTO.getUserFileId() + "&isMin=false&shareBatchNum=undefined&extractionCode=undefined&token=" + token;
+            String previewUrl = request.getScheme() + "://" + deploymentHost + ":" + port + "/api/filetransfer/preview?userFileId=" + previewOfficeFileDTO.getUserFileId() + "&isMin=false&shareBatchNum=undefined&extractionCode=undefined&token=" + token;
             JwtUser loginUser = SessionUtil.getSession();
             UserFile userFile = userFileService.getById(previewOfficeFileDTO.getUserFileId());
 
@@ -140,7 +140,7 @@ public class OfficeController {
     public RestResult<Object> editOfficeFile(HttpServletRequest request, @RequestBody EditOfficeFileDTO editOfficeFileDTO) {
         RestResult<Object> result = new RestResult<>();
         String token = request.getHeader("token");
-        String previewUrl = request.getScheme() + "://" + deploymentHost + ":" + port + "/filetransfer/preview?userFileId=" + editOfficeFileDTO.getUserFileId() + "&isMin=false&shareBatchNum=undefined&extractionCode=undefined&token=" + token;
+        String previewUrl = request.getScheme() + "://" + deploymentHost + ":" + port + "/api/filetransfer/preview?userFileId=" + editOfficeFileDTO.getUserFileId() + "&isMin=false&shareBatchNum=undefined&extractionCode=undefined&token=" + token;
         log.info("editOfficeFile");
         try {
             JwtUser loginUser = SessionUtil.getSession();
