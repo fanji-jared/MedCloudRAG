@@ -4,9 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiwenshare.file.api.IStorageService;
 import com.qiwenshare.file.domain.StorageBean;
-import com.qiwenshare.file.domain.SysParam;
 import com.qiwenshare.file.mapper.StorageMapper;
-import com.qiwenshare.file.mapper.SysParamMapper;
 import com.qiwenshare.file.mapper.UserFileMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,9 +19,9 @@ public class StorageService extends ServiceImpl<StorageMapper, StorageBean> impl
     @Resource
     StorageMapper storageMapper;
     @Resource
-    SysParamMapper sysParamMapper;
-    @Resource
     UserFileMapper userFileMapper;
+    @Resource
+    SystemConfigService systemConfigService;
 
     public Long getTotalStorageSize(String userId) {
         LambdaQueryWrapper<StorageBean> lambdaQueryWrapper = new LambdaQueryWrapper<>();
@@ -32,20 +30,13 @@ public class StorageService extends ServiceImpl<StorageMapper, StorageBean> impl
         StorageBean storageBean = storageMapper.selectOne(lambdaQueryWrapper);
         Long totalStorageSize = null;
         if (storageBean == null || storageBean.getTotalStorageSize() == null) {
-            LambdaQueryWrapper<SysParam> lambdaQueryWrapper1 = new LambdaQueryWrapper<>();
-            lambdaQueryWrapper1.eq(SysParam::getSysParamKey, "totalStorageSize");
-            SysParam sysParam = sysParamMapper.selectOne(lambdaQueryWrapper1);
-            totalStorageSize = Long.parseLong(sysParam.getSysParamValue());
+            totalStorageSize = getDefaultStorageQuotaGB() * 1024 * 1024 * 1024L;
             storageBean = new StorageBean();
             storageBean.setUserId(userId);
-            storageBean.setTotalStorageSize(totalStorageSize);
+            storageBean.setTotalStorageSize(totalStorageSize / (1024 * 1024));
             storageMapper.insert(storageBean);
         } else  {
-            totalStorageSize = storageBean.getTotalStorageSize();
-        }
-
-        if (totalStorageSize != null) {
-            totalStorageSize = totalStorageSize * 1024 * 1024;
+            totalStorageSize = storageBean.getTotalStorageSize() * 1024 * 1024;
         }
         return totalStorageSize;
     }
@@ -57,20 +48,13 @@ public class StorageService extends ServiceImpl<StorageMapper, StorageBean> impl
         StorageBean storageBean = storageMapper.selectOne(lambdaQueryWrapper);
         Long totalStorageSize = null;
         if (storageBean == null || storageBean.getTotalStorageSize() == null) {
-            LambdaQueryWrapper<SysParam> lambdaQueryWrapper1 = new LambdaQueryWrapper<>();
-            lambdaQueryWrapper1.eq(SysParam::getSysParamKey, "totalStorageSize");
-            SysParam sysParam = sysParamMapper.selectOne(lambdaQueryWrapper1);
-            totalStorageSize = Long.parseLong(sysParam.getSysParamValue());
+            totalStorageSize = getDefaultStorageQuotaGB() * 1024 * 1024 * 1024L;
             storageBean = new StorageBean();
             storageBean.setUserId(userId);
-            storageBean.setTotalStorageSize(totalStorageSize);
+            storageBean.setTotalStorageSize(totalStorageSize / (1024 * 1024));
             storageMapper.insert(storageBean);
         } else  {
-            totalStorageSize = storageBean.getTotalStorageSize();
-        }
-
-        if (totalStorageSize != null) {
-            totalStorageSize = totalStorageSize * 1024 * 1024;
+            totalStorageSize = storageBean.getTotalStorageSize() * 1024 * 1024;
         }
 
         Long storageSize = userFileMapper.selectStorageSizeByUserId(userId);
@@ -82,5 +66,17 @@ public class StorageService extends ServiceImpl<StorageMapper, StorageBean> impl
         }
         return true;
 
+    }
+
+    private long getDefaultStorageQuotaGB() {
+        try {
+            String quotaGB = systemConfigService.getConfigValue("system", "storageQuotaDefaultGB");
+            if (quotaGB != null && !quotaGB.isEmpty()) {
+                return Long.parseLong(quotaGB);
+            }
+        } catch (Exception e) {
+            log.warn("读取默认存储配额配置失败，使用默认值 10GB", e);
+        }
+        return 10;
     }
 }

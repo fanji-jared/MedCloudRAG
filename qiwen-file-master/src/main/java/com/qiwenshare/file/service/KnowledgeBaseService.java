@@ -75,9 +75,14 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kb.setChunkSize(defaultChunkSize != null && !defaultChunkSize.isEmpty() ? Integer.parseInt(defaultChunkSize) : 512);
         }
 
-        if (kb.getChunkOverlap() == null || kb.getChunkOverlap() < 0) {
-            String defaultChunkOverlap = systemConfigService.getConfigValue("ragflow", "default_chunk_overlap");
-            kb.setChunkOverlap(defaultChunkOverlap != null && !defaultChunkOverlap.isEmpty() ? Integer.parseInt(defaultChunkOverlap) : 50);
+        if (kb.getTopK() == null || kb.getTopK() <= 0) {
+            String defaultTopK = systemConfigService.getConfigValue("ragflow", "default_top_k");
+            kb.setTopK(defaultTopK != null && !defaultTopK.isEmpty() ? Integer.parseInt(defaultTopK) : 5);
+        }
+
+        if (kb.getPromptTemplate() == null || kb.getPromptTemplate().isEmpty()) {
+            String defaultPromptTemplate = systemConfigService.getConfigValue("ragflow", "default_prompt_template");
+            kb.setPromptTemplate(defaultPromptTemplate != null && !defaultPromptTemplate.isEmpty() ? defaultPromptTemplate : "根据以下文档内容回答问题：{content}\n问题：{question}\n回答：");
         }
 
         Map<String, Object> parserConfig = buildParserConfig(kb);
@@ -149,9 +154,8 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             existing.setChunkSize(updates.getChunkSize());
             needSyncToRagflow = true;
         }
-        if (updates.getChunkOverlap() != null && !updates.getChunkOverlap().equals(existing.getChunkOverlap())) {
-            existing.setChunkOverlap(updates.getChunkOverlap());
-            needSyncToRagflow = true;
+        if (updates.getPromptTemplate() != null && !updates.getPromptTemplate().equals(existing.getPromptTemplate())) {
+            existing.setPromptTemplate(updates.getPromptTemplate());
         }
 
         if (needSyncToRagflow && existing.getRagflowDatasetId() != null) {
@@ -377,7 +381,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             Map<String, Object> parseConfig = new HashMap<>();
             parseConfig.put("parseMode", kb.getParseMode());
             parseConfig.put("chunkSize", kb.getChunkSize());
-            parseConfig.put("chunkOverlap", kb.getChunkOverlap());
+            parseConfig.put("promptTemplate", kb.getPromptTemplate());
             parseConfig.put("embeddingModel", kb.getEmbeddingModel());
             detail.put("parseConfig", parseConfig);
         }

@@ -202,6 +202,11 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
     public void deleteUserFile(String userFileId, String sessionUserId) {
         UserFile userFile = userFileMapper.selectById(userFileId);
         String uuid = UUID.randomUUID().toString();
+        
+        // 先清理可能存在的重复记录（delete_flag=0 的同名文件）
+        cleanDuplicateFiles(userFile.getUserId(), userFile.getFilePath(), userFile.getFileName(), 
+                userFile.getExtendName(), userFileId);
+        
         if (userFile.getIsDir() == 1) {
             LambdaUpdateWrapper<UserFile> userFileLambdaUpdateWrapper = new LambdaUpdateWrapper<UserFile>();
             userFileLambdaUpdateWrapper.set(UserFile::getDeleteFlag, RandomUtil.randomInt(FileConstant.deleteFileRandomSize))
@@ -227,9 +232,42 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
         recoveryFile.setUserFileId(userFileId);
         recoveryFile.setDeleteTime(DateUtil.getCurrentTime());
         recoveryFile.setDeleteBatchNum(uuid);
-        recoveryFileMapper.insert(recoveryFile);
+        
+        LambdaQueryWrapper<RecoveryFile> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(RecoveryFile::getUserFileId, userFileId);
+        RecoveryFile existingRecoveryFile = recoveryFileMapper.selectOne(queryWrapper);
+        if (existingRecoveryFile != null) {
+            existingRecoveryFile.setDeleteTime(DateUtil.getCurrentTime());
+            existingRecoveryFile.setDeleteBatchNum(uuid);
+            recoveryFileMapper.updateById(existingRecoveryFile);
+        } else {
+            recoveryFileMapper.insert(recoveryFile);
+        }
 
 
+    }
+    
+    private void cleanDuplicateFiles(String userId, String filePath, String fileName, 
+            String extendName, String currentUserFileId) {
+        LambdaQueryWrapper<UserFile> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(UserFile::getUserId, userId)
+                .eq(UserFile::getFilePath, filePath)
+                .eq(UserFile::getFileName, fileName)
+                .eq(UserFile::getExtendName, extendName)
+                .eq(UserFile::getDeleteFlag, 0)
+                .ne(UserFile::getUserFileId, currentUserFileId);
+        List<UserFile> duplicateFiles = userFileMapper.selectList(queryWrapper);
+        
+        if (CollectionUtils.isNotEmpty(duplicateFiles)) {
+            for (UserFile duplicate : duplicateFiles) {
+                LambdaUpdateWrapper<UserFile> updateWrapper = new LambdaUpdateWrapper<>();
+                updateWrapper.set(UserFile::getDeleteFlag, RandomUtil.randomInt(1, FileConstant.deleteFileRandomSize))
+                        .set(UserFile::getDeleteTime, DateUtil.getCurrentTime())
+                        .set(UserFile::getDeleteBatchNum, UUID.randomUUID().toString())
+                        .eq(UserFile::getUserFileId, duplicate.getUserFileId());
+                userFileMapper.update(null, updateWrapper);
+            }
+        }
     }
 
     @Override

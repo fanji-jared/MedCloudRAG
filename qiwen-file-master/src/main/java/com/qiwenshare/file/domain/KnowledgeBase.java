@@ -47,8 +47,8 @@ public class KnowledgeBase {
     @TableField("chunk_size")
     private Integer chunkSize;
 
-    @TableField("chunk_overlap")
-    private Integer chunkOverlap;
+    @TableField("prompt_template")
+    private String promptTemplate;
 
     @TableField("ragflow_dataset_id")
     private String ragflowDatasetId;

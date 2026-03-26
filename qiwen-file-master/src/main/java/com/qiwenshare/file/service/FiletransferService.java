@@ -88,6 +88,9 @@ public class FiletransferService implements IFiletransferService {
     PictureFileMapper pictureFileMapper;
 
     @Resource
+    SystemConfigService systemConfigService;
+
+    @Resource
     UnifiedStorageService unifiedStorageService;
 
     @Resource
@@ -166,6 +169,12 @@ public class FiletransferService implements IFiletransferService {
     @Override
     public void uploadFile(HttpServletRequest request, UploadFileDTO uploadFileDto, String userId) {
 
+        long maxUploadSizeMB = getMaxUploadSizeMB();
+        long maxUploadSizeBytes = maxUploadSizeMB * 1024 * 1024;
+        if (uploadFileDto.getTotalSize() > maxUploadSizeBytes) {
+            throw new UploadException("文件大小超过限制，最大允许 " + maxUploadSizeMB + " MB");
+        }
+
         UploadFile uploadFile = new UploadFile();
         uploadFile.setChunkNumber(uploadFileDto.getChunkNumber());
         uploadFile.setChunkSize(uploadFileDto.getChunkSize());
@@ -243,9 +252,10 @@ public class FiletransferService implements IFiletransferService {
                     userFileMapper.insert(userFile);
                     fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
                     
+                    String ragflowLocation = "files/" + ragflowParentId + "/" + location;
                     ragflowApiClient.createRagflowFileRecord(
                         fileName, 
-                        location, 
+                        ragflowLocation, 
                         ragflowParentId, 
                         userId, 
                         uploadFileResult.getFileSize(), 
@@ -690,5 +700,17 @@ public class FiletransferService implements IFiletransferService {
                 .eq(UserFile::getFilePath, "/")
                 .eq(UserFile::getIsDir, 1)
                 .eq(UserFile::getDeleteFlag, 0));
+    }
+
+    private long getMaxUploadSizeMB() {
+        try {
+            String maxSize = systemConfigService.getConfigValue("system", "maxUploadSizeMB");
+            if (maxSize != null && !maxSize.isEmpty()) {
+                return Long.parseLong(maxSize);
+            }
+        } catch (Exception e) {
+            log.warn("读取最大上传文件大小配置失败，使用默认值 100MB", e);
+        }
+        return 100;
     }
 }
