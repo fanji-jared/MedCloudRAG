@@ -74,7 +74,37 @@ def parse_minio_url(url):
 
 async def fetch_file_content_from_minio(bucket, path):
     try:
-        content = settings.STORAGE_IMPL.get(bucket, path)
+        from minio import Minio
+        from io import BytesIO
+        
+        minio_host = settings.MINIO.get('host', 'minio:9000')
+        minio_user = settings.MINIO.get('user', 'rag_flow')
+        minio_password = settings.MINIO.get('password', 'infini_rag_flow')
+        default_bucket = settings.MINIO.get('bucket', None)
+        prefix_path = settings.MINIO.get('prefix_path', None)
+        
+        client = Minio(
+            endpoint=minio_host,
+            access_key=minio_user,
+            secret_key=minio_password,
+            secure=False
+        )
+        
+        actual_bucket = default_bucket if default_bucket else bucket
+        
+        if prefix_path and path.startswith(prefix_path + "/"):
+            path = path[len(prefix_path) + 1:]
+        
+        if actual_bucket and path.startswith(actual_bucket + "/"):
+            path = path[len(actual_bucket) + 1:]
+        
+        if prefix_path and not path.startswith(prefix_path + "/"):
+            path = prefix_path + "/" + path
+        
+        logging.info(f"Direct MinIO access: bucket={actual_bucket}, path={path}, prefix_path={prefix_path}")
+        
+        response = client.get_object(actual_bucket, path)
+        content = response.read()
         return content
     except Exception as e:
         logging.exception(f"Failed to fetch file from MinIO: {e}")
@@ -127,33 +157,6 @@ async def extract_text_from_file(content, file_type):
 async def generate_summary(tenant_id):
     """
     Generate document summary using LLM.
-    ---
-    tags:
-      - AI Assist
-    security:
-      - ApiKeyAuth: []
-    parameters:
-      - in: body
-        name: body
-        required: true
-        schema:
-          type: object
-          properties:
-            doc_id:
-              type: string
-              description: Document ID
-            file_url:
-              type: string
-              description: MinIO file path (minio://bucket/path/file.pdf)
-            file_type:
-              type: string
-              description: File type (pdf, docx, etc.)
-            max_length:
-              type: integer
-              description: Max summary length (default: 500)
-    responses:
-      200:
-        description: Summary generated successfully.
     """
     try:
         req = await get_request_json()
@@ -175,7 +178,7 @@ async def generate_summary(tenant_id):
             return get_result(data={
                 "doc_id": doc_id,
                 "summary": None,
-                "message": "Failed to fetch file content"
+                "message": "Failed to fetch file content from MinIO"
             })
         
         text_content = await extract_text_from_file(content, file_type)
@@ -194,7 +197,27 @@ async def generate_summary(tenant_id):
         if not e:
             return get_error_data_result(message="Tenant not found", code=RetCode.DATA_ERROR)
         
-        llm = LLMBundle(tenant_id, LLMType.CHAT, tenant.llm_id)
+        llm = None
+        llm_error = None
+        
+        if tenant.llm_id and tenant.llm_id.strip():
+            try:
+                llm = LLMBundle(tenant_id, LLMType.CHAT, tenant.llm_id)
+            except Exception as e:
+                llm_error = str(e)
+                logging.warning(f"LLM initialization failed for tenant {tenant_id}: {e}")
+        else:
+            llm_error = "No chat model configured"
+            logging.warning(f"No chat model configured for tenant {tenant_id}")
+        
+        if llm is None:
+            fallback_summary = text_content[:max_length] if len(text_content) > max_length else text_content
+            return get_result(data={
+                "doc_id": doc_id,
+                "summary": f"[自动摘要] {fallback_summary}",
+                "generate_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "message": f"LLM not available: {llm_error}"
+            })
         
         prompt = SUMMARY_PROMPT.format(max_length=max_length, content=text_content)
         
@@ -202,9 +225,11 @@ async def generate_summary(tenant_id):
             summary = await llm.async_chat("", [{"role": "user", "content": prompt}], {})
         except Exception as e:
             logging.exception(f"LLM chat error: {e}")
+            fallback_summary = text_content[:max_length] if len(text_content) > max_length else text_content
             return get_result(data={
                 "doc_id": doc_id,
-                "summary": None,
+                "summary": f"[自动摘要] {fallback_summary}",
+                "generate_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "message": f"LLM error: {str(e)}"
             })
         

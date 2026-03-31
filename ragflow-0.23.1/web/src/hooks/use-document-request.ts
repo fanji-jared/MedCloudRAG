@@ -21,7 +21,7 @@ import { buildChunkHighlights } from '@/utils/document-util';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDebounce } from 'ahooks';
 import { get } from 'lodash';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { IHighlight } from 'react-pdf-highlighter';
 import { useParams } from 'umi';
 import {
@@ -97,6 +97,8 @@ export const useFetchDocumentList = () => {
   const debouncedSearchString = useDebounce(searchString, { wait: 500 });
   const { filterValue, handleFilterSubmit } = useHandleFilterSubmit();
   const [docs, setDocs] = useState<IDocumentInfo[]>([]);
+  const [wasLooping, setWasLooping] = useState(false);
+  const queryClient = useQueryClient();
   const isLoop = useMemo(() => {
     return docs.some((doc) => doc.run === '1');
   }, [docs]);
@@ -153,9 +155,15 @@ export const useFetchDocumentList = () => {
       };
     },
   });
-  useMemo(() => {
+  useEffect(() => {
+    if (wasLooping && !isLoop && data.docs.length > 0) {
+      queryClient.invalidateQueries({
+        queryKey: ['fetchMetaData', knowledgeId || id],
+      });
+    }
+    setWasLooping(isLoop);
     setDocs(data.docs);
-  }, [data.docs]);
+  }, [data.docs, isLoop, wasLooping, queryClient, knowledgeId, id]);
   const onInputChange: React.ChangeEventHandler<HTMLInputElement> = useCallback(
     (e) => {
       setPagination({ page: 1 });

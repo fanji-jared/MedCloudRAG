@@ -135,9 +135,6 @@
             @click="handleCardClick($event, kb)"
             @contextmenu.prevent="showContextMenu($event, kb)"
           >
-            <div class="kb-card-checkbox" @click.stop="toggleSelection(kb)">
-              <el-checkbox :value="isSelected(kb)"></el-checkbox>
-            </div>
             <div class="kb-card-content">
               <div class="kb-icon-wrapper">
                 <div class="kb-icon">
@@ -1092,7 +1089,6 @@ export default {
       }
     },
     handleCardClick(event, kb) {
-      if (event.target.closest('.kb-card-checkbox')) return
       this.viewKBDetails(kb)
     },
     clearSelection() {
@@ -1738,16 +1734,6 @@ export default {
 
         .kb-icon
           transform scale(1.05) rotate(-5deg)
-
-      .kb-card-checkbox
-        position absolute
-        top 12px
-        left 12px
-        z-index 10
-        padding 4px
-        background rgba(255, 255, 255, 0.9)
-        border-radius 4px
-        box-shadow 0 2px 8px rgba(0, 0, 0, 0.1)
 
       .kb-card-content
         display flex
