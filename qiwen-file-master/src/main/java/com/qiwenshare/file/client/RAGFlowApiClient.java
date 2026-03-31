@@ -5,17 +5,13 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.qiwenshare.file.service.SystemConfigService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.InputStreamResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
 import javax.annotation.Resource;
 
-import java.io.InputStream;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -116,55 +112,7 @@ public class RAGFlowApiClient {
         }
     }
 
-    public JSONObject syncDocumentsBatch(String kbId, List<Map<String, Object>> documents) {
-        String url = getRagflowUrl() + "/api/v1/document/sync/batch";
 
-        Map<String, Object> body = new HashMap<>();
-        body.put("kb_id", kbId);
-        body.put("documents", documents);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                return JSON.parseObject(response.getBody());
-            }
-        } catch (Exception e) {
-            log.error("批量同步文档到RAGFlow异常: kbId={}", kbId, e);
-        }
-        return null;
-    }
-
-    public boolean updateSyncedDocument(String docId, String name, Map<String, Object> metadata) {
-        String url = getRagflowUrl() + "/api/v1/document/sync/" + docId;
-
-        Map<String, Object> body = new HashMap<>();
-        if (name != null) {
-            body.put("name", name);
-        }
-        if (metadata != null) {
-            body.put("metadata", metadata);
-        }
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    log.info("更新同步文档成功: docId={}", docId);
-                    return true;
-                }
-            }
-            log.error("更新同步文档失败: docId={}, response={}", docId, response.getBody());
-            return false;
-        } catch (Exception e) {
-            log.error("更新同步文档异常: docId={}", docId, e);
-            return false;
-        }
-    }
 
     public boolean deleteSyncedDocument(String docId) {
         String url = getRagflowUrl() + "/api/v1/document/sync/" + docId;
@@ -186,25 +134,6 @@ public class RAGFlowApiClient {
             log.error("删除同步文档异常: docId={}", docId, e);
             return false;
         }
-    }
-
-    public JSONObject getSyncStatus(String docId) {
-        String url = getRagflowUrl() + "/api/v1/document/sync/status/" + docId;
-
-        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    return jsonResponse.getJSONObject("data");
-                }
-            }
-        } catch (Exception e) {
-            log.error("获取同步状态异常: docId={}", docId, e);
-        }
-        return null;
     }
 
     public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
@@ -265,51 +194,6 @@ public class RAGFlowApiClient {
         return null;
     }
 
-    public String uploadDocument(String kbId, String fileName, InputStream inputStream) {
-        String url = getRagflowUrl() + "/api/v1/document/upload";
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("kb_id", kbId);
-        body.add("file", new InputStreamResource(inputStream) {
-            @Override
-            public String getFilename() {
-                return fileName;
-            }
-        });
-
-        HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
-
-        try {
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-            
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    JSONArray data = jsonResponse.getJSONArray("data");
-                    if (data != null && !data.isEmpty()) {
-                        String documentId = data.getJSONObject(0).getString("id");
-                        log.info("上传文档到RAGFlow成功: kbId={}, documentId={}", kbId, documentId);
-                        return documentId;
-                    }
-                }
-            }
-            
-            log.error("上传文档到RAGFlow失败: kbId={}, response={}", kbId, response.getBody());
-            throw new RuntimeException("上传文档到RAGFlow失败: " + response.getBody());
-            
-        } catch (Exception e) {
-            log.error("上传文档到RAGFlow异常: kbId={}", kbId, e);
-            throw new RuntimeException("上传文档到RAGFlow异常: " + e.getMessage(), e);
-        }
-    }
-
     public void runParsing(String kbId, String documentId) {
         String url = getRagflowUrl() + "/api/v1/datasets/" + kbId + "/chunks";
 
@@ -331,62 +215,6 @@ public class RAGFlowApiClient {
         } catch (Exception e) {
             log.error("触发RAGFlow文档解析异常: kbId={}, documentId={}", kbId, documentId, e);
         }
-    }
-
-    public void deleteDocument(String kbId, String documentId) {
-        String url = getRagflowUrl() + "/api/v1/document/delete";
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("doc_ids", Collections.singletonList(documentId));
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
-            log.info("从RAGFlow删除文档: kbId={}, documentId={}, response={}", kbId, documentId, response.getBody());
-        } catch (Exception e) {
-            log.error("从RAGFlow删除文档异常: kbId={}, documentId={}", kbId, documentId, e);
-        }
-    }
-
-    public JSONObject getDocumentStatus(String kbId, String documentId) {
-        String url = getRagflowUrl() + "/api/v1/document/list?kb_id=" + kbId;
-
-        HttpHeaders headers = new HttpHeaders();
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    JSONArray data = jsonResponse.getJSONArray("data");
-                    if (data != null) {
-                        for (int i = 0; i < data.size(); i++) {
-                            JSONObject doc = data.getJSONObject(i);
-                            if (documentId.equals(doc.getString("id"))) {
-                                return doc;
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.error("获取RAGFlow文档状态异常: kbId={}, documentId={}", kbId, documentId, e);
-        }
-        return null;
     }
 
     public String createKnowledgeBase(String name) {
@@ -465,65 +293,6 @@ public class RAGFlowApiClient {
         }
     }
 
-    public JSONArray listDatasets(int page, int pageSize) {
-        String url = getRagflowUrl() + "/api/v1/datasets?page=" + page + "&page_size=" + pageSize;
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    return jsonResponse.getJSONArray("data");
-                }
-            }
-            log.error("获取RAGFlow知识库列表失败: response={}", response.getBody());
-            return null;
-        } catch (Exception e) {
-            log.error("获取RAGFlow知识库列表异常", e);
-            return null;
-        }
-    }
-
-    public JSONObject getDataset(String datasetId) {
-        String url = getRagflowUrl() + "/api/v1/datasets?id=" + datasetId;
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    JSONArray data = jsonResponse.getJSONArray("data");
-                    if (data != null && !data.isEmpty()) {
-                        return data.getJSONObject(0);
-                    }
-                }
-            }
-            log.error("获取RAGFlow知识库详情失败: datasetId={}, response={}", datasetId, response.getBody());
-            return null;
-        } catch (Exception e) {
-            log.error("获取RAGFlow知识库详情异常: datasetId={}", datasetId, e);
-            return null;
-        }
-    }
-
     public boolean deleteDataset(String datasetId) {
         String url = getRagflowUrl() + "/api/v1/datasets";
 
@@ -595,12 +364,6 @@ public class RAGFlowApiClient {
             log.error("RAGFlow聊天请求异常: kbId={}, question={}", kbId, question, e);
             throw new RuntimeException("RAGFlow聊天请求异常: " + e.getMessage(), e);
         }
-    }
-
-    public String chatSync(String kbId, String question) {
-        StringBuilder result = new StringBuilder();
-        chat(kbId, question, result::append);
-        return result.toString();
     }
 
     public String createRagflowFolder(String name, String parentId) {
@@ -682,15 +445,6 @@ public class RAGFlowApiClient {
         return null;
     }
     
-    public void refreshRootFolderCache() {
-        try {
-            redisTemplate.delete(REDIS_KEY_ROOT_FOLDER_ID);
-            log.info("RAGFlow根目录Redis缓存已清除");
-        } catch (Exception e) {
-            log.warn("清除Redis缓存失败: {}", e.getMessage());
-        }
-    }
-
     public String findRagflowFolder(String name, String parentId) {
         String url = getRagflowUrl() + "/api/v1/file/list?parent_id=" + parentId;
         
@@ -755,46 +509,6 @@ public class RAGFlowApiClient {
         return null;
     }
 
-    public JSONObject uploadFileToRagflow(String parentId, InputStream inputStream, String fileName) {
-        String url = getRagflowUrl() + "/api/v1/file/upload";
-        
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
-        
-        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("parent_id", parentId);
-        body.add("file", new InputStreamResource(inputStream) {
-            @Override
-            public String getFilename() {
-                return fileName;
-            }
-        });
-        
-        HttpEntity<MultiValueMap<String, Object>> entity = new HttpEntity<>(body, headers);
-        
-        try {
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    JSONArray data = jsonResponse.getJSONArray("data");
-                    if (data != null && !data.isEmpty()) {
-                        log.info("上传文件到RAGFlow成功: fileName={}, parentId={}", fileName, parentId);
-                        return data.getJSONObject(0);
-                    }
-                }
-            }
-            log.error("上传文件到RAGFlow失败: fileName={}, response={}", fileName, response.getBody());
-        } catch (Exception e) {
-            log.error("上传文件到RAGFlow异常: fileName={}, parentId={}", fileName, parentId, e);
-        }
-        return null;
-    }
-
     public JSONObject getLlmList(String modelType) {
         String url = getRagflowUrl() + "/api/v1/model/list";
         if (modelType != null && !modelType.isEmpty()) {
@@ -815,27 +529,6 @@ public class RAGFlowApiClient {
             log.error("获取RAGFlow模型列表失败: modelType={}, response={}", modelType, response.getBody());
         } catch (Exception e) {
             log.error("获取RAGFlow模型列表异常: modelType={}", modelType, e);
-        }
-        return null;
-    }
-
-    public JSONObject getMyLlmList() {
-        String url = getRagflowUrl() + "/api/v1/llm/my_llms";
-        
-        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
-        
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    log.info("获取我的RAGFlow模型列表成功");
-                    return jsonResponse;
-                }
-            }
-            log.error("获取我的RAGFlow模型列表失败: response={}", response.getBody());
-        } catch (Exception e) {
-            log.error("获取我的RAGFlow模型列表异常", e);
         }
         return null;
     }
@@ -897,30 +590,6 @@ public class RAGFlowApiClient {
         return null;
     }
 
-    public boolean stopParsing(String datasetId, List<String> documentIds) {
-        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/chunks";
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("document_ids", documentIds);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    log.info("停止RAGFlow文档解析成功: datasetId={}, docIds={}", datasetId, documentIds);
-                    return true;
-                }
-            }
-            log.error("停止RAGFlow文档解析失败: datasetId={}, response={}", datasetId, response.getBody());
-        } catch (Exception e) {
-            log.error("停止RAGFlow文档解析异常: datasetId={}", datasetId, e);
-        }
-        return false;
-    }
-
     public JSONObject getDocumentChunks(String datasetId, String documentId, int page, int pageSize) {
         String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents/" + documentId + 
                      "/chunks?page=" + page + "&page_size=" + pageSize;
@@ -969,74 +638,4 @@ public class RAGFlowApiClient {
         return null;
     }
 
-    public JSONObject listDocumentsWithStatus(String datasetId, int page, int pageSize, String runStatus) {
-        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents?page=" + page + "&page_size=" + pageSize;
-        if (runStatus != null && !runStatus.isEmpty()) {
-            url += "&run=" + runStatus;
-        }
-
-        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    return jsonResponse;
-                }
-            }
-            log.error("获取RAGFlow文档列表失败: datasetId={}, response={}", datasetId, response.getBody());
-        } catch (Exception e) {
-            log.error("获取RAGFlow文档列表异常: datasetId={}", datasetId, e);
-        }
-        return null;
-    }
-
-    public boolean setDocumentEnabled(String datasetId, String documentId, boolean enabled) {
-        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents/" + documentId;
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("enabled", enabled ? 1 : 0);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    log.info("设置RAGFlow文档启用状态成功: datasetId={}, documentId={}, enabled={}", datasetId, documentId, enabled);
-                    return true;
-                }
-            }
-            log.error("设置RAGFlow文档启用状态失败: datasetId={}, documentId={}, response={}", datasetId, documentId, response.getBody());
-        } catch (Exception e) {
-            log.error("设置RAGFlow文档启用状态异常: datasetId={}, documentId={}", datasetId, documentId, e);
-        }
-        return false;
-    }
-
-    public boolean deleteDocuments(String datasetId, List<String> documentIds) {
-        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents";
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("ids", documentIds);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
-
-        try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    log.info("删除RAGFlow文档成功: datasetId={}, docIds={}", datasetId, documentIds);
-                    return true;
-                }
-            }
-            log.error("删除RAGFlow文档失败: datasetId={}, response={}", datasetId, response.getBody());
-        } catch (Exception e) {
-            log.error("删除RAGFlow文档异常: datasetId={}", datasetId, e);
-        }
-        return false;
-    }
 }
