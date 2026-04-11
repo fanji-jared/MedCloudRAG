@@ -364,8 +364,12 @@ public class RAGFlowApiClient {
         }
         
         Map<String, Object> prompt = new HashMap<>();
-        prompt.put("system", promptTemplate != null && !promptTemplate.isEmpty() ? 
-            promptTemplate : getDefaultSystemPrompt());
+        String systemPrompt = promptTemplate;
+        if (systemPrompt == null || systemPrompt.isEmpty() || !systemPrompt.contains("{knowledge}")) {
+            systemPrompt = getDefaultSystemPrompt();
+            log.info("使用默认system prompt，因为提供的prompt不包含{knowledge}变量");
+        }
+        prompt.put("system", systemPrompt);
         body.put("prompt", prompt);
         
         body.put("top_n", 6);
