@@ -829,4 +829,25 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         return successCount;
     }
+    
+    public String createChatAssistantForExistingKb(KnowledgeBase kb) {
+        if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+            throw new RuntimeException("知识库未关联RAGFlow数据集");
+        }
+        
+        String ragflowChatId = ragflowApiClient.createChatAssistant(
+            kb.getName() + "-assistant",
+            kb.getRagflowDatasetId(),
+            kb.getLlmModel(),
+            kb.getPromptTemplate()
+        );
+        
+        if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+            log.info("为现有知识库创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+        } else {
+            log.warn("为现有知识库创建Chat Assistant失败: kbId={}", kb.getKbId());
+        }
+        
+        return ragflowChatId;
+    }
 }
