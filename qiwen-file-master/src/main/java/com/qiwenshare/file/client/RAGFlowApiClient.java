@@ -488,26 +488,45 @@ public class RAGFlowApiClient {
             .filter(data -> !"[DONE]".equals(data))
             .flatMap(data -> {
                 try {
+                    log.info("RAGFlow原始SSE数据: {}", data);
                     JSONObject chunk = JSON.parseObject(data);
                     StringBuilder result = new StringBuilder();
                     
                     if (chunk.containsKey("data")) {
                         JSONObject dataObj = chunk.getJSONObject("data");
+                        log.info("RAGFlow data对象: {}", dataObj);
                         
                         if (dataObj.containsKey("answer")) {
                             String answer = dataObj.getString("answer");
                             if (answer != null && !answer.isEmpty()) {
                                 result.append(answer);
+                                log.info("RAGFlow answer: {}", answer);
                             }
+                        } else if (dataObj.containsKey("session_id")) {
+                            String ragflowSessionId = dataObj.getString("session_id");
+                            log.info("RAGFlow session_id: {} (忽略)", ragflowSessionId);
+                        } else if (dataObj.equals(true) || dataObj.equals(false)) {
+                            log.info("RAGFlow 完成信号: {}", dataObj);
                         }
                         
-                        if (dataObj.containsKey("reference")) {
+                        if (dataObj.containsKey("reference") && !dataObj.getJSONObject("reference").isEmpty()) {
                             result.append("\n__SOURCES__:")
                                   .append(dataObj.getJSONObject("reference").toJSONString());
                         }
+                    } else if (chunk.containsKey("code")) {
+                        Integer code = chunk.getInteger("code");
+                        String message = chunk.getString("message");
+                        log.info("RAGFlow code={}, message={}", code, message);
+                        if (code != null && code != 0) {
+                            return Flux.just("__ERROR__:" + message);
+                        }
                     }
                     
-                    return Flux.just(result.toString());
+                    String finalResult = result.toString();
+                    if (!finalResult.isEmpty()) {
+                        log.info("RAGFlow 最终输出: {}", finalResult);
+                    }
+                    return Flux.just(finalResult);
                 } catch (Exception e) {
                     log.warn("解析SSE数据失败: {}", data, e);
                     return Flux.empty();
