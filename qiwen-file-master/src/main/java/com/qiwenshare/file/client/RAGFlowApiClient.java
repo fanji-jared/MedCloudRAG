@@ -363,11 +363,15 @@ public class RAGFlowApiClient {
             body.put("llm", llm);
         }
         
-        if (promptTemplate != null && !promptTemplate.isEmpty()) {
-            Map<String, Object> prompt = new HashMap<>();
-            prompt.put("system", promptTemplate);
-            body.put("prompt", prompt);
-        }
+        Map<String, Object> prompt = new HashMap<>();
+        prompt.put("system", promptTemplate != null && !promptTemplate.isEmpty() ? 
+            promptTemplate : getDefaultSystemPrompt());
+        body.put("prompt", prompt);
+        
+        body.put("top_n", 6);
+        body.put("top_k", 1024);
+        body.put("similarity_threshold", 0.1);
+        body.put("vector_similarity_weight", 0.3);
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
 
@@ -393,6 +397,17 @@ public class RAGFlowApiClient {
             log.error("创建RAGFlow Chat Assistant异常: name={}, datasetId={}", name, datasetId, e);
             throw new RuntimeException("创建RAGFlow Chat Assistant异常: " + e.getMessage(), e);
         }
+    }
+    
+    private String getDefaultSystemPrompt() {
+        return "You are an intelligent assistant. Please summarize the content of the dataset to answer the question. " +
+               "Please list the data in the dataset and answer in detail. " +
+               "When all dataset content is irrelevant to the question, your answer must include the sentence " +
+               "\"The answer you are looking for is not found in the dataset!\" " +
+               "Answers need to consider chat history.\n" +
+               "Here is the knowledge base:\n" +
+               "{knowledge}\n" +
+               "The above is the knowledge base.";
     }
 
     public boolean updateChatAssistant(String chatId, Map<String, Object> updates) {
