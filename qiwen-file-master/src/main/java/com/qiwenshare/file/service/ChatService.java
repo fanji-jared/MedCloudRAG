@@ -62,9 +62,6 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     return;
                 }
 
-                StringBuilder answerBuilder = new StringBuilder();
-                final List<Map<String, Object>>[] sourcesHolder = new List[]{null};
-                
                 Integer topK = kb.getTopK() != null ? kb.getTopK() : 
                     Integer.parseInt(systemConfigService.getConfigValue("ragflow", "default_top_k") != null ? 
                         systemConfigService.getConfigValue("ragflow", "default_top_k") : "5");
@@ -72,40 +69,75 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 String model = kb.getLlmModel() != null ? kb.getLlmModel() : 
                     systemConfigService.getConfigValue("ragflow", "default_llm_model");
                 
-                ragflowApiClient.chat(kb.getRagflowChatId(), question, topK, model, chunk -> {
-                    try {
-                        answerBuilder.append(chunk);
-                        emitter.send(SseEmitter.event().name("chunk").data(chunk));
-                    } catch (IOException e) {
-                        log.error("发送SSE消息失败", e);
-                    }
-                }, sources -> {
-                    sourcesHolder[0] = sources;
-                });
-
-                long endTime = System.currentTimeMillis();
-                String answer = answerBuilder.toString();
-
-                ChatHistory history = new ChatHistory();
-                history.setSessionId(sessionId);
-                history.setUserId(userId);
-                history.setKbId(kbId);
-                history.setQuestion(question);
-                history.setAnswer(answer);
-                history.setModelUsed(model);
-                history.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
-                history.setCreateTime(DateUtil.getCurrentTime());
+                StringBuilder answerBuilder = new StringBuilder();
+                StringBuilder sourcesBuilder = new StringBuilder();
                 
-                if (sourcesHolder[0] != null && !sourcesHolder[0].isEmpty()) {
-                    history.setSources(JSON.toJSONString(sourcesHolder[0]));
-                }
-                
-                chatHistoryService.save(history);
+                ragflowApiClient.chatStream(kb.getRagflowChatId(), question, topK, model)
+                    .doOnNext(content -> {
+                        try {
+                            if (content.startsWith("__ERROR__:")) {
+                                emitter.send(SseEmitter.event().name("error").data(content.substring(10)));
+                            } else if (content.startsWith("__SOURCES__:")) {
+                                sourcesBuilder.append(content.substring(12));
+                            } else {
+                                answerBuilder.append(content);
+                                emitter.send(SseEmitter.event().name("chunk").data(content));
+                            }
+                        } catch (IOException e) {
+                            log.error("发送SSE消息失败", e);
+                        }
+                    })
+                    .doOnComplete(() -> {
+                        try {
+                            long endTime = System.currentTimeMillis();
+                            String answer = answerBuilder.toString();
 
-                baseMapper.incrementMessageCount(sessionId);
+                            ChatHistory history = new ChatHistory();
+                            history.setSessionId(sessionId);
+                            history.setUserId(userId);
+                            history.setKbId(kbId);
+                            history.setQuestion(question);
+                            history.setAnswer(answer);
+                            history.setModelUsed(model);
+                            history.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
+                            history.setCreateTime(DateUtil.getCurrentTime());
+                            
+                            if (sourcesBuilder.length() > 0) {
+                                try {
+                                    JSONObject reference = JSON.parseObject(sourcesBuilder.toString());
+                                    if (reference.containsKey("chunks")) {
+                                        history.setSources(reference.getJSONArray("chunks").toJSONString());
+                                    }
+                                } catch (Exception e) {
+                                    log.warn("解析引用来源失败", e);
+                                }
+                            }
+                            
+                            chatHistoryService.save(history);
+                            baseMapper.incrementMessageCount(sessionId);
 
-                emitter.send(SseEmitter.event().name("done").data(history.getChatId()));
-                emitter.complete();
+                            emitter.send(SseEmitter.event().name("done").data(history.getChatId()));
+                            emitter.complete();
+                        } catch (Exception e) {
+                            log.error("保存聊天记录失败", e);
+                            try {
+                                emitter.send(SseEmitter.event().name("error").data("保存聊天记录失败"));
+                                emitter.completeWithError(e);
+                            } catch (IOException ioException) {
+                                log.error("发送错误消息失败", ioException);
+                            }
+                        }
+                    })
+                    .doOnError(error -> {
+                        log.error("聊天处理失败", error);
+                        try {
+                            emitter.send(SseEmitter.event().name("error").data(error.getMessage()));
+                            emitter.completeWithError(error);
+                        } catch (IOException ioException) {
+                            log.error("发送错误消息失败", ioException);
+                        }
+                    })
+                    .subscribe();
 
             } catch (Exception e) {
                 log.error("聊天处理失败", e);

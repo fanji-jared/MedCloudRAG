@@ -109,7 +109,6 @@ import chatApi from '@/request/chat'
 import knowledgeApi from '@/request/knowledge'
 import SessionList from '@/components/chat/SessionList.vue'
 import MessageList from '@/components/chat/MessageList.vue'
-import { mockStreamResponse } from '@/utils/sse'
 
 import { mapGetters } from 'vuex'
 
@@ -326,48 +325,55 @@ export default {
       this.isStreaming = true
       this.streamingContent = ''
       
+      const aiMessage = {
+        id: `msg_${Date.now()}`,
+        role: 'assistant',
+        content: '',
+        sources: [],
+        timestamp: new Date().toISOString(),
+        feedback: null
+      }
+      
+      this.currentMessages.push(aiMessage)
+      
       try {
-        const res = await chatApi.chat({
-          sessionId: this.currentSessionId,
-          question: questionText,
-          kbId: this.selectedKB
-        })
-        
-        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
-          const answer = res.data.answer || res.data
-          await mockStreamResponse(
-            answer,
-            (chunk) => {
-              this.streamingContent += chunk
-            },
-            30
-          )
-          
-          const aiMessage = {
-            id: `msg_${Date.now()}`,
-            role: 'assistant',
-            content: answer,
-            sources: res.data.sources || [],
-            timestamp: new Date().toISOString(),
-            feedback: null
+        await chatApi.chatStream(
+          {
+            sessionId: this.currentSessionId,
+            question: questionText,
+            kbId: this.selectedKB
+          },
+          (chunk) => {
+            aiMessage.content += chunk
+            this.streamingContent = aiMessage.content
+          },
+          (sessionId) => {
+            console.log('SSE连接已建立:', sessionId)
+          },
+          (error) => {
+            console.error('SSE错误:', error)
+            this.$message.error('问答失败: ' + error)
+          },
+          (chatId) => {
+            console.log('问答完成:', chatId)
+            aiMessage.id = `msg_${chatId}`
+            this.isStreaming = false
+            this.streamingContent = ''
+            
+            const session = this.sessions.find(s => s.id === this.currentSessionId)
+            if (session) {
+              session.updateTime = new Date().toISOString()
+              if (session.title === '新对话' && questionText) {
+                session.title = questionText.slice(0, 20) + (questionText.length > 20 ? '...' : '')
+              }
+            }
           }
-          
-          this.currentMessages.push(aiMessage)
-        }
+        )
       } catch (e) {
         console.error('发送消息失败:', e)
         this.$message.error('发送失败，请重试')
-      } finally {
         this.isStreaming = false
         this.streamingContent = ''
-        
-        const session = this.sessions.find(s => s.id === this.currentSessionId)
-        if (session) {
-          session.updateTime = new Date().toISOString()
-          if (session.title === '新对话' && questionText) {
-            session.title = questionText.slice(0, 20) + (questionText.length > 20 ? '...' : '')
-          }
-        }
       }
     },
     
