@@ -489,12 +489,12 @@ public class RAGFlowApiClient {
                                         JSONArray chunks = reference.getJSONArray("chunks");
                                         if (chunks != null) {
                                             for (int i = 0; i < chunks.size(); i++) {
-                                                JSONObject chunk = chunks.getJSONObject(i);
+                                                JSONObject chunkItem = chunks.getJSONObject(i);
                                                 Map<String, Object> source = new HashMap<>();
-                                                source.put("content", chunk.getString("content"));
-                                                source.put("documentId", chunk.getString("document_id"));
-                                                source.put("documentName", chunk.getString("document_keyword"));
-                                                source.put("similarity", chunk.getDouble("similarity"));
+                                                source.put("content", chunkItem.getString("content"));
+                                                source.put("documentId", chunkItem.getString("document_id"));
+                                                source.put("documentName", chunkItem.getString("document_keyword"));
+                                                source.put("similarity", chunkItem.getDouble("similarity"));
                                                 sources.add(source);
                                             }
                                         }
