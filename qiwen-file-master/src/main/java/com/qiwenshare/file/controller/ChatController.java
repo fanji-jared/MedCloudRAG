@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,19 +57,24 @@ public class ChatController {
     @GetMapping("/history")
     @Operation(summary = "获取问答历史")
     public RestResult<Map<String, Object>> history(
-            @RequestParam String sessionId,
+            @RequestParam(required = false) String sessionId,
             @RequestParam(required = false, defaultValue = "1") Long currentPage,
             @RequestParam(required = false, defaultValue = "20") Long pageCount) {
 
         if (currentPage == null) currentPage = 1L;
         if (pageCount == null) pageCount = 20L;
 
-        List<ChatHistory> list = chatHistoryService.listBySessionId(sessionId);
+        List<ChatHistory> list;
+        if (sessionId != null && !sessionId.isEmpty()) {
+            list = chatHistoryService.listBySessionId(sessionId);
+        } else {
+            list = new ArrayList<>();
+        }
 
         int total = list.size();
         int start = (currentPage.intValue() - 1) * pageCount.intValue();
         int end = Math.min(start + pageCount.intValue(), total);
-        List<ChatHistory> pageList = list.subList(start, end);
+        List<ChatHistory> pageList = start < total ? list.subList(start, end) : new ArrayList<>();
 
         Map<String, Object> result = new HashMap<>();
         result.put("total", total);
