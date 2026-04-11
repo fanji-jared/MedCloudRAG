@@ -53,6 +53,9 @@ public class KnowledgeBase {
     @TableField("ragflow_dataset_id")
     private String ragflowDatasetId;
 
+    @TableField("ragflow_chat_id")
+    private String ragflowChatId;
+
     @TableField("create_time")
     private String createTime;
 

@@ -9,6 +9,7 @@ import com.qiwenshare.file.domain.KnowledgeBase;
 import com.qiwenshare.file.mapper.ChatHistoryMapper;
 import com.qiwenshare.file.mapper.ChatSessionMapper;
 import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
+import com.alibaba.fastjson2.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -17,6 +18,7 @@ import javax.annotation.Resource;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,6 +34,9 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
     @Resource
     private RAGFlowApiClient ragflowApiClient;
+
+    @Resource
+    private SystemConfigService systemConfigService;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -51,15 +56,31 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     return;
                 }
 
+                if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
+                    emitter.send(SseEmitter.event().name("error").data("知识库未配置Chat Assistant"));
+                    emitter.complete();
+                    return;
+                }
+
                 StringBuilder answerBuilder = new StringBuilder();
+                final List<Map<String, Object>>[] sourcesHolder = new List[]{null};
                 
-                ragflowApiClient.chat(kb.getRagflowDatasetId(), question, chunk -> {
+                Integer topK = kb.getTopK() != null ? kb.getTopK() : 
+                    Integer.parseInt(systemConfigService.getConfigValue("ragflow", "default_top_k") != null ? 
+                        systemConfigService.getConfigValue("ragflow", "default_top_k") : "5");
+                
+                String model = kb.getLlmModel() != null ? kb.getLlmModel() : 
+                    systemConfigService.getConfigValue("ragflow", "default_llm_model");
+                
+                ragflowApiClient.chat(kb.getRagflowChatId(), question, topK, model, chunk -> {
                     try {
                         answerBuilder.append(chunk);
                         emitter.send(SseEmitter.event().name("chunk").data(chunk));
                     } catch (IOException e) {
                         log.error("发送SSE消息失败", e);
                     }
+                }, sources -> {
+                    sourcesHolder[0] = sources;
                 });
 
                 long endTime = System.currentTimeMillis();
@@ -71,9 +92,14 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 history.setKbId(kbId);
                 history.setQuestion(question);
                 history.setAnswer(answer);
-                history.setModelUsed(kb.getLlmModel());
+                history.setModelUsed(model);
                 history.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
                 history.setCreateTime(DateUtil.getCurrentTime());
+                
+                if (sourcesHolder[0] != null && !sourcesHolder[0].isEmpty()) {
+                    history.setSources(JSON.toJSONString(sourcesHolder[0]));
+                }
+                
                 chatHistoryService.save(history);
 
                 baseMapper.incrementMessageCount(sessionId);

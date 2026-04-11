@@ -325,43 +325,173 @@ public class RAGFlowApiClient {
         }
     }
 
-    public void chat(String kbId, String question, Consumer<String> chunkConsumer) {
-        String url = getRagflowUrl() + "/api/v1/chat/completion";
+    public String createChatAssistant(String name, String datasetId) {
+        return createChatAssistant(name, datasetId, null, null);
+    }
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        String ragflowApiKey = getRagflowApiKey();
-        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
-            headers.setBearerAuth(ragflowApiKey);
-        }
+    public String createChatAssistant(String name, String datasetId, String llmModel, String promptTemplate) {
+        String url = getRagflowUrl() + "/api/v1/chats";
 
         Map<String, Object> body = new HashMap<>();
-        body.put("kb_id", kbId);
-        body.put("question", question);
-        body.put("stream", true);
+        body.put("name", name);
+        body.put("dataset_ids", Collections.singletonList(datasetId));
+        
+        if (llmModel != null && !llmModel.isEmpty()) {
+            body.put("llm", llmModel);
+        }
+        
+        if (promptTemplate != null && !promptTemplate.isEmpty()) {
+            body.put("prompt", promptTemplate);
+        }
 
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    String chatId = data.getString("id");
+                    log.info("创建RAGFlow Chat Assistant成功: name={}, chatId={}, datasetId={}", name, chatId, datasetId);
+                    return chatId;
+                }
+            }
+            log.error("创建RAGFlow Chat Assistant失败: name={}, datasetId={}, response={}", name, datasetId, response.getBody());
+            throw new RuntimeException("创建RAGFlow Chat Assistant失败: " + response.getBody());
+        } catch (Exception e) {
+            log.error("创建RAGFlow Chat Assistant异常: name={}, datasetId={}", name, datasetId, e);
+            throw new RuntimeException("创建RAGFlow Chat Assistant异常: " + e.getMessage(), e);
+        }
+    }
+
+    public boolean updateChatAssistant(String chatId, Map<String, Object> updates) {
+        String url = getRagflowUrl() + "/api/v1/chats/" + chatId;
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(updates, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("更新RAGFlow Chat Assistant成功: chatId={}", chatId);
+                    return true;
+                }
+            }
+            log.error("更新RAGFlow Chat Assistant失败: chatId={}, response={}", chatId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("更新RAGFlow Chat Assistant异常: chatId={}", chatId, e);
+            return false;
+        }
+    }
+
+    public boolean deleteChatAssistant(String chatId) {
+        String url = getRagflowUrl() + "/api/v1/chats";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("ids", Collections.singletonList(chatId));
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("删除RAGFlow Chat Assistant成功: chatId={}", chatId);
+                    return true;
+                }
+            }
+            log.error("删除RAGFlow Chat Assistant失败: chatId={}, response={}", chatId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("删除RAGFlow Chat Assistant异常: chatId={}", chatId, e);
+            return false;
+        }
+    }
+
+    public void chat(String chatId, String question, Integer topK, String model, Consumer<String> chunkConsumer, Consumer<List<Map<String, Object>>> sourcesConsumer) {
+        String url = getRagflowUrl() + "/api/v1/chats_openai/" + chatId + "/chat/completions";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("messages", Collections.singletonList(
+            new HashMap<String, Object>() {{
+                put("role", "user");
+                put("content", question);
+            }}
+        ));
+        body.put("stream", true);
+        
+        if (topK != null && topK > 0) {
+            body.put("top_k", topK);
+        }
+        
+        if (model != null && !model.isEmpty()) {
+            body.put("model", model);
+        }
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
 
         try {
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
             if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
                 String responseBody = response.getBody();
                 String[] lines = responseBody.split("\n");
+                List<Map<String, Object>> sources = new ArrayList<>();
+                
                 for (String line : lines) {
                     if (line.startsWith("data: ")) {
                         String data = line.substring(6);
                         if (!"[DONE]".equals(data)) {
-                            JSONObject chunk = JSON.parseObject(data);
-                            if (chunk.containsKey("answer")) {
-                                String answer = chunk.getString("answer");
-                                chunkConsumer.accept(answer);
+                            try {
+                                JSONObject chunk = JSON.parseObject(data);
+                                
+                                if (chunk.containsKey("choices")) {
+                                    JSONArray choices = chunk.getJSONArray("choices");
+                                    if (choices != null && !choices.isEmpty()) {
+                                        JSONObject choice = choices.getJSONObject(0);
+                                        JSONObject delta = choice.getJSONObject("delta");
+                                        if (delta != null && delta.containsKey("content")) {
+                                            String content = delta.getString("content");
+                                            if (content != null && !content.isEmpty()) {
+                                                chunkConsumer.accept(content);
+                                            }
+                                        }
+                                    }
+                                }
+                                
+                                if (chunk.containsKey("reference")) {
+                                    JSONObject reference = chunk.getJSONObject("reference");
+                                    if (reference != null && reference.containsKey("chunks")) {
+                                        JSONArray chunks = reference.getJSONArray("chunks");
+                                        if (chunks != null) {
+                                            for (int i = 0; i < chunks.size(); i++) {
+                                                JSONObject chunk = chunks.getJSONObject(i);
+                                                Map<String, Object> source = new HashMap<>();
+                                                source.put("content", chunk.getString("content"));
+                                                source.put("documentId", chunk.getString("document_id"));
+                                                source.put("documentName", chunk.getString("document_keyword"));
+                                                source.put("similarity", chunk.getDouble("similarity"));
+                                                sources.add(source);
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (Exception e) {
+                                log.warn("解析SSE数据失败: {}", data, e);
                             }
                         }
                     }
                 }
+                
+                if (!sources.isEmpty() && sourcesConsumer != null) {
+                    sourcesConsumer.accept(sources);
+                }
             }
         } catch (Exception e) {
-            log.error("RAGFlow聊天请求异常: kbId={}, question={}", kbId, question, e);
+            log.error("RAGFlow聊天请求异常: chatId={}, question={}", chatId, question, e);
             throw new RuntimeException("RAGFlow聊天请求异常: " + e.getMessage(), e);
         }
     }

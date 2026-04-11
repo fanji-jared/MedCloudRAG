@@ -98,9 +98,25 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         
         kb.setRagflowDatasetId(ragflowDatasetId);
+        
+        String ragflowChatId = ragflowApiClient.createChatAssistant(
+            kb.getName() + "-assistant",
+            ragflowDatasetId,
+            kb.getLlmModel(),
+            kb.getPromptTemplate()
+        );
+        
+        if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+            kb.setRagflowChatId(ragflowChatId);
+            log.info("创建RAGFlow Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+        } else {
+            log.warn("创建RAGFlow Chat Assistant失败，但不影响知识库创建: kbId={}", kb.getKbId());
+        }
+        
         save(kb);
         
-        log.info("创建知识库成功: kbId={}, ragflowDatasetId={}, embeddingModel={}", kb.getKbId(), ragflowDatasetId, kb.getEmbeddingModel());
+        log.info("创建知识库成功: kbId={}, ragflowDatasetId={}, ragflowChatId={}, embeddingModel={}", 
+            kb.getKbId(), ragflowDatasetId, ragflowChatId, kb.getEmbeddingModel());
         
         return kb;
     }
@@ -176,6 +192,37 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             }
         }
 
+        boolean needUpdateChatAssistant = false;
+        Map<String, Object> chatUpdates = new HashMap<>();
+        
+        if (updates.getLlmModel() != null && !updates.getLlmModel().equals(existing.getLlmModel())) {
+            chatUpdates.put("llm", updates.getLlmModel());
+            needUpdateChatAssistant = true;
+        }
+        
+        if (updates.getPromptTemplate() != null && !updates.getPromptTemplate().equals(existing.getPromptTemplate())) {
+            chatUpdates.put("prompt", updates.getPromptTemplate());
+            needUpdateChatAssistant = true;
+        }
+        
+        if (updates.getName() != null && !updates.getName().equals(existing.getName())) {
+            chatUpdates.put("name", updates.getName() + "-assistant");
+            needUpdateChatAssistant = true;
+        }
+        
+        if (needUpdateChatAssistant && existing.getRagflowChatId() != null) {
+            try {
+                boolean success = ragflowApiClient.updateChatAssistant(existing.getRagflowChatId(), chatUpdates);
+                if (success) {
+                    log.info("同步更新RAGFlow Chat Assistant成功: kbId={}, chatId={}", kbId, existing.getRagflowChatId());
+                } else {
+                    log.warn("同步更新RAGFlow Chat Assistant失败: kbId={}, chatId={}", kbId, existing.getRagflowChatId());
+                }
+            } catch (Exception e) {
+                log.error("同步更新RAGFlow Chat Assistant异常: kbId={}", kbId, e);
+            }
+        }
+
         existing.setUpdateTime(DateUtil.getCurrentTime());
         updateById(existing);
 
@@ -185,16 +232,31 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     @Transactional
     public void deleteKnowledgeBase(String kbId) {
         KnowledgeBase kb = getById(kbId);
-        if (kb != null && kb.getRagflowDatasetId() != null) {
-            try {
-                boolean deleted = ragflowApiClient.deleteDataset(kb.getRagflowDatasetId());
-                if (deleted) {
-                    log.info("删除RAGFlow知识库成功: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
-                } else {
-                    log.warn("删除RAGFlow知识库返回失败: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
+        if (kb != null) {
+            if (kb.getRagflowChatId() != null) {
+                try {
+                    boolean deleted = ragflowApiClient.deleteChatAssistant(kb.getRagflowChatId());
+                    if (deleted) {
+                        log.info("删除RAGFlow Chat Assistant成功: kbId={}, chatId={}", kbId, kb.getRagflowChatId());
+                    } else {
+                        log.warn("删除RAGFlow Chat Assistant返回失败: kbId={}, chatId={}", kbId, kb.getRagflowChatId());
+                    }
+                } catch (Exception e) {
+                    log.error("删除RAGFlow Chat Assistant异常: {}", e.getMessage(), e);
                 }
-            } catch (Exception e) {
-                log.error("删除RAGFlow知识库异常: {}", e.getMessage(), e);
+            }
+            
+            if (kb.getRagflowDatasetId() != null) {
+                try {
+                    boolean deleted = ragflowApiClient.deleteDataset(kb.getRagflowDatasetId());
+                    if (deleted) {
+                        log.info("删除RAGFlow知识库成功: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
+                    } else {
+                        log.warn("删除RAGFlow知识库返回失败: kbId={}, ragflowDatasetId={}", kbId, kb.getRagflowDatasetId());
+                    }
+                } catch (Exception e) {
+                    log.error("删除RAGFlow知识库异常: {}", e.getMessage(), e);
+                }
             }
         }
         
