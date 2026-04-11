@@ -358,11 +358,15 @@ public class RAGFlowApiClient {
         body.put("dataset_ids", Collections.singletonList(datasetId));
         
         if (llmModel != null && !llmModel.isEmpty()) {
-            body.put("llm", llmModel);
+            Map<String, Object> llm = new HashMap<>();
+            llm.put("model_name", llmModel);
+            body.put("llm", llm);
         }
         
         if (promptTemplate != null && !promptTemplate.isEmpty()) {
-            body.put("prompt", promptTemplate);
+            Map<String, Object> prompt = new HashMap<>();
+            prompt.put("system", promptTemplate);
+            body.put("prompt", prompt);
         }
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
@@ -376,6 +380,11 @@ public class RAGFlowApiClient {
                     String chatId = data.getString("id");
                     log.info("创建RAGFlow Chat Assistant成功: name={}, chatId={}, datasetId={}", name, chatId, datasetId);
                     return chatId;
+                } else {
+                    String message = jsonResponse.getString("message");
+                    log.error("创建RAGFlow Chat Assistant失败: name={}, datasetId={}, code={}, message={}", 
+                        name, datasetId, jsonResponse.getInteger("code"), message);
+                    throw new RuntimeException("创建RAGFlow Chat Assistant失败: " + message);
                 }
             }
             log.error("创建RAGFlow Chat Assistant失败: name={}, datasetId={}, response={}", name, datasetId, response.getBody());
