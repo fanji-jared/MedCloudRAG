@@ -80,6 +80,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 ragflowApiClient.chatCompletions(kb.getRagflowChatId(), question, sessionId)
                     .doOnNext(content -> {
                         try {
+                            log.info("收到RAGFlow响应: {}", content);
                             if (content.startsWith("__ERROR__:")) {
                                 emitter.send(SseEmitter.event().name("error").data(content.substring(10)));
                             } else if (content.startsWith("__SOURCES__:")) {
