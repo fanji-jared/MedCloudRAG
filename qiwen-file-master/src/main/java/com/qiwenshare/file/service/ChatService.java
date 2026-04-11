@@ -77,7 +77,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 StringBuilder answerBuilder = new StringBuilder();
                 StringBuilder sourcesBuilder = new StringBuilder();
                 
-                ragflowApiClient.chatCompletions(kb.getRagflowChatId(), question, sessionId)
+                ragflowApiClient.chatCompletions(kb.getRagflowChatId(), question)
                     .doOnNext(content -> {
                         try {
                             log.info("收到RAGFlow响应: {}", content);

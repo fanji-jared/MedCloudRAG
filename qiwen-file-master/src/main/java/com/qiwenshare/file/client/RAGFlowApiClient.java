@@ -461,16 +461,12 @@ public class RAGFlowApiClient {
         }
     }
 
-    public Flux<String> chatCompletions(String chatId, String question, String sessionId) {
+    public Flux<String> chatCompletions(String chatId, String question) {
         String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/completions";
 
         Map<String, Object> body = new HashMap<>();
         body.put("question", question);
         body.put("stream", true);
-        
-        if (sessionId != null && !sessionId.isEmpty()) {
-            body.put("session_id", sessionId);
-        }
 
         return getWebClient()
             .post()
