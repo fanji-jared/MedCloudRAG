@@ -518,13 +518,28 @@ public class RAGFlowApiClient {
     }
 
     public Flux<String> chatStream(String chatId, String question, Integer topK, String model) {
+        return chatStream(chatId, question, topK, model, null);
+    }
+
+    public Flux<String> chatStream(String chatId, String question, Integer topK, String model, List<Map<String, String>> history) {
+        List<Map<String, Object>> messages = new ArrayList<>();
+        
+        if (history != null && !history.isEmpty()) {
+            for (Map<String, String> msg : history) {
+                messages.add(new HashMap<String, Object>() {{
+                    put("role", msg.get("role"));
+                    put("content", msg.get("content"));
+                }});
+            }
+        }
+        
+        messages.add(new HashMap<String, Object>() {{
+            put("role", "user");
+            put("content", question);
+        }});
+        
         Map<String, Object> body = new HashMap<>();
-        body.put("messages", Collections.singletonList(
-            new HashMap<String, Object>() {{
-                put("role", "user");
-                put("content", question);
-            }}
-        ));
+        body.put("messages", messages);
         body.put("stream", true);
         
         if (topK != null && topK > 0) {

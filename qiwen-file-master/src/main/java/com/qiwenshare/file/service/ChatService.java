@@ -69,10 +69,12 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 String model = kb.getLlmModel() != null ? kb.getLlmModel() : 
                     systemConfigService.getConfigValue("ragflow", "default_llm_model");
                 
+                List<Map<String, String>> history = buildConversationHistory(sessionId, 10);
+                
                 StringBuilder answerBuilder = new StringBuilder();
                 StringBuilder sourcesBuilder = new StringBuilder();
                 
-                ragflowApiClient.chatStream(kb.getRagflowChatId(), question, topK, model)
+                ragflowApiClient.chatStream(kb.getRagflowChatId(), question, topK, model, history)
                     .doOnNext(content -> {
                         try {
                             if (content.startsWith("__ERROR__:")) {
@@ -92,31 +94,31 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             long endTime = System.currentTimeMillis();
                             String answer = answerBuilder.toString();
 
-                            ChatHistory history = new ChatHistory();
-                            history.setSessionId(sessionId);
-                            history.setUserId(userId);
-                            history.setKbId(kbId);
-                            history.setQuestion(question);
-                            history.setAnswer(answer);
-                            history.setModelUsed(model);
-                            history.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
-                            history.setCreateTime(DateUtil.getCurrentTime());
+                            ChatHistory chatHistory = new ChatHistory();
+                            chatHistory.setSessionId(sessionId);
+                            chatHistory.setUserId(userId);
+                            chatHistory.setKbId(kbId);
+                            chatHistory.setQuestion(question);
+                            chatHistory.setAnswer(answer);
+                            chatHistory.setModelUsed(model);
+                            chatHistory.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
+                            chatHistory.setCreateTime(DateUtil.getCurrentTime());
                             
                             if (sourcesBuilder.length() > 0) {
                                 try {
                                     JSONObject reference = JSON.parseObject(sourcesBuilder.toString());
                                     if (reference.containsKey("chunks")) {
-                                        history.setSources(reference.getJSONArray("chunks").toJSONString());
+                                        chatHistory.setSources(reference.getJSONArray("chunks").toJSONString());
                                     }
                                 } catch (Exception e) {
                                     log.warn("解析引用来源失败", e);
                                 }
                             }
                             
-                            chatHistoryService.save(history);
+                            chatHistoryService.save(chatHistory);
                             baseMapper.incrementMessageCount(sessionId);
 
-                            emitter.send(SseEmitter.event().name("done").data(history.getChatId()));
+                            emitter.send(SseEmitter.event().name("done").data(chatHistory.getChatId()));
                             emitter.complete();
                         } catch (Exception e) {
                             log.error("保存聊天记录失败", e);
@@ -151,6 +153,33 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
         });
 
         return emitter;
+    }
+    
+    private List<Map<String, String>> buildConversationHistory(String sessionId, int maxMessages) {
+        List<Map<String, String>> history = new ArrayList<>();
+        
+        try {
+            List<ChatHistory> chatHistories = chatHistoryService.listBySessionId(sessionId);
+            
+            int startIndex = Math.max(0, chatHistories.size() - maxMessages);
+            for (int i = startIndex; i < chatHistories.size(); i++) {
+                ChatHistory chat = chatHistories.get(i);
+                
+                Map<String, String> userMessage = new HashMap<>();
+                userMessage.put("role", "user");
+                userMessage.put("content", chat.getQuestion());
+                history.add(userMessage);
+                
+                Map<String, String> assistantMessage = new HashMap<>();
+                assistantMessage.put("role", "assistant");
+                assistantMessage.put("content", chat.getAnswer());
+                history.add(assistantMessage);
+            }
+        } catch (Exception e) {
+            log.warn("构建对话历史失败: sessionId={}", sessionId, e);
+        }
+        
+        return history;
     }
 
     public ChatSession createSession(String userId, String kbId, String title) {
