@@ -461,6 +461,63 @@ public class RAGFlowApiClient {
         }
     }
 
+    public Flux<String> chatCompletions(String chatId, String question, String sessionId) {
+        String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/completions";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("question", question);
+        body.put("stream", true);
+        
+        if (sessionId != null && !sessionId.isEmpty()) {
+            body.put("session_id", sessionId);
+        }
+
+        return getWebClient()
+            .post()
+            .uri(url)
+            .bodyValue(body)
+            .retrieve()
+            .bodyToFlux(String.class)
+            .filter(line -> line != null && !line.isEmpty())
+            .map(line -> {
+                if (line.startsWith("data: ")) {
+                    return line.substring(6);
+                }
+                return line;
+            })
+            .filter(data -> !"[DONE]".equals(data))
+            .flatMap(data -> {
+                try {
+                    JSONObject chunk = JSON.parseObject(data);
+                    StringBuilder result = new StringBuilder();
+                    
+                    if (chunk.containsKey("data")) {
+                        JSONObject dataObj = chunk.getJSONObject("data");
+                        
+                        if (dataObj.containsKey("answer")) {
+                            String answer = dataObj.getString("answer");
+                            if (answer != null && !answer.isEmpty()) {
+                                result.append(answer);
+                            }
+                        }
+                        
+                        if (dataObj.containsKey("reference")) {
+                            result.append("\n__SOURCES__:")
+                                  .append(dataObj.getJSONObject("reference").toJSONString());
+                        }
+                    }
+                    
+                    return Flux.just(result.toString());
+                } catch (Exception e) {
+                    log.warn("解析SSE数据失败: {}", data, e);
+                    return Flux.empty();
+                }
+            })
+            .filter(content -> !content.isEmpty())
+            .doOnError(e -> log.error("RAGFlow聊天请求异常: chatId={}, question={}", chatId, question, e))
+            .onErrorResume(e -> Flux.just("__ERROR__:" + e.getMessage()));
+    }
+
     public void chat(String chatId, String question, Integer topK, String model, Consumer<String> chunkConsumer, Consumer<List<Map<String, Object>>> sourcesConsumer) {
         String url = getRagflowUrl() + "/api/v1/chats_openai/" + chatId + "/chat/completions";
 

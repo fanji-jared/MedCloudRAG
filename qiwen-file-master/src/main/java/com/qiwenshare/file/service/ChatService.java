@@ -77,7 +77,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 StringBuilder answerBuilder = new StringBuilder();
                 StringBuilder sourcesBuilder = new StringBuilder();
                 
-                ragflowApiClient.chatStream(kb.getRagflowChatId(), question, topK, model, history)
+                ragflowApiClient.chatCompletions(kb.getRagflowChatId(), question, sessionId)
                     .doOnNext(content -> {
                         try {
                             if (content.startsWith("__ERROR__:")) {
