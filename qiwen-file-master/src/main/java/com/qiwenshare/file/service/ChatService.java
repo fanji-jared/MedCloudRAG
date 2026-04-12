@@ -44,7 +44,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public SseEmitter chat(String sessionId, String kbId, String question, String userId) {
-        SseEmitter emitter = new SseEmitter(60000L);
+        SseEmitter emitter = new SseEmitter(120000L);
 
         executor.execute(() -> {
             try {
@@ -65,35 +65,55 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     return;
                 }
 
-                Integer topK = kb.getTopK() != null ? kb.getTopK() : 
-                    Integer.parseInt(systemConfigService.getConfigValue("ragflow", "default_top_k") != null ? 
-                        systemConfigService.getConfigValue("ragflow", "default_top_k") : "5");
-                
-                String model = kb.getLlmModel() != null ? kb.getLlmModel() : 
+                ChatSession session = baseMapper.selectById(sessionId);
+                String ragflowSessionId = null;
+                if (session != null) {
+                    ragflowSessionId = session.getRagflowSessionId();
+                }
+
+                if (ragflowSessionId == null || ragflowSessionId.isEmpty()) {
+                    try {
+                        ragflowSessionId = ragflowApiClient.createRagflowSession(kb.getRagflowChatId());
+                        if (session != null) {
+                            session.setRagflowSessionId(ragflowSessionId);
+                            baseMapper.updateById(session);
+                        }
+                        log.info("为会话创建RAGFlow Session: sessionId={}, ragflowSessionId={}", sessionId, ragflowSessionId);
+                    } catch (Exception e) {
+                        log.error("创建RAGFlow Session失败: sessionId={}", sessionId, e);
+                        emitter.send(SseEmitter.event().name("error").data("创建对话会话失败: " + e.getMessage()));
+                        emitter.complete();
+                        return;
+                    }
+                }
+
+                String model = kb.getLlmModel() != null ? kb.getLlmModel() :
                     systemConfigService.getConfigValue("ragflow", "default_llm_model");
-                
-                List<Map<String, String>> history = buildConversationHistory(sessionId, 10);
-                
+
                 StringBuilder answerBuilder = new StringBuilder();
                 StringBuilder sourcesBuilder = new StringBuilder();
-                
-                ragflowApiClient.chatCompletions(kb.getRagflowChatId(), question)
-                    .doOnNext(content -> {
+                String finalRagflowSessionId = ragflowSessionId;
+
+                ragflowApiClient.chatCompletionsStream(
+                    kb.getRagflowChatId(), question, finalRagflowSessionId,
+                    incrementalAnswer -> {
                         try {
-                            log.info("收到RAGFlow响应: {}", content);
-                            if (content.startsWith("__ERROR__:")) {
-                                emitter.send(SseEmitter.event().name("error").data(content.substring(10)));
-                            } else if (content.startsWith("__SOURCES__:")) {
-                                sourcesBuilder.append(content.substring(12));
-                            } else {
-                                answerBuilder.append(content);
-                                emitter.send(SseEmitter.event().name("chunk").data(content));
-                            }
+                            answerBuilder.append(incrementalAnswer);
+                            emitter.send(SseEmitter.event().name("chunk").data(incrementalAnswer));
                         } catch (IOException e) {
                             log.error("发送SSE消息失败", e);
                         }
-                    })
-                    .doOnComplete(() -> {
+                    },
+                    sources -> sourcesBuilder.append(sources),
+                    error -> {
+                        try {
+                            emitter.send(SseEmitter.event().name("error").data(error));
+                            emitter.complete();
+                        } catch (IOException e) {
+                            log.error("发送错误消息失败", e);
+                        }
+                    },
+                    () -> {
                         try {
                             long endTime = System.currentTimeMillis();
                             String answer = answerBuilder.toString();
@@ -107,7 +127,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             chatHistory.setModelUsed(model);
                             chatHistory.setResponseTime(BigDecimal.valueOf((endTime - startTime) / 1000.0));
                             chatHistory.setCreateTime(DateUtil.getCurrentTime());
-                            
+
                             if (sourcesBuilder.length() > 0) {
                                 try {
                                     JSONObject reference = JSON.parseObject(sourcesBuilder.toString());
@@ -118,7 +138,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                                     log.warn("解析引用来源失败", e);
                                 }
                             }
-                            
+
                             chatHistoryService.save(chatHistory);
                             baseMapper.incrementMessageCount(sessionId);
 
@@ -133,17 +153,8 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                                 log.error("发送错误消息失败", ioException);
                             }
                         }
-                    })
-                    .doOnError(error -> {
-                        log.error("聊天处理失败", error);
-                        try {
-                            emitter.send(SseEmitter.event().name("error").data(error.getMessage()));
-                            emitter.completeWithError(error);
-                        } catch (IOException ioException) {
-                            log.error("发送错误消息失败", ioException);
-                        }
-                    })
-                    .subscribe();
+                    }
+                );
 
             } catch (Exception e) {
                 log.error("聊天处理失败", e);

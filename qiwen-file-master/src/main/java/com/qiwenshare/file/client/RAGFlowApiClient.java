@@ -9,11 +9,12 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Flux;
 
 import javax.annotation.Resource;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -35,28 +36,9 @@ public class RAGFlowApiClient {
 
     private final RestTemplate restTemplate = new RestTemplate();
     private final StringRedisTemplate redisTemplate;
-    private WebClient webClient;
 
     public RAGFlowApiClient(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
-    }
-    
-    private WebClient getWebClient() {
-        if (webClient == null) {
-            String baseUrl = getRagflowUrl();
-            String apiKey = getRagflowApiKey();
-            
-            WebClient.Builder builder = WebClient.builder()
-                .baseUrl(baseUrl)
-                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-            
-            if (apiKey != null && !apiKey.isEmpty()) {
-                builder.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey);
-            }
-            
-            webClient = builder.build();
-        }
-        return webClient;
     }
 
     private String getRagflowUrl() {
@@ -461,76 +443,123 @@ public class RAGFlowApiClient {
         }
     }
 
-    public Flux<String> chatCompletions(String chatId, String question) {
+    public String createRagflowSession(String chatId) {
+        String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/sessions";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", "New session");
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    String sessionId = data.getString("id");
+                    log.info("创建RAGFlow Session成功: chatId={}, sessionId={}", chatId, sessionId);
+                    return sessionId;
+                } else {
+                    log.error("创建RAGFlow Session失败: chatId={}, response={}", chatId, response.getBody());
+                    throw new RuntimeException("创建RAGFlow Session失败: " + jsonResponse.getString("message"));
+                }
+            }
+            log.error("创建RAGFlow Session失败: chatId={}, response={}", chatId, response.getBody());
+            throw new RuntimeException("创建RAGFlow Session失败: " + response.getBody());
+        } catch (Exception e) {
+            if (e instanceof RuntimeException) throw (RuntimeException) e;
+            log.error("创建RAGFlow Session异常: chatId={}", chatId, e);
+            throw new RuntimeException("创建RAGFlow Session异常: " + e.getMessage(), e);
+        }
+    }
+
+    public void chatCompletionsStream(String chatId, String question, String ragflowSessionId,
+                                       Consumer<String> onAnswer, Consumer<String> onSources,
+                                       Consumer<String> onError, Runnable onComplete) {
         String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/completions";
 
         Map<String, Object> body = new HashMap<>();
         body.put("question", question);
         body.put("stream", true);
+        if (ragflowSessionId != null && !ragflowSessionId.isEmpty()) {
+            body.put("session_id", ragflowSessionId);
+        }
 
-        return getWebClient()
-            .post()
-            .uri(url)
-            .bodyValue(body)
-            .retrieve()
-            .bodyToFlux(String.class)
-            .filter(line -> line != null && !line.isEmpty())
-            .map(line -> {
-                if (line.startsWith("data: ")) {
-                    return line.substring(6);
+        try {
+            restTemplate.execute(url, HttpMethod.POST, request -> {
+                request.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                String apiKey = getRagflowApiKey();
+                if (apiKey != null && !apiKey.isEmpty()) {
+                    request.getHeaders().setBearerAuth(apiKey);
                 }
-                return line;
-            })
-            .filter(data -> !"[DONE]".equals(data))
-            .flatMap(data -> {
-                try {
-                    log.info("RAGFlow原始SSE数据: {}", data);
-                    JSONObject chunk = JSON.parseObject(data);
-                    StringBuilder result = new StringBuilder();
-                    
-                    if (chunk.containsKey("data")) {
-                        JSONObject dataObj = chunk.getJSONObject("data");
-                        log.info("RAGFlow data对象: {}", dataObj);
-                        
-                        if (dataObj.containsKey("answer")) {
-                            String answer = dataObj.getString("answer");
-                            if (answer != null && !answer.isEmpty()) {
-                                result.append(answer);
-                                log.info("RAGFlow answer: {}", answer);
+                request.getBody().write(JSON.toJSONBytes(body));
+            }, response -> {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(response.getBody(), StandardCharsets.UTF_8))) {
+                    String line;
+                    String lastAnswer = "";
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.startsWith("data:")) {
+                            continue;
+                        }
+                        String data = line.substring(5).trim();
+                        if (data.isEmpty()) {
+                            continue;
+                        }
+                        try {
+                            JSONObject json = JSON.parseObject(data);
+
+                            if (json.containsKey("code")) {
+                                int code = json.getIntValue("code");
+                                if (code != 0) {
+                                    String message = json.getString("message");
+                                    onError.accept(message != null ? message : "Unknown error");
+                                    continue;
+                                }
                             }
-                        } else if (dataObj.containsKey("session_id")) {
-                            String ragflowSessionId = dataObj.getString("session_id");
-                            log.info("RAGFlow session_id: {} (忽略)", ragflowSessionId);
-                        } else if (dataObj.equals(true) || dataObj.equals(false)) {
-                            log.info("RAGFlow 完成信号: {}", dataObj);
-                        }
-                        
-                        if (dataObj.containsKey("reference") && !dataObj.getJSONObject("reference").isEmpty()) {
-                            result.append("\n__SOURCES__:")
-                                  .append(dataObj.getJSONObject("reference").toJSONString());
-                        }
-                    } else if (chunk.containsKey("code")) {
-                        Integer code = chunk.getInteger("code");
-                        String message = chunk.getString("message");
-                        log.info("RAGFlow code={}, message={}", code, message);
-                        if (code != null && code != 0) {
-                            return Flux.just("__ERROR__:" + message);
+
+                            if (json.containsKey("data")) {
+                                Object dataObj = json.get("data");
+                                if (dataObj instanceof Boolean && (Boolean) dataObj) {
+                                    break;
+                                }
+                                if (dataObj instanceof JSONObject) {
+                                    JSONObject dataJson = (JSONObject) dataObj;
+                                    String answer = dataJson.getString("answer");
+                                    if (answer != null && !answer.isEmpty()) {
+                                        String incremental = answer.startsWith(lastAnswer)
+                                                ? answer.substring(lastAnswer.length())
+                                                : answer;
+                                        lastAnswer = answer;
+                                        if (!incremental.isEmpty()) {
+                                            onAnswer.accept(incremental);
+                                        }
+                                    }
+                                    if (dataJson.containsKey("reference")) {
+                                        JSONObject reference = dataJson.getJSONObject("reference");
+                                        if (reference != null && !reference.isEmpty()
+                                                && reference.containsKey("chunks")) {
+                                            JSONArray chunks = reference.getJSONArray("chunks");
+                                            if (chunks != null && !chunks.isEmpty()) {
+                                                onSources.accept(reference.toJSONString());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.warn("解析SSE数据失败: {}", data, e);
                         }
                     }
-                    
-                    String finalResult = result.toString();
-                    if (!finalResult.isEmpty()) {
-                        log.info("RAGFlow 最终输出: {}", finalResult);
-                    }
-                    return Flux.just(finalResult);
-                } catch (Exception e) {
-                    log.warn("解析SSE数据失败: {}", data, e);
-                    return Flux.empty();
+                    onComplete.run();
                 }
-            })
-            .filter(content -> !content.isEmpty())
-            .doOnError(e -> log.error("RAGFlow聊天请求异常: chatId={}, question={}", chatId, question, e))
-            .onErrorResume(e -> Flux.just("__ERROR__:" + e.getMessage()));
+                return null;
+            });
+        } catch (Exception e) {
+            log.error("RAGFlow聊天请求异常: chatId={}, question={}", chatId, question, e);
+            onError.accept(e.getMessage());
+        }
     }
 
     public void chat(String chatId, String question, Integer topK, String model, Consumer<String> chunkConsumer, Consumer<List<Map<String, Object>>> sourcesConsumer) {
@@ -615,88 +644,6 @@ public class RAGFlowApiClient {
             log.error("RAGFlow聊天请求异常: chatId={}, question={}", chatId, question, e);
             throw new RuntimeException("RAGFlow聊天请求异常: " + e.getMessage(), e);
         }
-    }
-
-    public Flux<String> chatStream(String chatId, String question, Integer topK, String model) {
-        return chatStream(chatId, question, topK, model, null);
-    }
-
-    public Flux<String> chatStream(String chatId, String question, Integer topK, String model, List<Map<String, String>> history) {
-        List<Map<String, Object>> messages = new ArrayList<>();
-        
-        if (history != null && !history.isEmpty()) {
-            for (Map<String, String> msg : history) {
-                messages.add(new HashMap<String, Object>() {{
-                    put("role", msg.get("role"));
-                    put("content", msg.get("content"));
-                }});
-            }
-        }
-        
-        messages.add(new HashMap<String, Object>() {{
-            put("role", "user");
-            put("content", question);
-        }});
-        
-        Map<String, Object> body = new HashMap<>();
-        body.put("messages", messages);
-        body.put("stream", true);
-        
-        if (topK != null && topK > 0) {
-            body.put("top_k", topK);
-        }
-        
-        if (model != null && !model.isEmpty()) {
-            body.put("model", model);
-        }
-
-        return getWebClient()
-            .post()
-            .uri("/api/v1/chats_openai/" + chatId + "/chat/completions")
-            .bodyValue(body)
-            .retrieve()
-            .bodyToFlux(String.class)
-            .filter(line -> line != null && !line.isEmpty())
-            .map(line -> {
-                if (line.startsWith("data: ")) {
-                    return line.substring(6);
-                }
-                return line;
-            })
-            .filter(data -> !"[DONE]".equals(data))
-            .flatMap(data -> {
-                try {
-                    JSONObject chunk = JSON.parseObject(data);
-                    StringBuilder result = new StringBuilder();
-                    
-                    if (chunk.containsKey("choices")) {
-                        JSONArray choices = chunk.getJSONArray("choices");
-                        if (choices != null && !choices.isEmpty()) {
-                            JSONObject choice = choices.getJSONObject(0);
-                            JSONObject delta = choice.getJSONObject("delta");
-                            if (delta != null && delta.containsKey("content")) {
-                                String content = delta.getString("content");
-                                if (content != null && !content.isEmpty()) {
-                                    result.append(content);
-                                }
-                            }
-                        }
-                    }
-                    
-                    if (chunk.containsKey("reference")) {
-                        result.append("\n__SOURCES__:")
-                              .append(chunk.getJSONObject("reference").toJSONString());
-                    }
-                    
-                    return Flux.just(result.toString());
-                } catch (Exception e) {
-                    log.warn("解析SSE数据失败: {}", data, e);
-                    return Flux.empty();
-                }
-            })
-            .filter(content -> !content.isEmpty())
-            .doOnError(e -> log.error("RAGFlow流式聊天请求异常: chatId={}, question={}", chatId, question, e))
-            .onErrorResume(e -> Flux.just("__ERROR__:" + e.getMessage()));
     }
 
     public String createRagflowFolder(String name, String parentId) {

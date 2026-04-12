@@ -31,4 +31,7 @@ public class ChatSession {
 
     @TableField("update_time")
     private String updateTime;
+
+    @TableField("ragflow_session_id")
+    private String ragflowSessionId;
 }
