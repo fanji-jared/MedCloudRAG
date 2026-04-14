@@ -340,8 +340,14 @@ public class RAGFlowApiClient {
         body.put("dataset_ids", Collections.singletonList(datasetId));
         
         if (llmModel != null && !llmModel.isEmpty()) {
+            String modelName = llmModel;
+            int atIndex = modelName.indexOf('@');
+            if (atIndex > 0) {
+                modelName = modelName.substring(0, atIndex);
+                log.info("LLM模型名称去除后缀: 原始={}, 处理后={}", llmModel, modelName);
+            }
             Map<String, Object> llm = new HashMap<>();
-            llm.put("model_name", llmModel);
+            llm.put("model_name", modelName);
             body.put("llm", llm);
         }
         
@@ -477,6 +483,13 @@ public class RAGFlowApiClient {
     public void chatCompletionsStream(String chatId, String question, String ragflowSessionId,
                                        Consumer<String> onAnswer, Consumer<String> onSources,
                                        Consumer<String> onError, Runnable onComplete) {
+        chatCompletionsStream(chatId, question, ragflowSessionId, null, onAnswer, onSources, onError, onComplete);
+    }
+
+    public void chatCompletionsStream(String chatId, String question, String ragflowSessionId,
+                                       Map<String, Object> inferenceParams,
+                                       Consumer<String> onAnswer, Consumer<String> onSources,
+                                       Consumer<String> onError, Runnable onComplete) {
         String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/completions";
 
         Map<String, Object> body = new HashMap<>();
@@ -484,6 +497,18 @@ public class RAGFlowApiClient {
         body.put("stream", true);
         if (ragflowSessionId != null && !ragflowSessionId.isEmpty()) {
             body.put("session_id", ragflowSessionId);
+        }
+
+        if (inferenceParams != null && !inferenceParams.isEmpty()) {
+            if (inferenceParams.containsKey("temperature")) {
+                body.put("temperature", inferenceParams.get("temperature"));
+            }
+            if (inferenceParams.containsKey("top_p")) {
+                body.put("top_p", inferenceParams.get("top_p"));
+            }
+            if (inferenceParams.containsKey("max_tokens")) {
+                body.put("max_tokens", inferenceParams.get("max_tokens"));
+            }
         }
 
         try {
@@ -809,6 +834,185 @@ public class RAGFlowApiClient {
             log.error("获取RAGFlow模型列表失败: modelType={}, response={}", modelType, response.getBody());
         } catch (Exception e) {
             log.error("获取RAGFlow模型列表异常: modelType={}", modelType, e);
+        }
+        return null;
+    }
+
+    public List<String> getAvailableModelsFromOllama(String ollamaUrl) {
+        if (ollamaUrl == null || ollamaUrl.isEmpty()) {
+            ollamaUrl = "http://localhost:11434";
+        }
+        String url = ollamaUrl.replaceAll("/+$", "") + "/api/tags";
+
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                JSONArray models = jsonResponse.getJSONArray("models");
+                List<String> modelNames = new ArrayList<>();
+                if (models != null) {
+                    for (int i = 0; i < models.size(); i++) {
+                        JSONObject model = models.getJSONObject(i);
+                        String name = model.getString("name");
+                        if (name != null && !name.isEmpty()) {
+                            modelNames.add(name);
+                        }
+                    }
+                }
+                log.info("获取Ollama模型列表成功: url={}, models={}", ollamaUrl, modelNames);
+                return modelNames;
+            }
+            log.error("获取Ollama模型列表失败: url={}, response={}", ollamaUrl, response.getBody());
+        } catch (Exception e) {
+            log.error("获取Ollama模型列表异常: url={}", ollamaUrl, e);
+        }
+        return Collections.emptyList();
+    }
+
+    public Map<String, Object> testOllamaConnection(String ollamaUrl, String modelName) {
+        Map<String, Object> result = new HashMap<>();
+        if (ollamaUrl == null || ollamaUrl.isEmpty()) {
+            ollamaUrl = "http://localhost:11434";
+        }
+        String url = ollamaUrl.replaceAll("/+$", "") + "/api/generate";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", modelName);
+        body.put("prompt", "hello");
+        body.put("stream", false);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        long startTime = System.currentTimeMillis();
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            long responseTime = System.currentTimeMillis() - startTime;
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                boolean done = jsonResponse.getBooleanValue("done");
+                if (done) {
+                    result.put("success", true);
+                    result.put("message", "Ollama连接成功");
+                    result.put("responseTime", responseTime);
+                    result.put("model", modelName);
+                    String responseText = jsonResponse.getString("response");
+                    result.put("responsePreview", responseText != null && responseText.length() > 100
+                            ? responseText.substring(0, 100) + "..." : responseText);
+                    log.info("Ollama连接测试成功: url={}, model={}, responseTime={}ms", ollamaUrl, modelName, responseTime);
+                } else {
+                    result.put("success", false);
+                    result.put("message", "Ollama返回异常: done=false");
+                    result.put("responseTime", responseTime);
+                }
+            } else {
+                result.put("success", false);
+                result.put("message", "Ollama返回HTTP状态: " + response.getStatusCode());
+                result.put("responseTime", System.currentTimeMillis() - startTime);
+            }
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "Ollama连接失败: " + e.getMessage());
+            result.put("responseTime", System.currentTimeMillis() - startTime);
+            log.error("Ollama连接测试异常: url={}, model={}", ollamaUrl, modelName, e);
+        }
+        return result;
+    }
+
+    public Map<String, Object> testChatCompletionConnection(String apiUrl, String apiKey, String modelName) {
+        Map<String, Object> result = new HashMap<>();
+        String url;
+        if (apiUrl == null || apiUrl.isEmpty()) {
+            url = "https://api.openai.com/v1/chat/completions";
+        } else {
+            url = apiUrl.replaceAll("/+$", "");
+            if (!url.endsWith("/chat/completions")) {
+                if (url.endsWith("/v1")) {
+                    url += "/chat/completions";
+                } else if (url.endsWith("/v1/")) {
+                    url += "chat/completions";
+                } else {
+                    url += "/v1/chat/completions";
+                }
+            }
+        }
+
+        Map<String, Object> message = new HashMap<>();
+        message.put("role", "user");
+        message.put("content", "hello");
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", modelName);
+        body.put("messages", Collections.singletonList(message));
+        body.put("max_tokens", 10);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (apiKey != null && !apiKey.isEmpty()) {
+            headers.setBearerAuth(apiKey);
+        }
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        long startTime = System.currentTimeMillis();
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            long responseTime = System.currentTimeMillis() - startTime;
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                JSONArray choices = jsonResponse.getJSONArray("choices");
+                if (choices != null && !choices.isEmpty()) {
+                    result.put("success", true);
+                    result.put("message", "连接测试成功");
+                    result.put("responseTime", responseTime);
+                    result.put("model", modelName);
+                    JSONObject firstChoice = choices.getJSONObject(0);
+                    if (firstChoice != null && firstChoice.containsKey("message")) {
+                        String content = firstChoice.getJSONObject("message").getString("content");
+                        result.put("responsePreview", content != null && content.length() > 100
+                                ? content.substring(0, 100) + "..." : content);
+                    }
+                    log.info("Chat Completion连接测试成功: url={}, model={}, responseTime={}ms", url, modelName, responseTime);
+                } else {
+                    result.put("success", false);
+                    result.put("message", "API返回数据格式异常: 缺少choices");
+                    result.put("responseTime", responseTime);
+                }
+            } else {
+                result.put("success", false);
+                result.put("message", "API返回HTTP状态: " + response.getStatusCode());
+                result.put("responseTime", System.currentTimeMillis() - startTime);
+            }
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "连接失败: " + e.getMessage());
+            result.put("responseTime", System.currentTimeMillis() - startTime);
+            log.error("Chat Completion连接测试异常: url={}, model={}", url, modelName, e);
+        }
+        return result;
+    }
+
+    public JSONObject getLlmFactories() {
+        String url = getRagflowUrl() + "/api/v1/llm/factories";
+
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("获取RAGFlow LLM工厂列表成功");
+                    return jsonResponse;
+                }
+            }
+            log.error("获取RAGFlow LLM工厂列表失败: response={}", response.getBody());
+        } catch (Exception e) {
+            log.error("获取RAGFlow LLM工厂列表异常", e);
         }
         return null;
     }

@@ -41,9 +41,16 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
     @Resource
     private SystemConfigService systemConfigService;
 
+    @Resource
+    private KbPermissionService kbPermissionService;
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public SseEmitter chat(String sessionId, String kbId, String question, String userId) {
+        return chat(sessionId, kbId, question, userId, null);
+    }
+
+    public SseEmitter chat(String sessionId, String kbId, String question, String userId, Map<String, Object> inferenceParams) {
         SseEmitter emitter = new SseEmitter(120000L);
 
         executor.execute(() -> {
@@ -55,6 +62,12 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
                 if (kb == null) {
                     emitter.send(SseEmitter.event().name("error").data("知识库不存在"));
+                    emitter.complete();
+                    return;
+                }
+
+                if (!kbPermissionService.canAccessKb(kbId, userId)) {
+                    emitter.send(SseEmitter.event().name("error").data("您没有权限访问该知识库"));
                     emitter.complete();
                     return;
                 }
@@ -94,8 +107,15 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 StringBuilder sourcesBuilder = new StringBuilder();
                 String finalRagflowSessionId = ragflowSessionId;
 
+                Map<String, Object> effectiveInferenceParams = inferenceParams;
+
+                if (effectiveInferenceParams == null || effectiveInferenceParams.isEmpty()) {
+                    effectiveInferenceParams = new HashMap<>();
+                }
+
                 ragflowApiClient.chatCompletionsStream(
                     kb.getRagflowChatId(), question, finalRagflowSessionId,
+                    effectiveInferenceParams,
                     incrementalAnswer -> {
                         try {
                             answerBuilder.append(incrementalAnswer);

@@ -66,8 +66,8 @@
                 </div>
                 <div class="kb-name-info">
                   <span class="kb-name-text">{{ scope.row.name }}</span>
-                  <el-tag v-if="scope.row.isAuthorized" type="warning" size="mini" effect="plain" class="authorized-tag-mini">
-                    <i class="el-icon-share"></i> 授权
+                  <el-tag v-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain" class="authorized-tag-mini">
+                    <i class="el-icon-share"></i> {{ getPermissionBadgeName(scope.row.permission) }}
                   </el-tag>
                 </div>
               </div>
@@ -124,6 +124,25 @@
               {{ formatDate(scope.row.createdTime) }}
             </template>
           </el-table-column>
+          <el-table-column label="权限" width="100" align="center">
+            <template slot-scope="scope">
+              <el-tag v-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain">
+                {{ getPermissionBadgeName(scope.row.permission) }}
+              </el-tag>
+              <el-tag v-else type="" size="mini" effect="plain">所有者</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="100" align="center">
+            <template slot-scope="scope">
+              <el-button
+                v-if="canAuthorize(scope.row)"
+                type="text"
+                size="mini"
+                icon="el-icon-user"
+                @click.stop="openAuthorizationManager(scope.row)"
+              >权限管理</el-button>
+            </template>
+          </el-table-column>
         </el-table>
 
         <div v-if="viewMode === 'grid'" class="kb-grid-list">
@@ -148,13 +167,13 @@
                     {{ kb.name }}
                     <el-tag
                       v-if="kb.isAuthorized"
-                      type="warning"
+                      :type="getPermissionBadgeType(kb.permission)"
                       size="mini"
                       effect="plain"
                       class="authorized-tag"
                     >
                       <i class="el-icon-share"></i>
-                      授权
+                      {{ getPermissionBadgeName(kb.permission) }}
                     </el-tag>
                   </h3>
                   <div class="kb-badges">
@@ -278,6 +297,18 @@
         <el-form-item label="解析模式" prop="parseMode">
           <ParseModeSelect v-model="newKB.parseMode" />
         </el-form-item>
+
+        <el-divider content-position="left">LLM 配置（可选，留空使用系统默认）</el-divider>
+        <el-form-item label="LLM 模型">
+          <el-input v-model="newKB.llmModel" :placeholder="systemDefaults.llmModel ? `默认: ${systemDefaults.llmModel}` : '使用系统默认模型'"></el-input>
+        </el-form-item>
+        <el-form-item label="提示模板">
+          <el-input v-model="newKB.promptTemplate" type="textarea" rows="3" :placeholder="systemDefaults.promptTemplate ? `默认: ${systemDefaults.promptTemplate}` : '使用系统默认提示模板'"></el-input>
+        </el-form-item>
+        <el-form-item label="Top K">
+          <el-input-number v-model="newKB.topK" :min="1" :max="100" :placeholder="systemDefaults.topK || 5"></el-input-number>
+          <span class="form-hint" v-if="systemDefaults.topK">系统默认: {{ systemDefaults.topK }}</span>
+        </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
         <el-button @click="createDialogVisible = false">取消</el-button>
@@ -305,7 +336,7 @@
               </el-tag>
               <el-tag v-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
                 <i class="el-icon-share"></i>
-                由 {{ selectedKB.authorizerName || '未知' }} 授权
+                {{ getPermissionBadgeName(selectedKB.permission) }} - 由 {{ selectedKB.authorizerName || '未知' }} 授权
               </el-tag>
             </div>
           </div>
@@ -619,6 +650,7 @@ import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
 import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
 import FileParseDetailDialog from '@/components/knowledge/FileParseDetailDialog.vue'
 import { fetchRagConfig, getDefaultEmbeddingModels, getDefaultChunkMethods, getDefaultRagConfig } from '@/hooks/useRagConfig'
+import { getKbConfig } from '@/request/chat'
 
 export default {
   name: 'KnowledgeBase',
@@ -653,6 +685,11 @@ export default {
       chunkMethods: getDefaultChunkMethods(),
       ragConfigDefaults: getDefaultRagConfig(),
       ragConfigLoading: false,
+      systemDefaults: {
+        llmModel: '',
+        promptTemplate: '',
+        topK: null
+      },
       contextMenuVisible: false,
       contextMenuLeft: 0,
       contextMenuTop: 0,
@@ -668,7 +705,10 @@ export default {
         parseMode: 'naive',
         embeddingModel: '',
         chunkSize: 512,
-        chunkOverlap: 50
+        chunkOverlap: 50,
+        llmModel: '',
+        promptTemplate: '',
+        topK: null
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -718,6 +758,12 @@ export default {
         }
         this.newKB.chunkSize = this.ragConfigDefaults.chunkSize || 512
         this.newKB.chunkOverlap = this.ragConfigDefaults.chunkOverlap || 50
+
+        if (config.defaults) {
+          this.systemDefaults.llmModel = config.defaults.llmModel || ''
+          this.systemDefaults.promptTemplate = config.defaults.promptTemplate || ''
+          this.systemDefaults.topK = config.defaults.topK || null
+        }
       } catch (e) {
         console.error('加载RAG配置失败:', e)
         this.embeddingModels = getDefaultEmbeddingModels()
@@ -789,6 +835,14 @@ export default {
     getVisibilityName(visibility) {
       const names = { private: '私有', shared: '共享', public: '公开' }
       return names[visibility] || visibility
+    },
+    getPermissionBadgeType(permission) {
+      const types = { query_only: 'info', read: '', full: 'warning', collaborate: 'success' }
+      return types[permission] || 'info'
+    },
+    getPermissionBadgeName(permission) {
+      const names = { query_only: '仅提问', read: '标准访问', full: '完整访问', collaborate: '协作管理' }
+      return names[permission] || permission || '已授权'
     },
     formatSize(bytes) {
       return common.calculateFileSize(bytes || 0)
@@ -921,7 +975,10 @@ export default {
         parseMode: this.ragConfigDefaults.parseMode || 'naive',
         embeddingModel: this.ragConfigDefaults.embeddingModel || '',
         chunkSize: this.ragConfigDefaults.chunkSize || 512,
-        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50
+        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50,
+        llmModel: '',
+        promptTemplate: '',
+        topK: null
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()

@@ -48,7 +48,23 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     private SystemConfigService systemConfigService;
 
     public List<KnowledgeBase> listByUserId(String userId) {
-        return baseMapper.selectByUserId(userId);
+        List<KnowledgeBase> userKbs = baseMapper.selectByUserId(userId);
+        List<KnowledgeBase> publicKbs = baseMapper.selectPublicKnowledgeBases();
+
+        for (KnowledgeBase publicKb : publicKbs) {
+            boolean alreadyIncluded = false;
+            for (KnowledgeBase userKb : userKbs) {
+                if (userKb.getKbId().equals(publicKb.getKbId())) {
+                    alreadyIncluded = true;
+                    break;
+                }
+            }
+            if (!alreadyIncluded) {
+                userKbs.add(publicKb);
+            }
+        }
+
+        return userKbs;
     }
 
     @Transactional
@@ -85,6 +101,13 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kb.setPromptTemplate(defaultPromptTemplate != null && !defaultPromptTemplate.isEmpty() ? defaultPromptTemplate : "根据以下文档内容回答问题：{content}\n问题：{question}\n回答：");
         }
 
+        if (kb.getLlmModel() == null || kb.getLlmModel().isEmpty()) {
+            String defaultLlmModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
+            if (defaultLlmModel != null && !defaultLlmModel.isEmpty()) {
+                kb.setLlmModel(defaultLlmModel);
+            }
+        }
+
         Map<String, Object> parserConfig = buildParserConfig(kb);
         String ragflowDatasetId = ragflowApiClient.createKnowledgeBase(
             kb.getName(),
@@ -99,24 +122,30 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         
         kb.setRagflowDatasetId(ragflowDatasetId);
         
-        String ragflowChatId = ragflowApiClient.createChatAssistant(
-            kb.getName() + "-assistant",
-            ragflowDatasetId,
-            kb.getLlmModel(),
-            kb.getPromptTemplate()
-        );
-        
-        if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
-            kb.setRagflowChatId(ragflowChatId);
-            log.info("创建RAGFlow Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
-        } else {
-            log.warn("创建RAGFlow Chat Assistant失败，但不影响知识库创建: kbId={}", kb.getKbId());
+        try {
+            String ragflowChatId = ragflowApiClient.createChatAssistant(
+                kb.getName() + "-assistant",
+                ragflowDatasetId,
+                kb.getLlmModel(),
+                kb.getPromptTemplate()
+            );
+            
+            if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                kb.setRagflowChatId(ragflowChatId);
+                log.info("创建RAGFlow Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+            } else {
+                kb.setStatus("partial");
+                log.warn("创建RAGFlow Chat Assistant返回空ID，知识库状态设为partial: kbId={}", kb.getKbId());
+            }
+        } catch (Exception e) {
+            kb.setStatus("partial");
+            log.warn("创建RAGFlow Chat Assistant失败，知识库状态设为partial: kbId={}, error={}", kb.getKbId(), e.getMessage());
         }
         
         save(kb);
         
         log.info("创建知识库成功: kbId={}, ragflowDatasetId={}, ragflowChatId={}, embeddingModel={}", 
-            kb.getKbId(), ragflowDatasetId, ragflowChatId, kb.getEmbeddingModel());
+            kb.getKbId(), ragflowDatasetId, kb.getRagflowChatId(), kb.getEmbeddingModel());
         
         return kb;
     }

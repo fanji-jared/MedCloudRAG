@@ -1,7 +1,10 @@
 package com.qiwenshare.file.controller;
 
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.file.client.RAGFlowApiClient;
 import com.qiwenshare.file.domain.ModelConfig;
 import com.qiwenshare.file.service.ModelConfigService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,6 +23,9 @@ public class ModelConfigController {
 
     @Resource
     private ModelConfigService modelConfigService;
+
+    @Resource
+    private RAGFlowApiClient ragFlowApiClient;
 
     @GetMapping("/config")
     @Operation(summary = "获取模型配置")
@@ -121,50 +127,153 @@ public class ModelConfigController {
     @Operation(summary = "测试模型连接")
     public RestResult<Map<String, Object>> testModel(@RequestBody Map<String, String> request) {
         String provider = request.get("provider");
-        String model = request.get("model");
+        String modelName = request.get("modelName");
+        String apiUrl = request.get("apiUrl");
         String apiKey = request.get("apiKey");
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", true);
-        result.put("message", "连接成功");
-        result.put("model", model);
+        if (provider == null || provider.isEmpty()) {
+            return RestResult.fail().message("缺少provider参数");
+        }
+        if (modelName == null || modelName.isEmpty()) {
+            return RestResult.fail().message("缺少modelName参数");
+        }
 
-        return RestResult.success().data(result);
+        Map<String, Object> testResult;
+
+        if ("ollama".equalsIgnoreCase(provider)) {
+            testResult = ragFlowApiClient.testOllamaConnection(apiUrl, modelName);
+        } else {
+            testResult = ragFlowApiClient.testChatCompletionConnection(apiUrl, apiKey, modelName);
+        }
+
+        return RestResult.success().data(testResult);
     }
 
     @GetMapping("/available")
     @Operation(summary = "获取可用模型列表")
-    public RestResult<Map<String, Object>> getAvailableModels() {
+    public RestResult<Map<String, Object>> getAvailableModels(
+            @RequestParam(value = "provider", required = false) String provider,
+            @RequestParam(value = "apiUrl", required = false) String apiUrl) {
         Map<String, Object> result = new HashMap<>();
 
         List<Map<String, Object>> llmModels = new ArrayList<>();
-        
-        Map<String, Object> openaiLlm = new HashMap<>();
-        openaiLlm.put("provider", "openai");
-        openaiLlm.put("models", Arrays.asList("gpt-4", "gpt-4-turbo", "gpt-3.5-turbo"));
-        llmModels.add(openaiLlm);
+        List<Map<String, Object>> embeddingModels = new ArrayList<>();
 
-        Map<String, Object> ollamaLlm = new HashMap<>();
-        ollamaLlm.put("provider", "ollama");
-        ollamaLlm.put("models", Arrays.asList("llama2", "mistral", "qwen"));
-        llmModels.add(ollamaLlm);
+        if ("ollama".equalsIgnoreCase(provider)) {
+            List<String> ollamaModels = ragFlowApiClient.getAvailableModelsFromOllama(apiUrl);
+            Map<String, Object> ollamaLlm = new HashMap<>();
+            ollamaLlm.put("provider", "ollama");
+            ollamaLlm.put("models", ollamaModels);
+            llmModels.add(ollamaLlm);
+
+            Map<String, Object> ollamaEmbedding = new HashMap<>();
+            ollamaEmbedding.put("provider", "ollama");
+            ollamaEmbedding.put("models", ollamaModels);
+            embeddingModels.add(ollamaEmbedding);
+        } else {
+            JSONObject factoriesResponse = ragFlowApiClient.getLlmFactories();
+            if (factoriesResponse != null) {
+                JSONObject data = factoriesResponse.getJSONObject("data");
+                if (data != null) {
+                    for (String factoryName : data.keySet()) {
+                        JSONObject factory = data.getJSONObject(factoryName);
+                        if (factory != null) {
+                            Map<String, Object> factoryEntry = new HashMap<>();
+                            factoryEntry.put("provider", factoryName);
+                            factoryEntry.put("label", factory.getString("name") != null ? factory.getString("name") : factoryName);
+                            JSONArray models = factory.getJSONArray("models");
+                            if (models != null) {
+                                List<String> modelNames = new ArrayList<>();
+                                for (int i = 0; i < models.size(); i++) {
+                                    Object item = models.get(i);
+                                    if (item instanceof String) {
+                                        modelNames.add((String) item);
+                                    } else if (item instanceof JSONObject) {
+                                        String name = ((JSONObject) item).getString("name");
+                                        if (name != null) {
+                                            modelNames.add(name);
+                                        }
+                                    }
+                                }
+                                factoryEntry.put("models", modelNames);
+                            } else {
+                                factoryEntry.put("models", Collections.emptyList());
+                            }
+                            String modelType = factory.getString("model_type");
+                            if ("embedding".equalsIgnoreCase(modelType)) {
+                                embeddingModels.add(factoryEntry);
+                            } else {
+                                llmModels.add(factoryEntry);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (llmModels.isEmpty()) {
+                llmModels.addAll(getFallbackLlmModels());
+            }
+            if (embeddingModels.isEmpty()) {
+                embeddingModels.addAll(getFallbackEmbeddingModels());
+            }
+
+            ModelConfig ollamaConfig = modelConfigService.listByProvider("ollama").stream().findFirst().orElse(null);
+            String ollamaUrl = ollamaConfig != null ? ollamaConfig.getApiUrl() : null;
+            List<String> ollamaModels = ragFlowApiClient.getAvailableModelsFromOllama(ollamaUrl);
+            if (!ollamaModels.isEmpty()) {
+                Map<String, Object> ollamaLlm = new HashMap<>();
+                ollamaLlm.put("provider", "ollama");
+                ollamaLlm.put("label", "Ollama (本地)");
+                ollamaLlm.put("models", ollamaModels);
+                llmModels.add(ollamaLlm);
+
+                Map<String, Object> ollamaEmbedding = new HashMap<>();
+                ollamaEmbedding.put("provider", "ollama");
+                ollamaEmbedding.put("label", "Ollama (本地)");
+                ollamaEmbedding.put("models", ollamaModels);
+                embeddingModels.add(ollamaEmbedding);
+            }
+        }
 
         result.put("llm", llmModels);
-
-        List<Map<String, Object>> embeddingModels = new ArrayList<>();
-        
-        Map<String, Object> openaiEmbedding = new HashMap<>();
-        openaiEmbedding.put("provider", "openai");
-        openaiEmbedding.put("models", Arrays.asList("text-embedding-ada-002", "text-embedding-3-small", "text-embedding-3-large"));
-        embeddingModels.add(openaiEmbedding);
-
-        Map<String, Object> ollamaEmbedding = new HashMap<>();
-        ollamaEmbedding.put("provider", "ollama");
-        ollamaEmbedding.put("models", Arrays.asList("nomic-embed-text", "mxbai-embed-large"));
-        embeddingModels.add(ollamaEmbedding);
-
         result.put("embedding", embeddingModels);
 
         return RestResult.success().data(result);
+    }
+
+    private List<Map<String, Object>> getFallbackLlmModels() {
+        List<Map<String, Object>> fallback = new ArrayList<>();
+
+        Map<String, Object> openai = new HashMap<>();
+        openai.put("provider", "openai");
+        openai.put("label", "OpenAI");
+        openai.put("models", Arrays.asList("gpt-4", "gpt-4-turbo", "gpt-3.5-turbo"));
+        fallback.add(openai);
+
+        Map<String, Object> zhipu = new HashMap<>();
+        zhipu.put("provider", "zhipu");
+        zhipu.put("label", "智谱 AI");
+        zhipu.put("models", Arrays.asList("glm-4", "glm-3-turbo"));
+        fallback.add(zhipu);
+
+        Map<String, Object> aliyun = new HashMap<>();
+        aliyun.put("provider", "aliyun");
+        aliyun.put("label", "阿里通义");
+        aliyun.put("models", Arrays.asList("qwen-max", "qwen-plus", "qwen-turbo"));
+        fallback.add(aliyun);
+
+        return fallback;
+    }
+
+    private List<Map<String, Object>> getFallbackEmbeddingModels() {
+        List<Map<String, Object>> fallback = new ArrayList<>();
+
+        Map<String, Object> openai = new HashMap<>();
+        openai.put("provider", "openai");
+        openai.put("label", "OpenAI");
+        openai.put("models", Arrays.asList("text-embedding-ada-002", "text-embedding-3-small", "text-embedding-3-large"));
+        fallback.add(openai);
+
+        return fallback;
     }
 }

@@ -100,6 +100,22 @@
               </el-button>
               <el-button @click="saveLLMConfig">保存配置</el-button>
             </el-form-item>
+            <el-form-item v-if="testResult">
+              <el-alert
+                :title="testResult.success ? '连接成功' : '连接失败'"
+                :type="testResult.success ? 'success' : 'error'"
+                :description="testResult.message"
+                show-icon
+                :closable="false"
+              >
+                <template v-if="testResult.success">
+                  <div class="test-result-detail">
+                    <span>响应时间: {{ testResult.responseTime }}ms</span>
+                    <span v-if="testResult.responsePreview" style="margin-left: 16px">预览: {{ testResult.responsePreview }}</span>
+                  </div>
+                </template>
+              </el-alert>
+            </el-form-item>
           </el-form>
         </div>
       </el-tab-pane>
@@ -169,6 +185,21 @@
               </el-button>
               <el-button @click="saveEmbeddingConfig">保存配置</el-button>
             </el-form-item>
+            <el-form-item v-if="embeddingTestResult">
+              <el-alert
+                :title="embeddingTestResult.success ? '连接成功' : '连接失败'"
+                :type="embeddingTestResult.success ? 'success' : 'error'"
+                :description="embeddingTestResult.message"
+                show-icon
+                :closable="false"
+              >
+                <template v-if="embeddingTestResult.success">
+                  <div class="test-result-detail">
+                    <span>响应时间: {{ embeddingTestResult.responseTime }}ms</span>
+                  </div>
+                </template>
+              </el-alert>
+            </el-form-item>
           </el-form>
         </div>
       </el-tab-pane>
@@ -213,7 +244,8 @@
 
 <script>
 import modelApi from '@/request/model'
-import { llmProviders, embeddingModels } from '@/data/ragConfig'
+import systemConfigApi from '@/request/systemConfig'
+import { llmProviders as defaultLlmProviders, embeddingModels as defaultEmbeddingModels } from '@/data/ragConfig'
 
 export default {
   name: 'ModelConfig',
@@ -222,8 +254,10 @@ export default {
       activeTab: 'llm',
       testing: false,
       testingEmbedding: false,
-      llmProviders: llmProviders,
-      embeddingModels: embeddingModels,
+      llmProviders: defaultLlmProviders,
+      embeddingModels: defaultEmbeddingModels,
+      testResult: null,
+      embeddingTestResult: null,
       llmConfig: {
         provider: 'openai',
         model: 'gpt-3.5-turbo',
@@ -235,8 +269,10 @@ export default {
         maxTokens: 2048
       },
       embeddingConfig: {
+        provider: 'openai',
         model: 'text-embedding-ada-002',
         apiKey: '',
+        baseUrl: '',
         chunkSize: 512,
         chunkOverlap: 50,
         separator: '\n\n'
@@ -256,6 +292,7 @@ export default {
   },
   created() {
     this.loadConfig()
+    this.loadAvailableModels()
   },
   methods: {
     async loadConfig() {
@@ -285,6 +322,22 @@ export default {
       } catch (e) {
         console.error('加载配置失败:', e)
       }
+      try {
+        const configRes = await systemConfigApi.getSystemConfigByGroup('ragflow')
+        if ((configRes.success || configRes.code === 0 || configRes.code === 200) && configRes.data) {
+          const data = configRes.data
+          if (data.default_llm_model) this.llmConfig.model = data.default_llm_model
+          if (data.default_temperature !== undefined) this.llmConfig.temperature = parseFloat(data.default_temperature)
+          if (data.default_top_p !== undefined) this.llmConfig.topP = parseFloat(data.default_top_p)
+          if (data.default_max_tokens !== undefined) this.llmConfig.maxTokens = parseInt(data.default_max_tokens)
+          if (data.default_top_k !== undefined) this.llmConfig.topK = parseInt(data.default_top_k)
+          if (data.default_embedding_model) this.embeddingConfig.model = data.default_embedding_model
+          if (data.default_chunk_size !== undefined) this.embeddingConfig.chunkSize = parseInt(data.default_chunk_size)
+          if (data.default_prompt_template) this.promptConfig.systemPrompt = data.default_prompt_template
+        }
+      } catch (e) {
+        console.error('加载系统配置失败:', e)
+      }
     },
     
     handleProviderChange() {
@@ -292,23 +345,35 @@ export default {
       if (provider && provider.models.length > 0) {
         this.llmConfig.model = provider.models[0]
       }
+      this.testResult = null
     },
     
     async testLLMConnection() {
-      if (!this.llmConfig.apiKey) {
+      if (this.llmConfig.provider === 'ollama' && !this.llmConfig.baseUrl) {
+        this.$message.warning('请先输入 Ollama API 地址')
+        return
+      }
+      if (this.llmConfig.provider !== 'ollama' && !this.llmConfig.apiKey) {
         this.$message.warning('请先输入 API Key')
         return
       }
       
       this.testing = true
+      this.testResult = null
       try {
         const res = await modelApi.testModelConnection({
           provider: this.llmConfig.provider,
-          model: this.llmConfig.model,
+          modelName: this.llmConfig.model,
+          apiUrl: this.llmConfig.baseUrl,
           apiKey: this.llmConfig.apiKey
         })
-        if ((res.success || res.code === 0 || res.code === 200) && res.data?.success) {
-          this.$message.success('连接测试成功！')
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+          this.testResult = res.data
+          if (res.data.success) {
+            this.$message.success(`连接测试成功！响应时间: ${res.data.responseTime}ms`)
+          } else {
+            this.$message.error(res.data.message || '连接测试失败')
+          }
         } else {
           this.$message.error(res.message || '连接测试失败')
         }
@@ -326,14 +391,21 @@ export default {
       }
       
       this.testingEmbedding = true
+      this.embeddingTestResult = null
       try {
         const res = await modelApi.testModelConnection({
-          provider: 'openai',
-          model: this.embeddingConfig.model,
+          provider: this.embeddingConfig.provider || 'openai',
+          modelName: this.embeddingConfig.model,
+          apiUrl: this.embeddingConfig.baseUrl,
           apiKey: this.embeddingConfig.apiKey
         })
-        if ((res.success || res.code === 0 || res.code === 200) && res.data?.success) {
-          this.$message.success('连接测试成功！')
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+          this.embeddingTestResult = res.data
+          if (res.data.success) {
+            this.$message.success(`连接测试成功！响应时间: ${res.data.responseTime}ms`)
+          } else {
+            this.$message.error(res.data.message || '连接测试失败')
+          }
         } else {
           this.$message.error(res.message || '连接测试失败')
         }
@@ -357,6 +429,13 @@ export default {
           maxTokens: this.llmConfig.maxTokens
         })
         if (res.success || res.code === 0 || res.code === 200) {
+          await this.saveConfigsToBackend([
+            { key: 'default_llm_model', value: this.llmConfig.model, desc: '默认LLM模型' },
+            { key: 'default_temperature', value: String(this.llmConfig.temperature), desc: '默认温度参数' },
+            { key: 'default_top_p', value: String(this.llmConfig.topP), desc: '默认Top-P参数' },
+            { key: 'default_max_tokens', value: String(this.llmConfig.maxTokens), desc: '默认最大Token数' },
+            { key: 'default_top_k', value: String(this.llmConfig.topK), desc: '默认Top-K参数' }
+          ])
           this.$message.success('LLM 配置已保存')
           this.$emit('config-saved', { type: 'llm', config: this.llmConfig })
         } else {
@@ -370,13 +449,18 @@ export default {
     async saveEmbeddingConfig() {
       try {
         const res = await modelApi.saveEmbeddingConfig({
-          provider: 'openai',
+          provider: this.embeddingConfig.provider || 'openai',
           model: this.embeddingConfig.model,
           apiKey: this.embeddingConfig.apiKey,
+          apiUrl: this.embeddingConfig.baseUrl,
           chunkSize: this.embeddingConfig.chunkSize,
           chunkOverlap: this.embeddingConfig.chunkOverlap
         })
         if (res.success || res.code === 0 || res.code === 200) {
+          await this.saveConfigsToBackend([
+            { key: 'default_embedding_model', value: this.embeddingConfig.model, desc: '默认嵌入模型' },
+            { key: 'default_chunk_size', value: String(this.embeddingConfig.chunkSize), desc: '默认分块大小' }
+          ])
           this.$message.success('嵌入模型配置已保存')
           this.$emit('config-saved', { type: 'embedding', config: this.embeddingConfig })
         } else {
@@ -387,12 +471,66 @@ export default {
       }
     },
     
-    savePromptConfig() {
-      localStorage.setItem('promptConfig', JSON.stringify(this.promptConfig))
-      this.$message.success('提示词配置已保存')
-      this.$emit('config-saved', { type: 'prompt', config: this.promptConfig })
+    async savePromptConfig() {
+      try {
+        await this.saveConfigsToBackend([
+          { key: 'default_prompt_template', value: this.promptConfig.systemPrompt, desc: '默认系统提示词模板' }
+        ])
+        this.$message.success('提示词配置已保存')
+        this.$emit('config-saved', { type: 'prompt', config: this.promptConfig })
+      } catch (e) {
+        this.$message.error('保存提示词配置失败')
+      }
     },
     
+    async saveConfigsToBackend(configs) {
+      const promises = configs.map(({ key, value, desc }) =>
+        systemConfigApi.saveSystemConfig({
+          configGroup: 'ragflow',
+          configKey: key,
+          configValue: value,
+          configDesc: desc
+        })
+      )
+      await Promise.all(promises)
+    },
+
+    async loadAvailableModels() {
+      try {
+        const res = await modelApi.getAvailableModels()
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+          if (res.data.llm && res.data.llm.length > 0) {
+            this.llmProviders = res.data.llm.map(item => ({
+              value: item.provider,
+              label: item.label || item.provider,
+              models: item.models || [],
+              icon: item.provider
+            }))
+          }
+          if (res.data.embedding && res.data.embedding.length > 0) {
+            const dynamicEmbeddingModels = []
+            res.data.embedding.forEach(item => {
+              if (item.models && item.models.length > 0) {
+                item.models.forEach(modelName => {
+                  dynamicEmbeddingModels.push({
+                    value: modelName,
+                    label: `${item.label || item.provider} - ${modelName}`,
+                    provider: item.provider,
+                    dimension: 0
+                  })
+                })
+              }
+            })
+            if (dynamicEmbeddingModels.length > 0) {
+              this.embeddingModels = dynamicEmbeddingModels
+            }
+          }
+        }
+      } catch (e) {
+        console.error('加载可用模型列表失败:', e)
+      }
+    },
+
     resetPromptConfig() {
       this.promptConfig = {
         systemPrompt: '你是一个专业的医疗助手，基于提供的医学知识库回答用户问题。',
@@ -440,6 +578,12 @@ export default {
       font-size: 12px;
       color: #909399;
       margin-top: 4px;
+    }
+
+    .test-result-detail {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #606266;
     }
   }
 }

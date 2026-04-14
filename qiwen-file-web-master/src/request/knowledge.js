@@ -33,6 +33,10 @@ export const disableKb = (kbId) => put(`/knowledge/${kbId}/disable`)
 export const batchEnableKb = (kbIds) => put('/knowledge/batch/enable', { kbIds })
 export const batchDisableKb = (kbIds) => put('/knowledge/batch/disable', { kbIds })
 
+export const grantPermission = (data) => post('/knowledge/permission/grant', data)
+export const revokePermission = (kbId, userId) => axiosDelete('/knowledge/permission/revoke', { params: { kbId, userId } })
+export const listPermissions = (kbId) => get('/knowledge/permission/list', { kbId })
+
 export default {
   getKbList,
   getKbDetail,
@@ -62,5 +66,8 @@ export default {
   enableKb,
   disableKb,
   batchEnableKb,
-  batchDisableKb
+  batchDisableKb,
+  grantPermission,
+  revokePermission,
+  listPermissions
 }

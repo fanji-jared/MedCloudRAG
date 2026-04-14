@@ -12,9 +12,15 @@ export const rateAnswer = (chatId, p) => post(`/chat/${chatId}/rating`, p)
 export const updateSessionTitle = (sessionId, p) => put(`/chat/session/${sessionId}/title`, p)
 export const updateSessionPinned = (sessionId, p) => put(`/chat/session/${sessionId}/pinned`, p)
 
+export const getKbConfig = (kbId) => get('/chat/kb-config', { kbId })
+
+export const getAdjustableParams = () => get('/chat/adjustable-params')
+
 export const chatStream = async (params, onChunk, onStart, onError, onComplete) => {
   const token = localStorage.getItem('token')
   const controller = new AbortController()
+  
+  const requestParams = { ...params }
   
   try {
     const response = await fetch(`${baseURL}/chat`, {
@@ -23,7 +29,7 @@ export const chatStream = async (params, onChunk, onStart, onError, onComplete) 
         'Content-Type': 'application/json',
         'token': token
       },
-      body: JSON.stringify(params),
+      body: JSON.stringify(requestParams),
       signal: controller.signal
     })
     
@@ -104,5 +110,7 @@ export default {
   rateAnswer,
   updateSessionTitle,
   updateSessionPinned,
+  getKbConfig,
+  getAdjustableParams,
   chatStream
 }

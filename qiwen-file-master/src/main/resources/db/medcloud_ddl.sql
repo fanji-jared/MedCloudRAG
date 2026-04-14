@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS `knowledge_base` (
   `chunk_size` int(11) DEFAULT '512' COMMENT '分块大小',
   `prompt_template` text DEFAULT NULL COMMENT '提示词模板',
   `ragflow_dataset_id` varchar(32) DEFAULT NULL COMMENT 'RAGFlow数据集ID',
+  `ragflow_chat_id` varchar(64) DEFAULT NULL COMMENT 'RAGFlow Chat Assistant ID',
   `create_time` varchar(25) DEFAULT NULL COMMENT '创建时间',
   `update_time` varchar(25) DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`kb_id`),
@@ -93,6 +94,9 @@ CREATE TABLE IF NOT EXISTS `kb_file_association` (
   `error_message` varchar(500) DEFAULT NULL COMMENT '错误信息',
   `create_time` varchar(25) DEFAULT NULL COMMENT '创建时间',
   `update_time` varchar(25) DEFAULT NULL COMMENT '更新时间',
+  `enabled` tinyint(1) DEFAULT '1' COMMENT '是否启用',
+  `progress` int(11) DEFAULT '0' COMMENT '同步进度',
+  `sync_time` varchar(25) DEFAULT NULL COMMENT '同步时间',
   PRIMARY KEY (`association_id`),
   UNIQUE KEY `uk_kb_file` (`kb_id`, `user_file_id`),
   KEY `idx_kb_id` (`kb_id`),
@@ -123,6 +127,7 @@ CREATE TABLE IF NOT EXISTS `chat_session` (
   `pinned` tinyint(1) DEFAULT '0' COMMENT '是否置顶',
   `create_time` varchar(25) DEFAULT NULL COMMENT '创建时间',
   `update_time` varchar(25) DEFAULT NULL COMMENT '更新时间',
+  `ragflow_session_id` varchar(64) DEFAULT NULL COMMENT 'RAGFlow会话ID',
   PRIMARY KEY (`session_id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_kb_id` (`kb_id`),
@@ -308,7 +313,12 @@ INSERT INTO `system_config` (`config_group`, `config_key`, `config_value`, `conf
 ('feature', 'knowledge_base', 'true', '知识库功能开关', NOW()),
 ('feature', 'smart_qa', 'true', '智能问答功能开关', NOW()),
 ('feature', 'file_summary', 'true', '文件摘要功能开关', NOW()),
-('feature', 'operation_log', 'true', '操作日志功能开关', NOW())
+('feature', 'operation_log', 'true', '操作日志功能开关', NOW()),
+('ragflow', 'default_prompt_template', '你是一个智能医疗助手。请根据知识库内容回答问题。如果知识库中没有相关内容，请如实告知。\n以下是知识库内容：\n{knowledge}\n以上是知识库内容。', '默认提示词模板', NOW()),
+('ragflow', 'default_llm_model', 'deepseek-v3.1:671b-cloud', '默认LLM模型', NOW()),
+('ragflow', 'default_temperature', '0.1', '默认Temperature', NOW()),
+('ragflow', 'default_top_p', '0.3', '默认Top-P', NOW()),
+('ragflow', 'default_max_tokens', '512', '默认最大Token数', NOW())
 ON DUPLICATE KEY UPDATE `config_value` = VALUES(`config_value`), `update_time` = NOW();
 
 -- 3.2 更新现有用户数据

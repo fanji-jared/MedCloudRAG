@@ -6,8 +6,14 @@ import com.qiwenshare.common.result.RestResult;
 import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.KbFileAssociation;
+import com.qiwenshare.file.domain.KbPermission;
 import com.qiwenshare.file.domain.KnowledgeBase;
+import com.qiwenshare.file.domain.dto.AuthorizeRequestDTO;
+import com.qiwenshare.file.domain.dto.KbPermissionDTO;
+import com.qiwenshare.file.domain.user.UserBean;
+import com.qiwenshare.file.service.KbPermissionService;
 import com.qiwenshare.file.service.KnowledgeBaseService;
+import com.qiwenshare.file.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +32,93 @@ public class KnowledgeBaseController {
 
     @Resource
     private KnowledgeBaseService knowledgeBaseService;
+
+    @Resource
+    private KbPermissionService kbPermissionService;
+
+    @Resource
+    private UserService userService;
+
+    @PostMapping("/permission/grant")
+    @Operation(summary = "授予知识库权限")
+    public RestResult<KbPermission> grantPermission(@RequestBody Map<String, String> request) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        String kbId = request.get("kbId");
+        String userId = request.get("userId");
+        String permissionLevel = request.get("permissionLevel");
+
+        if (kbId == null || userId == null || permissionLevel == null) {
+            return RestResult.fail().message("参数不完整");
+        }
+
+        KnowledgeBase kb = knowledgeBaseService.getById(kbId);
+        if (kb == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+
+        if (!kb.getOwnerId().equals(jwtUser.getUserId())) {
+            UserBean currentUser = userService.getById(jwtUser.getUserId());
+            if (currentUser == null || !"admin".equals(currentUser.getRole())) {
+                return RestResult.fail().message("只有知识库所有者或管理员才能授权");
+            }
+        }
+
+        try {
+            AuthorizeRequestDTO authRequest = new AuthorizeRequestDTO();
+            authRequest.setUserId(userId);
+            authRequest.setPermission(permissionLevel);
+            KbPermission permission = kbPermissionService.authorize(kbId, jwtUser.getUserId(), authRequest);
+            return RestResult.success().data(permission);
+        } catch (Exception e) {
+            log.error("授权失败: {}", e.getMessage(), e);
+            return RestResult.fail().message(e.getMessage());
+        }
+    }
+
+    @DeleteMapping("/permission/revoke")
+    @Operation(summary = "撤销知识库权限")
+    public RestResult<Void> revokePermission(@RequestParam String kbId, @RequestParam String userId) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        KnowledgeBase kb = knowledgeBaseService.getById(kbId);
+        if (kb == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+
+        if (!kb.getOwnerId().equals(jwtUser.getUserId())) {
+            UserBean currentUser = userService.getById(jwtUser.getUserId());
+            if (currentUser == null || !"admin".equals(currentUser.getRole())) {
+                return RestResult.fail().message("只有知识库所有者或管理员才能撤销权限");
+            }
+        }
+
+        try {
+            kbPermissionService.revoke(kbId, userId, jwtUser.getUserId());
+            return RestResult.success();
+        } catch (Exception e) {
+            log.error("撤销权限失败: {}", e.getMessage(), e);
+            return RestResult.fail().message(e.getMessage());
+        }
+    }
+
+    @GetMapping("/permission/list")
+    @Operation(summary = "获取知识库权限列表")
+    public RestResult<List<KbPermissionDTO>> listPermissions(@RequestParam String kbId) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        List<KbPermissionDTO> permissions = kbPermissionService.getPermissionsByKbId(kbId);
+        return RestResult.success().data(permissions);
+    }
 
     @GetMapping("/list")
     @Operation(summary = "获取知识库列表")
@@ -67,10 +160,20 @@ public class KnowledgeBaseController {
     @GetMapping("/{kbId}")
     @Operation(summary = "获取知识库详情")
     public RestResult<KnowledgeBase> detail(@PathVariable String kbId) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
         KnowledgeBase kb = knowledgeBaseService.getById(kbId);
         if (kb == null) {
             return RestResult.fail().message("知识库不存在");
         }
+
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
+
         return RestResult.success().data(kb);
     }
 

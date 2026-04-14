@@ -53,4 +53,9 @@ public interface KbPermissionMapper extends BaseMapper<KbPermission> {
             "FROM kb_permission kp " +
             "WHERE kp.kb_id = #{kbId} AND kp.user_id = #{userId}")
     KbPermission selectByKbIdAndUserId(@Param("kbId") String kbId, @Param("userId") String userId);
+
+    @Select("SELECT kb_id FROM kb_permission " +
+            "WHERE user_id = #{userId} " +
+            "AND (expire_time IS NULL OR expire_time > NOW())")
+    List<String> selectAccessibleKbIdsByUserId(@Param("userId") String userId);
 }

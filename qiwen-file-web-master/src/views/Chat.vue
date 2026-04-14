@@ -31,6 +31,15 @@
                 :value="kb.id"
               ></el-option>
             </el-select>
+            <el-button
+              v-if="canAdjustParams"
+              :icon="paramPanelExpanded ? 'el-icon-arrow-up' : 'el-icon-s-tools'"
+              size="small"
+              circle
+              @click="paramPanelExpanded = !paramPanelExpanded"
+              :type="paramPanelExpanded ? 'primary' : 'default'"
+              title="推理参数配置"
+            ></el-button>
           </div>
           <div class="header-right">
             <el-button
@@ -38,6 +47,53 @@
               icon="el-icon-setting"
               @click="goToModelConfig"
             >模型配置</el-button>
+          </div>
+        </div>
+
+        <div v-if="canAdjustParams && paramPanelExpanded" class="param-panel">
+          <div class="param-panel-content">
+            <div class="param-item">
+              <div class="param-label">
+                <span>Temperature</span>
+                <span class="param-value">{{ inferenceParams.temperature }}</span>
+              </div>
+              <el-slider
+                v-model="inferenceParams.temperature"
+                :min="0"
+                :max="2"
+                :step="0.1"
+                :show-tooltip="false"
+                style="width: 100%"
+              ></el-slider>
+            </div>
+            <div class="param-item">
+              <div class="param-label">
+                <span>Top-P</span>
+                <span class="param-value">{{ inferenceParams.top_p }}</span>
+              </div>
+              <el-slider
+                v-model="inferenceParams.top_p"
+                :min="0"
+                :max="1"
+                :step="0.05"
+                :show-tooltip="false"
+                style="width: 100%"
+              ></el-slider>
+            </div>
+            <div class="param-item">
+              <div class="param-label">
+                <span>Max Tokens</span>
+              </div>
+              <el-input-number
+                v-model="inferenceParams.max_tokens"
+                :min="1"
+                :max="4096"
+                :step="1"
+                size="small"
+                style="width: 160px"
+              ></el-input-number>
+            </div>
+            <el-button size="mini" type="text" @click="resetParams" style="align-self: flex-end;">恢复默认</el-button>
           </div>
         </div>
         
@@ -130,6 +186,18 @@ export default {
       streamingContent: '',
       sourceDialogVisible: false,
       selectedSource: null,
+      canAdjustParams: false,
+      paramPanelExpanded: false,
+      inferenceParams: {
+        temperature: 0.7,
+        top_p: 0.9,
+        max_tokens: 2048
+      },
+      defaultInferenceParams: {
+        temperature: 0.7,
+        top_p: 0.9,
+        max_tokens: 2048
+      },
       quickQuestions: [
         '高血压如何诊断？',
         '糖尿病饮食建议',
@@ -144,6 +212,35 @@ export default {
     }
   },
   methods: {
+    async loadAdjustableParams() {
+      try {
+        const res = await chatApi.getAdjustableParams()
+        if (res.success || res.code === 0 || res.code === 200) {
+          const data = res.data
+          this.canAdjustParams = data.canAdjust === true
+          if (data.params && data.params.length > 0) {
+            for (const param of data.params) {
+              if (param.key === 'temperature' && param.default !== undefined) {
+                this.inferenceParams.temperature = param.default
+                this.defaultInferenceParams.temperature = param.default
+              } else if (param.key === 'top_p' && param.default !== undefined) {
+                this.inferenceParams.top_p = param.default
+                this.defaultInferenceParams.top_p = param.default
+              } else if (param.key === 'max_tokens' && param.default !== undefined) {
+                this.inferenceParams.max_tokens = param.default
+                this.defaultInferenceParams.max_tokens = param.default
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.error('加载可调参数失败:', e)
+        this.canAdjustParams = false
+      }
+    },
+    resetParams() {
+      this.inferenceParams = { ...this.defaultInferenceParams }
+    },
     async loadData() {
       try {
         const [kbRes, sessionRes] = await Promise.all([
@@ -337,12 +434,20 @@ export default {
       this.currentMessages.push(aiMessage)
       
       try {
+        const streamParams = {
+          sessionId: this.currentSessionId,
+          question: questionText,
+          kbId: this.selectedKB
+        }
+        if (this.canAdjustParams) {
+          streamParams.inferenceParams = {
+            temperature: this.inferenceParams.temperature,
+            top_p: this.inferenceParams.top_p,
+            max_tokens: this.inferenceParams.max_tokens
+          }
+        }
         await chatApi.chatStream(
-          {
-            sessionId: this.currentSessionId,
-            question: questionText,
-            kbId: this.selectedKB
-          },
+          streamParams,
           (chunk) => {
             aiMessage.content += chunk
             this.streamingContent = aiMessage.content
@@ -405,6 +510,7 @@ export default {
   },
   mounted() {
     this.loadData()
+    this.loadAdjustableParams()
     
     const kbId = this.$route.query.kbId
     if (kbId) {
@@ -461,6 +567,40 @@ export default {
     
     .kb-select {
       width: 200px;
+    }
+  }
+}
+
+.param-panel {
+  padding: 12px 20px;
+  border-bottom: 1px solid #e4e7ed;
+  background-color: #f9fafc;
+  
+  .param-panel-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  
+  .param-item {
+    flex: 1;
+    min-width: 180px;
+    max-width: 280px;
+    
+    .param-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 13px;
+      color: #606266;
+      
+      .param-value {
+        font-weight: 500;
+        color: #409eff;
+        font-size: 12px;
+      }
     }
   }
 }

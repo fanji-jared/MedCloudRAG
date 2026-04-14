@@ -14,9 +14,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -223,5 +225,57 @@ public class KbPermissionService extends ServiceImpl<KbPermissionMapper, KbPermi
             case "collaborate": return "协作管理";
             default: return permission;
         }
+    }
+
+    public List<String> getUserAccessibleKbIds(String userId) {
+        List<String> ownedKbIds = knowledgeBaseMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KnowledgeBase>()
+                        .eq(KnowledgeBase::getOwnerId, userId)
+                        .select(KnowledgeBase::getKbId)
+        ).stream().map(KnowledgeBase::getKbId).collect(Collectors.toList());
+
+        List<String> permittedKbIds = kbPermissionMapper.selectAccessibleKbIdsByUserId(userId);
+        if (permittedKbIds == null) {
+            permittedKbIds = new ArrayList<>();
+        }
+
+        List<String> publicKbIds = knowledgeBaseMapper.selectPublicKnowledgeBases().stream()
+                .map(KnowledgeBase::getKbId).collect(Collectors.toList());
+
+        List<String> allKbIds = new ArrayList<>(ownedKbIds);
+        for (String kbId : permittedKbIds) {
+            if (!allKbIds.contains(kbId)) {
+                allKbIds.add(kbId);
+            }
+        }
+        for (String kbId : publicKbIds) {
+            if (!allKbIds.contains(kbId)) {
+                allKbIds.add(kbId);
+            }
+        }
+
+        return allKbIds;
+    }
+
+    public boolean canAccessKb(String kbId, String userId) {
+        KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+        if (kb == null) {
+            return false;
+        }
+
+        if (kb.getOwnerId() != null && kb.getOwnerId().equals(userId)) {
+            return true;
+        }
+
+        if ("public".equals(kb.getVisibility())) {
+            return true;
+        }
+
+        if ("shared".equals(kb.getVisibility())) {
+            String permission = getPermission(kbId, userId);
+            return permission != null;
+        }
+
+        return false;
     }
 }
