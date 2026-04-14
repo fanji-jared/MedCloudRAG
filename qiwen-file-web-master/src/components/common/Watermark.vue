@@ -286,7 +286,8 @@ export default {
 
 <style scoped>
 .watermark-wrapper {
-  width: 100%;
-  height: 100%;
+  display: inline-block;
+  width: 0;
+  height: 0;
 }
 </style>
