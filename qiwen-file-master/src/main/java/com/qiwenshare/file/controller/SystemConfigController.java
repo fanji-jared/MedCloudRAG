@@ -23,7 +23,7 @@ public class SystemConfigController {
 
     @GetMapping("/group/{group}")
     @Operation(summary = "获取指定分组的所有配置")
-    public RestResult<Map<String, String>> getConfigsByGroup(@PathVariable String group) {
+    public RestResult getConfigsByGroup(@PathVariable String group) {
         try {
             Map<String, String> configs = systemConfigService.getConfigsByGroup(group);
             return RestResult.success().data(configs);
@@ -35,7 +35,7 @@ public class SystemConfigController {
 
     @PostMapping("/save")
     @Operation(summary = "保存或更新配置项")
-    public RestResult<Void> saveConfig(@RequestBody SystemConfig config) {
+    public RestResult saveConfig(@RequestBody SystemConfig config) {
         try {
             String now = DateUtil.getCurrentTime();
             if (config.getCreateTime() == null) {
@@ -52,7 +52,7 @@ public class SystemConfigController {
 
     @GetMapping("/public")
     @Operation(summary = "获取公开配置（非敏感信息，供前端展示）")
-    public RestResult<Map<String, String>> getPublicConfigs() {
+    public RestResult getPublicConfigs() {
         try {
             String[] publicKeys = {
                 "default_llm_model",
@@ -75,7 +75,7 @@ public class SystemConfigController {
             return RestResult.success().data(result);
         } catch (Exception e) {
             log.error("获取公开配置失败", e);
-            return RestResult.fail().message("获取公开配置失败");
+            return RestResult.fail().message("获取公开配置失败: " + e.getMessage());
         }
     }
 }

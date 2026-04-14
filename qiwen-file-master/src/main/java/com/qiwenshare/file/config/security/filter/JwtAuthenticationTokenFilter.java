@@ -40,6 +40,7 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter {
             "/api/share/checkextractioncode",
             "/api/share/checkendtime",
             "/api/admin/watermark/config/public",
+            "/api/admin/system-config/public",
             "/api/param/clientip",
             "/error"
     );

@@ -650,7 +650,6 @@ import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
 import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
 import FileParseDetailDialog from '@/components/knowledge/FileParseDetailDialog.vue'
 import { fetchRagConfig, getDefaultEmbeddingModels, getDefaultChunkMethods, getDefaultRagConfig } from '@/hooks/useRagConfig'
-import { getKbConfig } from '@/request/chat'
 
 export default {
   name: 'KnowledgeBase',

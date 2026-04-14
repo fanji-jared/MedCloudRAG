@@ -32,15 +32,15 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectByUserId(@Param("userId") String userId);
 
-    @Select("SELECT kb_id as kbId, name, description, owner_id as ownerId, visibility, status, " +
+    @Select("SELECT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, kb.visibility, kb.status, " +
             "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as fileCount, " +
             "(SELECT COALESCE(SUM(f.file_size), 0) FROM kb_file_association kfa " +
             "JOIN userfile uf ON kfa.user_file_id = uf.user_file_id " +
             "JOIN file f ON uf.file_id = f.file_id " +
             "WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as totalSize, " +
-            "parse_mode as parseMode, embedding_model as embeddingModel, llm_model as llmModel, " +
-            "top_k as topK, chunk_size as chunkSize, prompt_template as promptTemplate, " +
-            "ragflow_dataset_id as ragflowDatasetId, create_time as createTime, update_time as updateTime " +
-            "FROM knowledge_base WHERE visibility = 'public' AND (status IS NULL OR status != 'disabled') ORDER BY update_time DESC")
+            "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
+            "kb.top_k as topK, kb.chunk_size as chunkSize, kb.prompt_template as promptTemplate, " +
+            "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime " +
+            "FROM knowledge_base kb WHERE kb.visibility = 'public' AND (kb.status IS NULL OR kb.status != 'disabled') ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectPublicKnowledgeBases();
 }
