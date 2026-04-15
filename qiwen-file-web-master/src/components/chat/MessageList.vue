@@ -43,6 +43,10 @@
             <div v-else class="ai-message">
               <div class="markdown-content" v-html="renderMarkdown(message.content)"></div>
               
+              <div v-if="message.isStreaming" class="streaming-indicator">
+                <i class="el-icon-loading"></i> 正在生成...
+              </div>
+              
               <div v-if="message.sources && message.sources.length > 0" class="sources">
                 <div class="sources-title">
                   <i class="el-icon-document"></i>
@@ -109,26 +113,6 @@
         </div>
       </div>
       
-      <div v-if="isStreaming" class="message-item assistant streaming">
-        <div class="message-avatar">
-          <el-avatar :size="36" class="ai-avatar">
-            <i class="el-icon-cpu"></i>
-          </el-avatar>
-        </div>
-        <div class="message-content">
-          <div class="message-header">
-            <span class="role-name">AI 助手</span>
-            <span class="streaming-indicator">
-              <i class="el-icon-loading"></i> 正在生成...
-            </span>
-          </div>
-          <div class="message-body">
-            <div class="ai-message">
-              <div class="markdown-content" v-html="renderMarkdown(streamingContent)"></div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -140,14 +124,6 @@ export default {
     messages: {
       type: Array,
       default: () => []
-    },
-    isStreaming: {
-      type: Boolean,
-      default: false
-    },
-    streamingContent: {
-      type: String,
-      default: ''
     }
   },
   data() {
@@ -161,11 +137,6 @@ export default {
         })
       },
       deep: true
-    },
-    streamingContent() {
-      this.$nextTick(() => {
-        this.scrollToBottom()
-      })
     }
   },
   methods: {
@@ -352,6 +323,16 @@ export default {
                   font-family: 'Consolas', monospace;
                   font-size: 13px;
                 }
+              }
+            }
+            
+            .streaming-indicator {
+              font-size: 12px;
+              color: #409eff;
+              margin-top: 8px;
+              
+              i {
+                margin-right: 4px;
               }
             }
             

@@ -12,10 +12,10 @@ import java.util.List;
 @Mapper
 public interface ChatSessionMapper extends BaseMapper<ChatSession> {
 
-    @Select("SELECT * FROM chat_session WHERE user_id = #{userId} ORDER BY pinned DESC, update_time DESC")
+    @Select("SELECT session_id as sessionId, user_id as userId, kb_id as kbId, title, message_count as messageCount, pinned, create_time as createTime, update_time as updateTime, ragflow_session_id as ragflowSessionId FROM chat_session WHERE user_id = #{userId} ORDER BY pinned DESC, update_time DESC")
     List<ChatSession> selectByUserId(@Param("userId") String userId);
 
-    @Select("SELECT * FROM chat_session WHERE user_id = #{userId} AND kb_id = #{kbId} ORDER BY pinned DESC, update_time DESC")
+    @Select("SELECT session_id as sessionId, user_id as userId, kb_id as kbId, title, message_count as messageCount, pinned, create_time as createTime, update_time as updateTime, ragflow_session_id as ragflowSessionId FROM chat_session WHERE user_id = #{userId} AND kb_id = #{kbId} ORDER BY pinned DESC, update_time DESC")
     List<ChatSession> selectByUserIdAndKbId(@Param("userId") String userId, @Param("kbId") String kbId);
 
     @Update("UPDATE chat_session SET message_count = message_count + 1, update_time = NOW() WHERE session_id = #{sessionId}")

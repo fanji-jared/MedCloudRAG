@@ -688,6 +688,10 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                     association.setChunkCount(docInfo.getInteger("chunk_count"));
                     association.setUpdateTime(DateUtil.getCurrentTime());
                     kbFileAssociationMapper.updateById(association);
+
+                    if ("indexed".equals(newStatus) && (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty())) {
+                        tryAutoCreateChatAssistant(kb);
+                    }
                 }
 
                 return result;
@@ -859,6 +863,34 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         return successCount;
     }
     
+    private void tryAutoCreateChatAssistant(KnowledgeBase kb) {
+        if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+            log.warn("知识库未关联RAGFlow数据集，无法自动创建Chat Assistant: kbId={}", kb.getKbId());
+            return;
+        }
+
+        try {
+            String ragflowChatId = ragflowApiClient.createChatAssistant(
+                kb.getName() + "-assistant",
+                kb.getRagflowDatasetId(),
+                kb.getLlmModel(),
+                kb.getPromptTemplate()
+            );
+
+            if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                kb.setRagflowChatId(ragflowChatId);
+                kb.setStatus("ready");
+                kb.setUpdateTime(DateUtil.getCurrentTime());
+                updateById(kb);
+                log.info("文件解析完成后自动创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+            } else {
+                log.warn("文件解析完成后自动创建Chat Assistant返回空ID: kbId={}", kb.getKbId());
+            }
+        } catch (Exception e) {
+            log.warn("文件解析完成后自动创建Chat Assistant失败，不影响解析流程: kbId={}, error={}", kb.getKbId(), e.getMessage());
+        }
+    }
+
     public String createChatAssistantForExistingKb(KnowledgeBase kb) {
         if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
             throw new RuntimeException("知识库未关联RAGFlow数据集");

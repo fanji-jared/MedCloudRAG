@@ -232,8 +232,13 @@ public class ChatController {
         String kbId = request.get("kbId");
         String title = request.get("title");
 
-        ChatSession chatSession = chatService.createSession(jwtUser.getUserId(), kbId, title);
-        return RestResult.success().data(chatSession);
+        try {
+            ChatSession chatSession = chatService.createSession(jwtUser.getUserId(), kbId, title);
+            return RestResult.success().data(chatSession);
+        } catch (RuntimeException e) {
+            log.warn("创建会话失败: kbId={}, error={}", kbId, e.getMessage());
+            return RestResult.fail().message(e.getMessage());
+        }
     }
 
     @DeleteMapping("/session/{sessionId}")

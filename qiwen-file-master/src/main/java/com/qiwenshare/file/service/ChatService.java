@@ -19,11 +19,13 @@ import javax.annotation.Resource;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -73,9 +75,42 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 }
 
                 if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
-                    emitter.send(SseEmitter.event().name("error").data("知识库未配置Chat Assistant"));
-                    emitter.complete();
-                    return;
+                    if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+                        emitter.send(SseEmitter.event().name("error").data("该知识库尚未同步到RAGFlow，请联系管理员"));
+                        emitter.complete();
+                        return;
+                    }
+
+                    try {
+                        String ragflowChatId = ragflowApiClient.createChatAssistant(
+                            kb.getName() + "-assistant",
+                            kb.getRagflowDatasetId(),
+                            kb.getLlmModel(),
+                            kb.getPromptTemplate()
+                        );
+
+                        if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                            kb.setRagflowChatId(ragflowChatId);
+                            kb.setStatus("ready");
+                            kb.setUpdateTime(DateUtil.getCurrentTime());
+                            knowledgeBaseMapper.updateById(kb);
+                            log.info("问答时自动修复Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                        } else {
+                            emitter.send(SseEmitter.event().name("error").data("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答"));
+                            emitter.complete();
+                            return;
+                        }
+                    } catch (Exception e) {
+                        log.warn("问答时自动修复Chat Assistant失败: kbId={}, error={}", kb.getKbId(), e.getMessage());
+                        String errorMsg = e.getMessage();
+                        if (errorMsg != null && (errorMsg.contains("doesn't own parsed file") || errorMsg.contains("没有已解析的文件"))) {
+                            emitter.send(SseEmitter.event().name("error").data("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答"));
+                        } else {
+                            emitter.send(SseEmitter.event().name("error").data("知识库Chat Assistant创建失败: " + errorMsg));
+                        }
+                        emitter.complete();
+                        return;
+                    }
                 }
 
                 ChatSession session = baseMapper.selectById(sessionId);
@@ -218,6 +253,55 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
     }
 
     public ChatSession createSession(String userId, String kbId, String title) {
+        KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+        if (kb == null) {
+            throw new RuntimeException("知识库不存在");
+        }
+
+        if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
+            if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
+                throw new RuntimeException("该知识库尚未同步到RAGFlow，请联系管理员");
+            }
+
+            try {
+                String ragflowChatId = ragflowApiClient.createChatAssistant(
+                    kb.getName() + "-assistant",
+                    kb.getRagflowDatasetId(),
+                    kb.getLlmModel(),
+                    kb.getPromptTemplate()
+                );
+
+                if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                    kb.setRagflowChatId(ragflowChatId);
+                    kb.setStatus("ready");
+                    kb.setUpdateTime(DateUtil.getCurrentTime());
+                    knowledgeBaseMapper.updateById(kb);
+                    log.info("创建会话时自动创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                } else {
+                    throw new RuntimeException("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答");
+                }
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                log.warn("创建会话时自动创建Chat Assistant失败: kbId={}, error={}", kb.getKbId(), e.getMessage());
+                String errorMsg = e.getMessage();
+                if (errorMsg != null && (errorMsg.contains("doesn't own parsed file") || errorMsg.contains("没有已解析的文件"))) {
+                    throw new RuntimeException("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答");
+                } else {
+                    throw new RuntimeException("知识库Chat Assistant创建失败: " + errorMsg);
+                }
+            }
+        }
+
+        String ragflowSessionId;
+        try {
+            ragflowSessionId = ragflowApiClient.createRagflowSession(kb.getRagflowChatId());
+            log.info("为会话创建RAGFlow Session: ragflowChatId={}, ragflowSessionId={}", kb.getRagflowChatId(), ragflowSessionId);
+        } catch (Exception e) {
+            log.error("创建RAGFlow Session失败: kbId={}, ragflowChatId={}", kb.getKbId(), kb.getRagflowChatId(), e);
+            throw new RuntimeException("创建对话会话失败: " + e.getMessage());
+        }
+
         ChatSession session = new ChatSession();
         session.setUserId(userId);
         session.setKbId(kbId);
@@ -226,6 +310,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
         session.setPinned(false);
         session.setCreateTime(DateUtil.getCurrentTime());
         session.setUpdateTime(DateUtil.getCurrentTime());
+        session.setRagflowSessionId(ragflowSessionId);
         save(session);
         return session;
     }
@@ -247,6 +332,49 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
     }
 
     public void deleteSession(String sessionId) {
-        removeById(sessionId);
+        ChatSession session = baseMapper.selectById(sessionId);
+        if (session == null) {
+            log.warn("删除会话失败：会话不存在, sessionId={}", sessionId);
+            return;
+        }
+
+        try {
+            String ragflowSessionId = session.getRagflowSessionId();
+            String kbId = session.getKbId();
+            if (ragflowSessionId != null && !ragflowSessionId.isEmpty() && kbId != null && !kbId.isEmpty()) {
+                KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+                if (kb != null && kb.getRagflowChatId() != null && !kb.getRagflowChatId().isEmpty()) {
+                    boolean deleted = ragflowApiClient.deleteRagflowSession(
+                            kb.getRagflowChatId(), Collections.singletonList(ragflowSessionId));
+                    if (deleted) {
+                        log.info("删除RAGFlow Session成功: sessionId={}, ragflowSessionId={}", sessionId, ragflowSessionId);
+                    } else {
+                        log.warn("删除RAGFlow Session失败: sessionId={}, ragflowSessionId={}", sessionId, ragflowSessionId);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("删除RAGFlow Session异常: sessionId={}", sessionId, e);
+        }
+
+        try {
+            List<ChatHistory> historyList = chatHistoryService.listBySessionId(sessionId);
+            if (historyList != null && !historyList.isEmpty()) {
+                List<String> historyIds = historyList.stream()
+                        .map(ChatHistory::getChatId)
+                        .collect(Collectors.toList());
+                chatHistoryService.removeByIds(historyIds);
+                log.info("删除会话关联聊天记录: sessionId={}, count={}", sessionId, historyIds.size());
+            }
+        } catch (Exception e) {
+            log.error("删除会话关联聊天记录异常: sessionId={}", sessionId, e);
+        }
+
+        try {
+            removeById(sessionId);
+            log.info("删除会话记录成功: sessionId={}", sessionId);
+        } catch (Exception e) {
+            log.error("删除会话记录异常: sessionId={}", sessionId, e);
+        }
     }
 }

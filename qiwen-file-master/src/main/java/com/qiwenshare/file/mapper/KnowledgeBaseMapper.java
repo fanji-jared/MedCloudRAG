@@ -21,7 +21,7 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as totalSize, " +
             "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
             "kb.top_k as topK, kb.chunk_size as chunkSize, kb.prompt_template as promptTemplate, " +
-            "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime, " +
+            "kb.ragflow_dataset_id as ragflowDatasetId, kb.ragflow_chat_id as ragflowChatId, kb.create_time as createTime, kb.update_time as updateTime, " +
             "CASE WHEN kb.owner_id = #{userId} THEN 0 ELSE 1 END as isAuthorized, " +
             "kp.permission, COALESCE(au.realName, au.username) as authorizerName " +
             "FROM knowledge_base kb " +
@@ -40,7 +40,7 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as totalSize, " +
             "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
             "kb.top_k as topK, kb.chunk_size as chunkSize, kb.prompt_template as promptTemplate, " +
-            "kb.ragflow_dataset_id as ragflowDatasetId, kb.create_time as createTime, kb.update_time as updateTime " +
+            "kb.ragflow_dataset_id as ragflowDatasetId, kb.ragflow_chat_id as ragflowChatId, kb.create_time as createTime, kb.update_time as updateTime " +
             "FROM knowledge_base kb WHERE kb.visibility = 'public' AND (kb.status IS NULL OR kb.status != 'disabled') ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectPublicKnowledgeBases();
 }

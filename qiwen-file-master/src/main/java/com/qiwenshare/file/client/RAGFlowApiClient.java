@@ -449,6 +449,52 @@ public class RAGFlowApiClient {
         }
     }
 
+    public JSONArray listChatAssistants() {
+        String url = getRagflowUrl() + "/api/v1/chats";
+
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONArray data = jsonResponse.getJSONArray("data");
+                    log.info("获取RAGFlow Chat Assistant列表成功: count={}", data != null ? data.size() : 0);
+                    return data;
+                }
+            }
+            log.error("获取RAGFlow Chat Assistant列表失败: response={}", response.getBody());
+        } catch (Exception e) {
+            log.error("获取RAGFlow Chat Assistant列表异常", e);
+        }
+        return null;
+    }
+
+    public JSONObject getChatAssistant(String chatId) {
+        String url = getRagflowUrl() + "/api/v1/chats?id=" + chatId;
+
+        HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONArray data = jsonResponse.getJSONArray("data");
+                    if (data != null && !data.isEmpty()) {
+                        log.info("获取RAGFlow Chat Assistant详情成功: chatId={}", chatId);
+                        return data.getJSONObject(0);
+                    }
+                }
+            }
+            log.error("获取RAGFlow Chat Assistant详情失败: chatId={}, response={}", chatId, response.getBody());
+        } catch (Exception e) {
+            log.error("获取RAGFlow Chat Assistant详情异常: chatId={}", chatId, e);
+        }
+        return null;
+    }
+
     public String createRagflowSession(String chatId) {
         String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/sessions";
 
@@ -477,6 +523,31 @@ public class RAGFlowApiClient {
             if (e instanceof RuntimeException) throw (RuntimeException) e;
             log.error("创建RAGFlow Session异常: chatId={}", chatId, e);
             throw new RuntimeException("创建RAGFlow Session异常: " + e.getMessage(), e);
+        }
+    }
+
+    public boolean deleteRagflowSession(String chatId, List<String> sessionIds) {
+        String url = getRagflowUrl() + "/api/v1/chats/" + chatId + "/sessions";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("ids", sessionIds);
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.DELETE, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("删除RAGFlow Session成功: chatId={}, sessionIds={}", chatId, sessionIds);
+                    return true;
+                }
+            }
+            log.error("删除RAGFlow Session失败: chatId={}, sessionIds={}, response={}", chatId, sessionIds, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("删除RAGFlow Session异常: chatId={}, sessionIds={}", chatId, sessionIds, e);
+            return false;
         }
     }
 

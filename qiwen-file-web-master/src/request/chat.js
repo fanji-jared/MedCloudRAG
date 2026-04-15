@@ -43,6 +43,7 @@ export const chatStream = async (params, onChunk, onStart, onError, onComplete) 
     
     const processStream = async () => {
       let streaming = true
+      let currentEvent = ''
       while (streaming) {
         const { done, value } = await reader.read()
         if (done) {
@@ -56,32 +57,26 @@ export const chatStream = async (params, onChunk, onStart, onError, onComplete) 
         buffer = lines.pop() || ''
         
         for (const line of lines) {
-          if (line.startsWith('event:')) {
-            const eventType = line.substring(6).trim()
-            const dataLine = lines[lines.indexOf(line) + 1]
-            if (dataLine?.startsWith('data:')) {
-              const data = dataLine.substring(5).trim()
-              
-              switch (eventType) {
-                case 'start':
-                  onStart?.(data)
-                  break
-                case 'chunk':
-                  onChunk?.(data)
-                  break
-                case 'done':
-                  onComplete?.(data)
-                  break
-                case 'error':
-                  onError?.(data)
-                  break
-              }
+          const trimmed = line.trim()
+          if (trimmed.startsWith('event:')) {
+            currentEvent = trimmed.substring(6).trim()
+          } else if (trimmed.startsWith('data:')) {
+            const data = trimmed.substring(5).trim()
+            switch (currentEvent) {
+              case 'start':
+                onStart?.(data)
+                break
+              case 'chunk':
+                onChunk?.(data)
+                break
+              case 'done':
+                onComplete?.(data)
+                break
+              case 'error':
+                onError?.(data)
+                break
             }
-          } else if (line.startsWith('data:')) {
-            const data = line.substring(5).trim()
-            if (data && data !== '[DONE]') {
-              onChunk?.(data)
-            }
+            currentEvent = ''
           }
         }
       }
