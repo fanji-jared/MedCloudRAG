@@ -1,40 +1,67 @@
 package com.qiwenshare.file.util;
 
-import com.qiwenshare.common.constant.PlatformEnum;
-import com.qiwenshare.common.util.CollectUtil;
 import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.file.domain.OperationLogBean;
 
 import javax.servlet.http.HttpServletRequest;
 
 public class OperationLogUtil {
 
-    /**
-     * 构造操作日志参数
-     *
-     * @param request   请求
-     * @param isSuccess 操作是否成功（成功/失败）
-     * @param source    操作源模块
-     * @param operation 执行操作
-     * @param detail    详细信息
-     * @return 操作日志参数
-     */
-    public static OperationLogBean getOperationLogObj(HttpServletRequest request, String userId, String isSuccess, String source, String operation, String detail) {
-
-        //用户需要登录才能进行的操作，需要记录操作日志
-        OperationLogBean operationLogBean = new OperationLogBean();
-        operationLogBean.setUserId(userId);
-        operationLogBean.setTime(DateUtil.getCurrentTime());
-        operationLogBean.setTerminal(new CollectUtil().getClientIpAddress(request));
-        operationLogBean.setSource(source);
-        operationLogBean.setResult(isSuccess);
-        operationLogBean.setOperation(operation);
-        operationLogBean.setDetail(detail);
-        operationLogBean.setPlatform(PlatformEnum.PAN.getCode());
-        operationLogBean.setRequestURI(request.getRequestURI());
-        operationLogBean.setRequestMethod(request.getMethod());
-
-        return operationLogBean;
+    public static OperationLogBean getOperationLogObj(HttpServletRequest request, String userId, String status,
+                                                       String module, String operation, String detail) {
+        OperationLogBean log = new OperationLogBean();
+        log.setUserId(userId);
+        log.setCreateTime(DateUtil.getCurrentTime());
+        log.setIpAddress(getClientIpAddress(request));
+        log.setModule(module);
+        log.setOperation(operation);
+        log.setDetails(detail);
+        log.setStatus(status);
+        log.setOperationType(inferOperationType(request.getMethod()));
+        log.setRequestUri(request.getRequestURI());
+        log.setRequestMethod(request.getMethod());
+        log.setUserAgent(request.getHeader("User-Agent"));
+        return log;
     }
 
+    public static OperationLogBean getOperationLogObj(HttpServletRequest request, JwtUser user, String status,
+                                                       String module, String operation, String detail) {
+        OperationLogBean log = getOperationLogObj(request, user != null ? user.getUserId() : null, status, module, operation, detail);
+        if (user != null) {
+            log.setUsername(user.getUsername());
+        }
+        return log;
+    }
+
+    private static String getClientIpAddress(HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("WL-Proxy-Client-IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getHeader("HTTP_CLIENT_IP");
+        }
+        if (ip == null || ip.isEmpty() || "unknown".equalsIgnoreCase(ip)) {
+            ip = request.getRemoteAddr();
+        }
+        if (ip != null && ip.contains(",")) {
+            ip = ip.split(",")[0].trim();
+        }
+        return ip;
+    }
+
+    private static String inferOperationType(String httpMethod) {
+        if (httpMethod == null) return "QUERY";
+        switch (httpMethod.toUpperCase()) {
+            case "POST": return "CREATE";
+            case "PUT": return "UPDATE";
+            case "DELETE": return "DELETE";
+            case "GET": return "QUERY";
+            default: return "OTHER";
+        }
+    }
 }

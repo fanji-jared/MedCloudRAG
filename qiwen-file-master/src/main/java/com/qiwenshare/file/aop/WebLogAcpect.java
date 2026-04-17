@@ -90,13 +90,13 @@ public class WebLogAcpect {
                 userId = data.getUserId();
             }
             if (isSuccess) {
-
                 operationLogService.insertOperationLog(
-                        OperationLogUtil.getOperationLogObj(request, userId, "成功", module, operation, "操作成功"));
+                        OperationLogUtil.getOperationLogObj(request, sessionUser, "success", module, operation, "操作成功"));
             } else {
                 operationLogService.insertOperationLog(
-                        OperationLogUtil.getOperationLogObj(request, userId, "失败", module, operation, errorMessage));
+                        OperationLogUtil.getOperationLogObj(request, sessionUser, "fail", module, operation, errorMessage));
             }
+
         }
 
 

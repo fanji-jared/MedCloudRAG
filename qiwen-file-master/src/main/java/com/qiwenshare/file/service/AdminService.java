@@ -56,13 +56,14 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         OperationLogBean log = new OperationLogBean();
         log.setUserId(userId);
         log.setOperation(operation);
-        log.setOperationObj(targetName);
-        log.setTerminal(ipAddress);
-        log.setResult(status);
-        log.setDetail(details);
-        log.setTime(DateUtil.getCurrentTime());
-        log.setLogLevel(1);
-        log.setPlatform(3);
+        log.setTargetName(targetName);
+        log.setIpAddress(ipAddress);
+        log.setStatus(status);
+        log.setDetails(details);
+        log.setCreateTime(DateUtil.getCurrentTime());
+        log.setUserAgent(userAgent);
+        log.setDuration(duration);
+        log.setErrorMessage(errorMessage);
         operationLogMapper.insert(log);
     }
 
@@ -75,16 +76,16 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             wrapper.eq(OperationLogBean::getUserId, userId);
         }
         if (operationType != null && !operationType.isEmpty()) {
-            wrapper.eq(OperationLogBean::getOperation, operationType);
+            wrapper.eq(OperationLogBean::getOperationType, operationType);
         }
         if (startTime != null && !startTime.isEmpty()) {
-            wrapper.ge(OperationLogBean::getTime, startTime);
+            wrapper.ge(OperationLogBean::getCreateTime, startTime);
         }
         if (endTime != null && !endTime.isEmpty()) {
-            wrapper.le(OperationLogBean::getTime, endTime);
+            wrapper.le(OperationLogBean::getCreateTime, endTime);
         }
 
-        wrapper.orderByDesc(OperationLogBean::getTime);
+        wrapper.orderByDesc(OperationLogBean::getCreateTime);
         return operationLogMapper.selectPage(page, wrapper);
     }
 

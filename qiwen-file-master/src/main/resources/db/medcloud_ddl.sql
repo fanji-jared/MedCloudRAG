@@ -192,6 +192,8 @@ CREATE TABLE IF NOT EXISTS `operation_log` (
   `duration` int(11) DEFAULT NULL COMMENT '耗时',
   `error_message` varchar(500) DEFAULT NULL COMMENT '错误信息',
   `create_time` varchar(25) DEFAULT NULL COMMENT '创建时间',
+  `request_uri` varchar(500) DEFAULT NULL COMMENT '请求URI',
+  `request_method` varchar(10) DEFAULT NULL COMMENT '请求方法',
   PRIMARY KEY (`log_id`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_operation_type` (`operation_type`),
