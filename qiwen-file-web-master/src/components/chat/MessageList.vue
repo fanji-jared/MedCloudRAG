@@ -59,8 +59,9 @@
                     class="source-item"
                     @click="handleSourceClick(source)"
                   >
-                    <span class="source-name">{{ source.fileName }}</span>
-                    <span class="source-relevance">相关度: {{ (source.relevance * 100).toFixed(0) }}%</span>
+                    <span class="source-name">{{ source.fileName || '未知文件' }}</span>
+                    <span v-if="source.relevance != null && !isNaN(source.relevance)" class="source-relevance">相关度: {{ (source.relevance * 100).toFixed(0) }}%</span>
+                    <span v-else class="source-relevance">暂无相关度</span>
                   </div>
                 </div>
               </div>
@@ -166,7 +167,13 @@ export default {
     },
     
     handleSourceClick(source) {
-      this.$emit('source-click', source)
+      this.$router.push({
+        path: '/',
+        query: {
+          filePath: encodeURIComponent(source.filePath || source.fileName || ''),
+          fileType: '0'
+        }
+      })
     },
     
     handleCopy(content) {

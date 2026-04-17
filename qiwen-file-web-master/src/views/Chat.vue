@@ -4,6 +4,7 @@
       <!-- 左侧会话列表 -->
       <div class="session-sidebar">
         <SessionList
+          ref="sessionList"
           :sessions="filteredSessions"
           :current-session-id="currentSessionId"
           @create="createSession"
@@ -12,6 +13,7 @@
           @rename="renameSession"
           @export="exportSession"
           @pin="pinSession"
+          @delete-kb-sessions="deleteKbSessions"
         />
       </div>
 
@@ -56,53 +58,161 @@
           </div>
         </div>
 
-        <!-- 参数配置面板 -->
-        <div v-if="canAdjustParams && paramPanelExpanded" class="param-panel">
-          <div class="param-panel-content">
-            <div class="param-item">
-              <div class="param-label">
-                <span>Temperature</span>
-                <span class="param-value">{{ inferenceParams.temperature }}</span>
+        <!-- 参数配置面板 - 自由度驱动 -->
+        <transition name="panel-slide">
+          <div v-if="canAdjustParams && paramPanelExpanded" class="param-panel">
+            <div class="param-panel-content">
+              <!-- 自由度选择器 -->
+              <div class="freedom-selector">
+                <div class="freedom-label">
+                  <i class="el-icon-magic-stick"></i>
+                  <span>自由度</span>
+                  <el-tag size="mini" :type="getFreedomTagType(selectedFreedomLevel)" effect="dark">
+                    {{ freedomPresets[selectedFreedomLevel]?.label || '自定义' }}
+                  </el-tag>
+                </div>
+                <el-select
+                  v-model="selectedFreedomLevel"
+                  placeholder="选择自由度级别"
+                  size="small"
+                  class="freedom-select"
+                  @change="onFreedomLevelChange"
+                >
+                  <el-option
+                    v-for="(preset, key) in freedomPresets"
+                    :key="key"
+                    :label="preset.label"
+                    :value="key"
+                  >
+                    <div class="freedom-option">
+                      <span>{{ preset.label }}</span>
+                      <span class="option-desc">{{ getFreedomDescription(key) }}</span>
+                    </div>
+                  </el-option>
+                  <el-option label="自定义" value="custom"></el-option>
+                </el-select>
+
+                <!-- 当前参数预览 -->
+                <div class="current-params-preview">
+                  <div class="preview-item" v-if="selectedFreedomLevel !== 'custom'">
+                    <span class="preview-label">温度</span>
+                    <span class="preview-value">{{ inferenceParams.temperature }}</span>
+                  </div>
+                  <div class="preview-item" v-if="selectedFreedomLevel !== 'custom'">
+                    <span class="preview-label">Top-P</span>
+                    <span class="preview-value">{{ inferenceParams.top_p }}</span>
+                  </div>
+                  <div class="preview-item">
+                    <span class="preview-label">最大Token</span>
+                    <span class="preview-value">{{ inferenceParams.max_tokens }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <el-button
+                size="mini"
+                type="text"
+                @click="resetParams"
+                style="align-self: flex-end;"
+              >恢复默认</el-button>
+            </div>
+          </div>
+        </transition>
+
+        <!-- 自定义参数弹窗 -->
+        <el-dialog
+          title="自定义推理参数"
+          :visible.sync="customParamsDialogVisible"
+          width="520px"
+          custom-class="custom-params-dialog"
+          :close-on-click-modal="false"
+        >
+          <div class="custom-params-content">
+            <div class="custom-param-item">
+              <div class="custom-param-label">
+                <span>温度 (Temperature)</span>
+                <span class="param-value-display">{{ userChatConfig.customParams.temperature }}</span>
               </div>
               <el-slider
-                v-model="inferenceParams.temperature"
+                v-model="userChatConfig.customParams.temperature"
                 :min="0"
                 :max="2"
                 :step="0.1"
                 :show-tooltip="false"
-                style="width: 100%"
+                :format-tooltip="(val) => val.toFixed(1)"
               ></el-slider>
+              <div class="param-hint">值越高，输出越随机；值越低，输出越确定</div>
             </div>
-            <div class="param-item">
-              <div class="param-label">
-                <span>Top-P</span>
-                <span class="param-value">{{ inferenceParams.top_p }}</span>
+
+            <div class="custom-param-item">
+              <div class="custom-param-label">
+                <span>Top P</span>
+                <span class="param-value-display">{{ userChatConfig.customParams.top_p }}</span>
               </div>
               <el-slider
-                v-model="inferenceParams.top_p"
+                v-model="userChatConfig.customParams.top_p"
                 :min="0"
                 :max="1"
                 :step="0.05"
                 :show-tooltip="false"
-                style="width: 100%"
+                :format-tooltip="(val) => val.toFixed(2)"
               ></el-slider>
+              <div class="param-hint">控制采样范围，值越小越保守</div>
             </div>
-            <div class="param-item">
-              <div class="param-label">
-                <span>Max Tokens</span>
+
+            <div class="custom-param-item">
+              <div class="custom-param-label">
+                <span>存在处罚 (Presence Penalty)</span>
+                <span class="param-value-display">{{ userChatConfig.customParams.presence_penalty }}</span>
+              </div>
+              <el-slider
+                v-model="userChatConfig.customParams.presence_penalty"
+                :min="0"
+                :max="2"
+                :step="0.1"
+                :show-tooltip="false"
+                :format-tooltip="(val) => val.toFixed(1)"
+              ></el-slider>
+              <div class="param-hint">惩罚已出现的主题，鼓励新内容</div>
+            </div>
+
+            <div class="custom-param-item">
+              <div class="custom-param-label">
+                <span>频率处罚 (Frequency Penalty)</span>
+                <span class="param-value-display">{{ userChatConfig.customParams.frequency_penalty }}</span>
+              </div>
+              <el-slider
+                v-model="userChatConfig.customParams.frequency_penalty"
+                :min="0"
+                :max="2"
+                :step="0.1"
+                :show-tooltip="false"
+                :format-tooltip="(val) => val.toFixed(1)"
+              ></el-slider>
+              <div class="param-hint">惩罚重复的词语，提高多样性</div>
+            </div>
+
+            <div class="custom-param-item">
+              <div class="custom-param-label">
+                <span>最大 Token 数</span>
               </div>
               <el-input-number
-                v-model="inferenceParams.max_tokens"
+                v-model="userChatConfig.customParams.max_tokens"
                 :min="1"
                 :max="4096"
-                :step="1"
+                :step="64"
                 size="small"
-                style="width: 160px"
+                style="width: 100%"
               ></el-input-number>
+              <div class="param-hint">限制生成文本的最大长度</div>
             </div>
-            <el-button size="mini" type="text" @click="resetParams" style="align-self: flex-end;">恢复默认</el-button>
           </div>
-        </div>
+
+          <span slot="footer" class="dialog-footer">
+            <el-button @click="customParamsDialogVisible = false" size="small">取消</el-button>
+            <el-button type="primary" @click="saveCustomParams" size="small">保存并应用</el-button>
+          </span>
+        </el-dialog>
 
         <!-- 中间内容区域：左右分栏布局 -->
         <div class="chat-content-wrapper">
@@ -191,15 +301,34 @@
     <el-dialog
       title="引用来源"
       :visible.sync="sourceDialogVisible"
-      width="600px"
+      width="650px"
       custom-class="source-dialog"
     >
       <div v-if="selectedSource" class="source-detail">
-        <h4>{{ selectedSource.fileName }}</h4>
-        <p class="source-relevance">相关度: {{ (selectedSource.relevance * 100).toFixed(0) }}%</p>
+        <div class="source-header">
+          <h4>{{ selectedSource.fileName || '未知文件' }}</h4>
+          <el-button
+            type="primary"
+            size="small"
+            icon="el-icon-folder-opened"
+            @click="goToNetDisk(selectedSource)"
+          >查看文件</el-button>
+        </div>
+        <div class="source-meta">
+          <span v-if="selectedSource.relevance != null && !isNaN(selectedSource.relevance)" class="source-relevance">
+            <i class="el-icon-data-analysis"></i> 相关度: {{ (selectedSource.relevance * 100).toFixed(0) }}%
+          </span>
+          <span v-else class="source-relevance">
+            <i class="el-icon-data-analysis"></i> 暂无相关度
+          </span>
+          <span v-if="selectedSource.filePath" class="source-path">
+            <i class="el-icon-location"></i> 文件路径: {{ selectedSource.filePath }}
+          </span>
+        </div>
         <el-divider></el-divider>
-        <div class="source-content">
-          {{ selectedSource.content || '暂无内容预览' }}
+        <div class="source-content-wrapper">
+          <div class="source-content-label">内容预览</div>
+          <div class="source-content">{{ selectedSource.content || '暂无内容预览' }}</div>
         </div>
       </div>
     </el-dialog>
@@ -243,6 +372,23 @@ export default {
         temperature: 0.7,
         top_p: 0.9,
         max_tokens: 2048
+      },
+      freedomPresets: {
+        'precise': { label: '精确', temperature: 0.2, top_p: 0.1, presence_penalty: 0.3, frequency_penalty: 0.3 },
+        'balanced': { label: '平衡', temperature: 0.7, top_p: 0.9, presence_penalty: 0.1, frequency_penalty: 0.1 },
+        'creative': { label: '即兴创作', temperature: 1.2, top_p: 0.95, presence_penalty: 0, frequency_penalty: 0 }
+      },
+      selectedFreedomLevel: 'precise',
+      customParamsDialogVisible: false,
+      userChatConfig: {
+        freedomLevel: 'precise',
+        customParams: {
+          temperature: 0.7,
+          top_p: 0.9,
+          presence_penalty: 0.1,
+          frequency_penalty: 0.1,
+          max_tokens: 2048
+        }
       },
       quickQuestions: [
         '如何诊断和治疗高血压？',
@@ -307,7 +453,91 @@ export default {
       }
     },
     resetParams() {
+      this.selectedFreedomLevel = 'precise'
       this.inferenceParams = { ...this.defaultInferenceParams }
+      this.userChatConfig.freedomLevel = 'precise'
+      this.saveUserChatConfig()
+    },
+    onFreedomLevelChange(level) {
+      if (level === 'custom') {
+        this.openCustomParamsDialog()
+      } else {
+        this.applyFreedomPreset(level)
+        this.userChatConfig.freedomLevel = level
+        this.saveUserChatConfig()
+      }
+    },
+    openCustomParamsDialog() {
+      this.customParamsDialogVisible = true
+    },
+    saveCustomParams() {
+      const custom = this.userChatConfig.customParams
+      this.inferenceParams.temperature = custom.temperature
+      this.inferenceParams.top_p = custom.top_p
+      this.inferenceParams.max_tokens = custom.max_tokens
+      this.selectedFreedomLevel = 'custom'
+      this.userChatConfig.freedomLevel = 'custom'
+      this.customParamsDialogVisible = false
+      this.saveUserChatConfig()
+      this.$message.success('自定义参数已保存并应用')
+    },
+    applyFreedomPreset(level) {
+      const preset = this.freedomPresets[level]
+      if (preset) {
+        this.inferenceParams.temperature = preset.temperature
+        this.inferenceParams.top_p = preset.top_p
+        this.inferenceParams.max_tokens = 2048
+      }
+    },
+    getFreedomTagType(level) {
+      const typeMap = {
+        'precise': '',
+        'balanced': 'success',
+        'creative': 'warning',
+        'custom': 'danger'
+      }
+      return typeMap[level] || 'info'
+    },
+    getFreedomDescription(key) {
+      const descMap = {
+        'precise': '低随机性，适合事实性问答',
+        'balanced': '平衡模式，适合大多数场景',
+        'creative': '高创造性，适合创意写作'
+      }
+      return descMap[key] || ''
+    },
+    loadUserChatConfig() {
+      try {
+        const saved = localStorage.getItem('userChatConfig')
+        if (saved) {
+          const config = JSON.parse(saved)
+          this.userChatConfig = { ...this.userChatConfig, ...config }
+          this.selectedFreedomLevel = config.freedomLevel || 'precise'
+          if (config.customParams) {
+            this.userChatConfig.customParams = { ...this.userChatConfig.customParams, ...config.customParams }
+          }
+          if (this.selectedFreedomLevel !== 'custom') {
+            this.applyFreedomPreset(this.selectedFreedomLevel)
+          } else {
+            const custom = this.userChatConfig.customParams
+            this.inferenceParams.temperature = custom.temperature
+            this.inferenceParams.top_p = custom.top_p
+            this.inferenceParams.max_tokens = custom.max_tokens
+          }
+        } else {
+          this.applyFreedomPreset('precise')
+        }
+      } catch (e) {
+        console.error('加载用户配置失败:', e)
+        this.applyFreedomPreset('precise')
+      }
+    },
+    async saveUserChatConfig() {
+      try {
+        localStorage.setItem('userChatConfig', JSON.stringify(this.userChatConfig))
+      } catch (e) {
+        console.error('保存用户配置失败:', e)
+      }
     },
     async loadData() {
       try {
@@ -407,6 +637,12 @@ export default {
           }
           this.currentSessionId = session.id
           this.$set(this.messages, session.id, [])
+          
+          if (this.$refs.sessionList && session.kbId) {
+            this.$nextTick(() => {
+              this.$refs.sessionList.expandGroup(session.kbId)
+            })
+          }
         }
       } catch (e) {
         this.$message.error('创建对话失败')
@@ -433,6 +669,34 @@ export default {
         this.$message.success('对话已删除')
       } catch (e) {
         this.$message.error('删除失败')
+      }
+    },
+
+    async deleteKbSessions({ kbName, sessions }) { // eslint-disable-line no-unused-vars
+      try {
+        const deletePromises = sessions.map(session =>
+          chatApi.deleteSession(session.id).catch(() => null)
+        )
+        await Promise.all(deletePromises)
+
+        const deletedIds = new Set(sessions.map(s => s.id))
+        this.sessions = this.sessions.filter(s => !deletedIds.has(s.id))
+
+        sessions.forEach(session => {
+          this.$delete(this.messages, session.id)
+        })
+
+        if (deletedIds.has(this.currentSessionId)) {
+          if (this.sessions.length > 0) {
+            this.currentSessionId = this.sessions[0].id
+          } else {
+            this.currentSessionId = ''
+          }
+        }
+
+        this.$message.success(`已删除"${kbName}"下的 ${sessions.length} 个对话`)
+      } catch (e) {
+        this.$message.error('批量删除失败')
       }
     },
 
@@ -599,11 +863,23 @@ export default {
 
     goToModelConfig() {
       this.$router.push('/model-config')
+    },
+
+    goToNetDisk(source) {
+      this.sourceDialogVisible = false
+      this.$router.push({
+        path: '/',
+        query: {
+          filePath: encodeURIComponent(source.filePath || source.fileName || ''),
+          fileType: '0'
+        }
+      })
     }
   },
   mounted() {
     this.loadData()
     this.loadAdjustableParams()
+    this.loadUserChatConfig()
 
     const kbId = this.$route.query.kbId
     if (kbId) {
@@ -705,6 +981,70 @@ export default {
     flex-wrap: wrap;
   }
 
+  .freedom-selector {
+    flex: 1;
+    min-width: 320px;
+    max-width: 600px;
+
+    .freedom-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #303133;
+
+      i {
+        color: #409eff;
+        font-size: 16px;
+      }
+    }
+
+    .freedom-select {
+      width: 200px;
+
+      ::v-deep .el-input__inner {
+        background-color: #fff;
+        border: 1px solid #dcdfe6;
+        font-weight: 500;
+        transition: all 0.2s;
+
+        &:focus {
+          border-color: #409eff;
+          box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.1);
+        }
+      }
+    }
+
+    .current-params-preview {
+      display: flex;
+      gap: 20px;
+      margin-top: 12px;
+      padding: 10px 14px;
+      background-color: #f5f7fa;
+      border-radius: 4px;
+      border: 1px solid #ebeef5;
+
+      .preview-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+
+        .preview-label {
+          font-size: 12px;
+          color: #909399;
+        }
+
+        .preview-value {
+          font-size: 13px;
+          font-weight: 600;
+          color: #409eff;
+        }
+      }
+    }
+  }
+
   .param-item {
     flex: 1;
     min-width: 180px;
@@ -726,6 +1066,20 @@ export default {
       }
     }
   }
+}
+
+.panel-slide-enter-active,
+.panel-slide-leave-active {
+  transition: all 0.3s ease;
+  max-height: 300px;
+  overflow: hidden;
+}
+
+.panel-slide-enter,
+.panel-slide-leave-to {
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-10px);
 }
 
 .chat-content-wrapper {
@@ -938,29 +1292,69 @@ export default {
 }
 
 .source-detail {
-  h4 {
-    margin: 0 0 8px;
-    font-size: 15px;
-    color: #303133;
-    font-weight: 600;
+  .source-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    h4 {
+      margin: 0;
+      font-size: 16px;
+      color: #303133;
+      font-weight: 600;
+      flex: 1;
+      margin-right: 16px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
-  .source-relevance {
-    font-size: 13px;
-    color: #909399;
-    margin: 0;
+  .source-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 12px;
+
+    .source-relevance, .source-path {
+      font-size: 13px;
+      color: #606266;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+
+      i {
+        color: #409eff;
+        font-size: 14px;
+      }
+    }
+
+    .source-path {
+      color: #909399;
+      word-break: break-all;
+    }
   }
 
-  .source-content {
-    font-size: 14px;
-    line-height: 1.7;
-    color: #606266;
-    white-space: pre-wrap;
-    padding: 16px;
-    background-color: #f5f7fa;
-    border-radius: 4px;
-    max-height: 400px;
-    overflow-y: auto;
+  .source-content-wrapper {
+    .source-content-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: #606266;
+      margin-bottom: 8px;
+    }
+
+    .source-content {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #606266;
+      white-space: pre-wrap;
+      padding: 16px;
+      background-color: #f5f7fa;
+      border-radius: 4px;
+      max-height: 400px;
+      overflow-y: auto;
+      border: 1px solid #ebeef5;
+    }
   }
 }
 
@@ -985,6 +1379,102 @@ export default {
 
   .el-dialog__body {
     padding: 20px;
+  }
+}
+
+::v-deep .custom-params-dialog {
+  border-radius: 8px;
+
+  .el-dialog__header {
+    padding: 16px 20px;
+    border-bottom: 1px solid #ebeef5;
+    background-color: #fafafa;
+
+    .el-dialog__title {
+      font-size: 16px;
+      font-weight: 600;
+      color: #303133;
+    }
+  }
+
+  .el-dialog__body {
+    padding: 24px 20px;
+  }
+
+  .el-dialog__footer {
+    padding: 14px 20px;
+    border-top: 1px solid #ebeef5;
+    background-color: #fafafa;
+  }
+}
+
+.freedom-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+
+  .option-desc {
+    font-size: 12px;
+    color: #909399;
+    margin-left: 12px;
+  }
+}
+
+.custom-params-content {
+  .custom-param-item {
+    margin-bottom: 22px;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    .custom-param-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #303133;
+
+      .param-value-display {
+        font-weight: 600;
+        color: #409eff;
+        font-size: 14px;
+        min-width: 40px;
+        text-align: right;
+      }
+    }
+
+    ::v-deep .el-slider__runway {
+      height: 6px;
+      border-radius: 3px;
+    }
+
+    ::v-deep .el-slider__bar {
+      height: 6px;
+      border-radius: 3px;
+      background-color: #409eff;
+    }
+
+    ::v-deep .el-slider__button {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #409eff;
+      transition: all 0.2s;
+    }
+
+    ::v-deep .el-slider__button:hover {
+      transform: scale(1.2);
+    }
+
+    .param-hint {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #909399;
+      line-height: 1.4;
+    }
   }
 }
 </style>

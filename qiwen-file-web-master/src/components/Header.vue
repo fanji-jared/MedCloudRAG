@@ -5,7 +5,7 @@
       @click="$router.push({ name: 'Home' })" />
     <el-menu :default-active="activeIndex" class="top-menu-list"
       mode="horizontal" @select="menuItemClick">
-      <el-menu-item index="File">网盘</el-menu-item>
+      <el-menu-item index="File" v-if="isLogin">网盘</el-menu-item>
       <el-menu-item index="KnowledgeBase" v-if="isLogin">知识库</el-menu-item>
       <el-menu-item index="Chat" v-if="isLogin">智能问答</el-menu-item>
       <el-menu-item index="Admin" v-if="isLogin && isAdmin">系统管理</el-menu-item>

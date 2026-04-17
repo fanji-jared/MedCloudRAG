@@ -207,6 +207,10 @@ export default {
 			this.$emit('update:isPassing', true)
 			this.isMoving = false
 			var handler = this.$refs.handler
+            // 关键修复：将滑块移到最右边
+            handler.style.left = (this.width - this.height) + 'px'
+            // 进度条填满整个宽度（减去半个handler宽度）
+            this.$refs.progressBar.style.width = (this.width - this.height / 2) + 'px'
 			handler.children[0].className = this.successIcon
 			this.$refs.progressBar.style.background = this.completedBg
 			this.$refs.message.style['-webkit-text-fill-color'] = 'unset'

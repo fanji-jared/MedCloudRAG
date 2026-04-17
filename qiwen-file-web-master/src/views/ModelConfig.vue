@@ -4,7 +4,20 @@
       <h2>模型配置</h2>
       <p>配置大语言模型和嵌入模型，用于智能问答和文档处理</p>
     </div>
-    
+
+    <el-alert
+      title="配置优先级说明"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 20px;"
+    >
+      <template slot="default">
+        注意：此页面配置的是系统级全局默认参数。各知识库可在知识库管理中设置独立的对话参数，
+        知识库配置优先级高于此处设置。用户个人配置优先级最高。
+      </template>
+    </el-alert>
+
     <el-tabs v-model="activeTab" class="config-tabs">
       <el-tab-pane label="LLM 模型配置" name="llm">
         <div class="config-section">
