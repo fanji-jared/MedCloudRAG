@@ -43,6 +43,10 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
     RecoveryFileMapper recoveryFileMapper;
     @Resource
     FileDealComp fileDealComp;
+    @Resource
+    com.qiwenshare.file.mapper.KbFileAssociationMapper kbFileAssociationMapper;
+    @Resource
+    com.qiwenshare.file.client.RAGFlowApiClient ragflowApiClient;
 
     public static Executor executor = Executors.newFixedThreadPool(20);
 
@@ -244,7 +248,31 @@ public class UserFileService extends ServiceImpl<UserFileMapper, UserFile> imple
             recoveryFileMapper.insert(recoveryFile);
         }
 
+        cleanupRagflowAssociations(userFileId);
+    }
 
+    private void cleanupRagflowAssociations(String userFileId) {
+        try {
+            List<com.qiwenshare.file.domain.KbFileAssociation> associations =
+                    kbFileAssociationMapper.selectByUserFileId(userFileId);
+            if (associations != null && !associations.isEmpty()) {
+                for (com.qiwenshare.file.domain.KbFileAssociation association : associations) {
+                    if (association.getRagflowDocumentId() != null && !association.getRagflowDocumentId().isEmpty()) {
+                        try {
+                            ragflowApiClient.deleteSyncedDocument(association.getRagflowDocumentId());
+                            log.info("Deleted RAGFlow document: docId={}", association.getRagflowDocumentId());
+                        } catch (Exception e) {
+                            log.warn("Failed to delete RAGFlow document: docId={}, error={}",
+                                    association.getRagflowDocumentId(), e.getMessage());
+                        }
+                    }
+                    kbFileAssociationMapper.deleteById(association.getAssociationId());
+                }
+                log.info("Cleaned up {} RAGFlow associations for userFileId={}", associations.size(), userFileId);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to cleanup RAGFlow associations for userFileId={}: {}", userFileId, e.getMessage());
+        }
     }
     
     private void cleanDuplicateFiles(String userId, String filePath, String fileName, 
