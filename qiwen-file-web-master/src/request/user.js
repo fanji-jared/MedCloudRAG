@@ -1,5 +1,5 @@
 // 用户信息相关接口
-import { get, post } from './http'
+import { get, post, put } from './http'
 
 /**
  * 以登录接口为例
@@ -29,3 +29,7 @@ export const addUser = (p) => post('/user/register', p)
 export const getWeChatAuthState = (p) => get('/user/checkWxAuth', p)
 // 获取用户列表（管理员/医生可用）
 export const getUserList = (p) => get('/user/list', p)
+// 修改用户信息
+export const updateProfile = (p) => put('/user/profile', p)
+// 修改密码
+export const changePassword = (p) => put('/user/password', p)

@@ -359,7 +359,7 @@
 </template>
 
 <script>
-import { checkUserLoginInfo } from '@/request/user'
+import { checkUserLoginInfo, updateProfile, changePassword as changePasswordApi } from '@/request/user'
 import knowledgeApi from '@/request/knowledge'
 
 export default {
@@ -509,22 +509,50 @@ export default {
     changeAvatar() {
       this.$message.info('选择头像功能')
     },
-    saveBasicInfo() {
-      this.$message.success('基本信息已更新')
+    async saveBasicInfo() {
+      try {
+        const res = await updateProfile({
+          realName: this.userInfo.realName,
+          email: this.userInfo.email,
+          telephone: this.userInfo.phone,
+          department: this.userInfo.department,
+          hospital: this.userInfo.hospital,
+          intro: this.userInfo.bio
+        })
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.$message.success('基本信息已更新')
+        } else {
+          this.$message.error(res.message || '更新失败')
+        }
+      } catch (e) {
+        this.$message.error('更新基本信息失败')
+      }
     },
     resetForm() {
       this.loadData()
       this.$message.info('已重置为原始信息')
     },
     changePassword() {
-      this.$refs.passwordForm.validate((valid) => {
+      this.$refs.passwordForm.validate(async (valid) => {
         if (valid) {
           if (this.passwordForm.newPassword !== this.passwordForm.confirmPassword) {
             this.$message.error('两次输入的密码不一致')
             return
           }
-          this.$message.success('密码已更新，请重新登录')
-          // 这里应该跳转到登录页
+          try {
+            const res = await changePasswordApi({
+              oldPassword: this.passwordForm.oldPassword,
+              newPassword: this.passwordForm.newPassword
+            })
+            if (res.success || res.code === 0 || res.code === 200) {
+              this.$message.success('密码已更新，请重新登录')
+              this.$router.push('/login')
+            } else {
+              this.$message.error(res.message || '密码修改失败')
+            }
+          } catch (e) {
+            this.$message.error('密码修改失败')
+          }
         }
       })
     },

@@ -198,4 +198,81 @@ public class UserController {
         return RestResult.success().data(result);
     }
 
+    @Operation(summary = "修改用户信息", description = "用户修改自己的基本信息")
+    @PutMapping("/profile")
+    @ResponseBody
+    public RestResult<Void> updateProfile(@RequestBody Map<String, String> request) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        UserBean user = userService.getById(jwtUser.getUserId());
+        if (user == null) {
+            return RestResult.fail().message("用户不存在");
+        }
+
+        if (request.containsKey("realName") && request.get("realName") != null) {
+            user.setRealName(request.get("realName"));
+        }
+        if (request.containsKey("email") && request.get("email") != null) {
+            user.setEmail(request.get("email"));
+        }
+        if (request.containsKey("telephone") && request.get("telephone") != null) {
+            user.setTelephone(request.get("telephone"));
+        }
+        if (request.containsKey("department") && request.get("department") != null) {
+            user.setDepartment(request.get("department"));
+        }
+        if (request.containsKey("hospital") && request.get("hospital") != null) {
+            user.setHospital(request.get("hospital"));
+        }
+        if (request.containsKey("intro") && request.get("intro") != null) {
+            user.setIntro(request.get("intro"));
+        }
+
+        user.setModifyTime(DateUtil.getCurrentTime());
+        userService.updateById(user);
+
+        return RestResult.success();
+    }
+
+    @Operation(summary = "修改密码", description = "用户修改自己的密码")
+    @PutMapping("/password")
+    @ResponseBody
+    public RestResult<Void> changePassword(@RequestBody Map<String, String> request) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        String oldPassword = request.get("oldPassword");
+        String newPassword = request.get("newPassword");
+
+        if (StringUtils.isEmpty(oldPassword) || StringUtils.isEmpty(newPassword)) {
+            return RestResult.fail().message("旧密码和新密码不能为空");
+        }
+
+        if (newPassword.length() < 6) {
+            return RestResult.fail().message("新密码长度不能少于6位");
+        }
+
+        UserBean user = userService.getById(jwtUser.getUserId());
+        if (user == null) {
+            return RestResult.fail().message("用户不存在");
+        }
+
+        String oldHashPassword = HashUtils.hashHex("MD5", oldPassword, user.getSalt(), 1024);
+        if (!oldHashPassword.equals(user.getPassword())) {
+            return RestResult.fail().message("旧密码不正确");
+        }
+
+        String newHashPassword = HashUtils.hashHex("MD5", newPassword, user.getSalt(), 1024);
+        user.setPassword(newHashPassword);
+        user.setModifyTime(DateUtil.getCurrentTime());
+        userService.updateById(user);
+
+        return RestResult.success();
+    }
+
 }
