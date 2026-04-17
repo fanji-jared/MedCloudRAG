@@ -5,17 +5,22 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiwenshare.common.util.DateUtil;
 import com.qiwenshare.file.domain.OperationLogBean;
+import com.qiwenshare.file.domain.KnowledgeBase;
 import com.qiwenshare.file.domain.SystemConfig;
 import com.qiwenshare.file.domain.user.UserBean;
 import com.qiwenshare.file.mapper.OperationLogMapper;
 import com.qiwenshare.file.mapper.SystemConfigMapper;
 import com.qiwenshare.file.mapper.UserMapper;
+import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import javax.sql.DataSource;
+import java.io.File;
 import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
+import java.sql.Connection;
 import java.util.*;
 
 @Slf4j
@@ -30,6 +35,15 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
 
     @Resource
     private SystemConfigService systemConfigService;
+
+    @Resource
+    private KnowledgeBaseMapper knowledgeBaseMapper;
+
+    @Resource
+    private DataSource dataSource;
+
+    @Resource
+    private com.qiwenshare.file.mapper.UserFileMapper userFileMapper;
 
     public Page<UserBean> listUsers(Integer currentPage, Integer pageCount, String role, String status, String keyword) {
         Page<UserBean> page = new Page<>(currentPage, pageCount);
@@ -96,71 +110,170 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         Runtime runtime = Runtime.getRuntime();
 
         Map<String, Object> cpu = new HashMap<>();
-        cpu.put("usage", osBean.getSystemLoadAverage());
+        double cpuUsage = -1;
+        try {
+            com.sun.management.OperatingSystemMXBean sunOsBean =
+                    (com.sun.management.OperatingSystemMXBean) osBean;
+            cpuUsage = sunOsBean.getSystemCpuLoad() * 100;
+            if (cpuUsage < 0) cpuUsage = 0;
+        } catch (Exception e) {
+            cpuUsage = osBean.getSystemLoadAverage();
+        }
+        cpu.put("usage", Math.round(cpuUsage * 100.0) / 100.0);
         cpu.put("cores", osBean.getAvailableProcessors());
         data.put("cpu", cpu);
 
         Map<String, Object> memory = new HashMap<>();
         long totalMemory = runtime.totalMemory();
         long freeMemory = runtime.freeMemory();
+        long maxMemory = runtime.maxMemory();
         long usedMemory = totalMemory - freeMemory;
         memory.put("total", totalMemory);
         memory.put("used", usedMemory);
-        memory.put("usage", (double) usedMemory / totalMemory * 100);
+        memory.put("max", maxMemory);
+        memory.put("usage", Math.round((double) usedMemory / totalMemory * 10000.0) / 100.0);
         data.put("memory", memory);
 
+        Map<String, Object> disk = new HashMap<>();
+        File root = new File("/");
+        if (!root.exists()) {
+            root = new File("C:");
+        }
+        disk.put("total", root.getTotalSpace());
+        disk.put("used", root.getTotalSpace() - root.getFreeSpace());
+        disk.put("free", root.getFreeSpace());
+        disk.put("usage", Math.round((double) (root.getTotalSpace() - root.getFreeSpace()) / root.getTotalSpace() * 10000.0) / 100.0);
+        data.put("disk", disk);
+
+        data.put("uptime", ManagementFactory.getRuntimeMXBean().getUptime() / 1000);
+
         List<Map<String, Object>> services = new ArrayList<>();
-        
-        Map<String, Object> mysql = new HashMap<>();
-        mysql.put("name", "MySQL");
-        mysql.put("status", "running");
-        mysql.put("port", 5455);
-        services.add(mysql);
-
-        Map<String, Object> redis = new HashMap<>();
-        redis.put("name", "Redis");
-        redis.put("status", "running");
-        redis.put("port", 6379);
-        services.add(redis);
-
-        Map<String, Object> minio = new HashMap<>();
-        minio.put("name", "MinIO");
-        minio.put("status", "running");
-        minio.put("port", 9000);
-        services.add(minio);
-
-        Map<String, Object> ragflow = new HashMap<>();
-        ragflow.put("name", "RAGFlow");
-        ragflow.put("status", "running");
-        ragflow.put("port", 9380);
-        services.add(ragflow);
-
+        services.add(checkService("MySQL", checkMySQL()));
+        services.add(checkService("Redis", checkRedis()));
+        services.add(checkService("MinIO", checkMinIO()));
+        services.add(checkService("RAGFlow", checkRAGFlow()));
         data.put("services", services);
+
+        data.put("userStatistics", getUserStatistics());
+        data.put("knowledgeStatistics", getKnowledgeStatistics());
 
         return data;
     }
 
+    private Map<String, Object> checkService(String name, boolean running) {
+        Map<String, Object> service = new HashMap<>();
+        service.put("name", name);
+        service.put("status", running ? "running" : "stopped");
+        return service;
+    }
+
+    private boolean checkMySQL() {
+        try (Connection conn = dataSource.getConnection()) {
+            return conn.isValid(3);
+        } catch (Exception e) {
+            log.warn("MySQL连接检测失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean checkRedis() {
+        try {
+            String redisHost = systemConfigService.getConfigValue("ragflow", "redis_host");
+            String redisPort = systemConfigService.getConfigValue("ragflow", "redis_port");
+            if (redisHost == null || redisHost.isEmpty()) {
+                redisHost = "localhost";
+            }
+            if (redisPort == null || redisPort.isEmpty()) {
+                redisPort = "6379";
+            }
+            java.net.Socket socket = new java.net.Socket();
+            socket.connect(new java.net.InetSocketAddress(redisHost, Integer.parseInt(redisPort)), 2000);
+            socket.close();
+            return true;
+        } catch (Exception e) {
+            log.warn("Redis连接检测失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean checkMinIO() {
+        try {
+            String minioUrl = systemConfigService.getConfigValue("minio", "endpoint");
+            if (minioUrl == null || minioUrl.isEmpty()) {
+                minioUrl = "http://localhost:9000";
+            }
+            java.net.URL url = new java.net.URL(minioUrl + "/minio/health/live");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            int code = conn.getResponseCode();
+            conn.disconnect();
+            return code == 200;
+        } catch (Exception e) {
+            log.warn("MinIO连接检测失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean checkRAGFlow() {
+        try {
+            String ragflowUrl = systemConfigService.getConfigValue("ragflow", "api_url");
+            if (ragflowUrl == null || ragflowUrl.isEmpty()) {
+                ragflowUrl = "http://localhost:9380";
+            }
+            java.net.URL url = new java.net.URL(ragflowUrl + "/api/v1/datasets");
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
+            String apiKey = systemConfigService.getConfigValue("ragflow", "api_key");
+            if (apiKey != null && !apiKey.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            }
+            int code = conn.getResponseCode();
+            conn.disconnect();
+            return code < 500;
+        } catch (Exception e) {
+            log.warn("RAGFlow连接检测失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
     public Map<String, Object> getStorageStatistics() {
         Map<String, Object> data = new HashMap<>();
-        
-        data.put("totalStorage", 1073741824000L);
-        data.put("usedStorage", 536870912000L);
-        data.put("fileCount", 10000);
-        
-        List<Map<String, Object>> byType = new ArrayList<>();
-        Map<String, Object> pdf = new HashMap<>();
-        pdf.put("type", "pdf");
-        pdf.put("count", 3000);
-        pdf.put("size", 322122547200L);
-        byType.add(pdf);
-        
-        Map<String, Object> docx = new HashMap<>();
-        docx.put("type", "docx");
-        docx.put("count", 2000);
-        docx.put("size", 107374182400L);
-        byType.add(docx);
-        data.put("byType", byType);
+        try {
+            long totalStorage = 0;
+            long usedStorage = 0;
+            long fileCount = 0;
 
+            if (userFileMapper != null) {
+                com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.qiwenshare.file.domain.UserFile> wrapper =
+                        new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+                wrapper.select("SUM(file_size) as totalSize", "COUNT(*) as fileCount");
+                java.util.List<java.util.Map<String, Object>> result = userFileMapper.selectMaps(wrapper);
+                if (result != null && !result.isEmpty() && result.get(0) != null) {
+                    Map<String, Object> row = result.get(0);
+                    if (row.get("totalSize") != null) totalStorage = Long.parseLong(row.get("totalSize").toString());
+                    if (row.get("fileCount") != null) fileCount = Long.parseLong(row.get("fileCount").toString());
+                }
+            }
+
+            String quotaStr = systemConfigService.getConfigValue("system", "default_storage_quota");
+            long defaultQuota = quotaStr != null ? Long.parseLong(quotaStr) : 10737418240L;
+            long totalUsers = count();
+            usedStorage = totalStorage;
+            long totalQuota = totalUsers * defaultQuota;
+
+            data.put("totalStorage", totalQuota);
+            data.put("usedStorage", usedStorage);
+            data.put("fileCount", fileCount);
+        } catch (Exception e) {
+            log.warn("获取存储统计失败: {}", e.getMessage());
+            data.put("totalStorage", 0);
+            data.put("usedStorage", 0);
+            data.put("fileCount", 0);
+        }
         return data;
     }
 
@@ -196,30 +309,34 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
 
     public Map<String, Object> getKnowledgeStatistics() {
         Map<String, Object> data = new HashMap<>();
-        data.put("total", 50);
-        data.put("totalFiles", 5000);
-        data.put("totalChunks", 100000);
+        try {
+            long total = knowledgeBaseMapper.selectCount(null);
+            data.put("total", total);
 
-        List<Map<String, Object>> byStatus = new ArrayList<>();
-        
-        Map<String, Object> ready = new HashMap<>();
-        ready.put("status", "ready");
-        ready.put("count", 40);
-        byStatus.add(ready);
+            long readyCount = knowledgeBaseMapper.selectCount(
+                    new LambdaQueryWrapper<KnowledgeBase>().eq(KnowledgeBase::getStatus, "ready"));
+            long disabledCount = knowledgeBaseMapper.selectCount(
+                    new LambdaQueryWrapper<KnowledgeBase>().eq(KnowledgeBase::getStatus, "disabled"));
+            long otherCount = total - readyCount - disabledCount;
 
-        Map<String, Object> processing = new HashMap<>();
-        processing.put("status", "processing");
-        processing.put("count", 5);
-        byStatus.add(processing);
-
-        Map<String, Object> failed = new HashMap<>();
-        failed.put("status", "failed");
-        failed.put("count", 5);
-        byStatus.add(failed);
-
-        data.put("byStatus", byStatus);
-
+            List<Map<String, Object>> byStatus = new ArrayList<>();
+            byStatus.add(buildStatusMap("ready", readyCount));
+            byStatus.add(buildStatusMap("processing", otherCount > 0 ? otherCount : 0));
+            byStatus.add(buildStatusMap("disabled", disabledCount));
+            data.put("byStatus", byStatus);
+        } catch (Exception e) {
+            log.warn("获取知识库统计失败: {}", e.getMessage());
+            data.put("total", 0);
+            data.put("byStatus", new ArrayList<>());
+        }
         return data;
+    }
+
+    private Map<String, Object> buildStatusMap(String status, long count) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("status", status);
+        map.put("count", count);
+        return map;
     }
 
     public void updateConfigs(Map<String, String> configs) {
