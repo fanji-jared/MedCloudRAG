@@ -2,39 +2,64 @@ package com.qiwenshare.file.config.security.filter;
 
 import org.springframework.security.access.ConfigAttribute;
 import org.springframework.security.access.SecurityConfig;
+import org.springframework.security.web.FilterInvocation;
 import org.springframework.security.web.access.intercept.FilterInvocationSecurityMetadataSource;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 
-import java.util.Collection;
+import javax.annotation.PostConstruct;
+import java.util.*;
 
-/**
- * URL过滤器（第二个过滤器）：
- * 1. 这个类是分析得出 用户访问的 url 需要哪些权限
- * 2. 核心的方法是第一个
- * 3. 第三个方法返回true表示支持支持这种方式即可
- */
 @Component
 public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocationSecurityMetadataSource {
 
-//    @Resource
-//    private SysResourceService sysResourceService;
+    private final AntPathMatcher antPathMatcher = new AntPathMatcher();
 
-    /**
-     * 在用户发出请求时，根据请求的url查出该url需要哪些权限才能访问，并将所需权限给SecurityConfig
-     */
+    private final Map<String, List<String>> urlRoleMap = new LinkedHashMap<>();
+
+    @PostConstruct
+    public void init() {
+        urlRoleMap.put("/api/admin/**", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/user/list", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/user/delete", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/user/batchdelete", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/user/updateuser", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/user/updateuserrole", Arrays.asList("ROLE_admin"));
+
+        urlRoleMap.put("/api/knowledge/create", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/associate", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/files/*/parse", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/files/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/files/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/files/batch/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/batch/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/batch/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/chat-config", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/permission/grant", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/permission/revoke", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/authorize/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+
+        urlRoleMap.put("/api/model/**", Arrays.asList("ROLE_admin"));
+        urlRoleMap.put("/api/rag-config/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+    }
+
     @Override
     public Collection<ConfigAttribute> getAttributes(Object o) throws IllegalArgumentException {
-        // 获取 请求 url 地址
-//        String requestUrl = ((FilterInvocation) o).getRequestUrl();
-//        // 得到所请求的 url 和 资源权限 的对应关系（这里可以用缓存处理）
-//        SysResource resource = sysResourceService.getPermissionByUrl(requestUrl);
-//        if (resource != null && resource.getVerification() == 1) {
-//            return SecurityConfig.createList(resource.getPermission());
-//        } else {
-            // 如果都没有匹配上，我们返回默认值，这个值就像一个特殊的标识符，自定义，在UrlAccessDecisionManager中自定义规则即可
-            return SecurityConfig.createList("ROLE_ANONYMOUS");
-//        }
-//        return null;
+        String requestUrl = ((FilterInvocation) o).getRequestUrl();
+        int queryIndex = requestUrl.indexOf("?");
+        if (queryIndex > 0) {
+            requestUrl = requestUrl.substring(0, queryIndex);
+        }
+
+        for (Map.Entry<String, List<String>> entry : urlRoleMap.entrySet()) {
+            if (antPathMatcher.match(entry.getKey(), requestUrl)) {
+                return SecurityConfig.createList(entry.getValue().toArray(new String[0]));
+            }
+        }
+
+        return SecurityConfig.createList("ROLE_ANONYMOUS");
     }
 
     @Override
