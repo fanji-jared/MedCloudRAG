@@ -839,7 +839,7 @@ export default {
     async saveQuota() {
       try {
         const res = await adminApi.updateUserQuota(this.editingUser.id, {
-          storageQuota: this.newQuota * 1024 * 1024 * 1024
+          totalQuota: this.newQuota * 1024 * 1024 * 1024
         })
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('存储配额已更新为 ' + this.newQuota + ' GB')
@@ -856,16 +856,20 @@ export default {
       this.batchQuotaValue = 10
       this.batchQuotaDialogVisible = true
     },
-    saveBatchQuota() {
-      this.selectedUsers.forEach(user => {
-        const index = this.users.findIndex(u => u.id === user.id)
-        if (index > -1) {
-          this.users[index].storageQuota = this.batchQuotaValue * 1024 * 1024 * 1024
+    async saveBatchQuota() {
+      try {
+        for (const user of this.selectedUsers) {
+          await adminApi.updateUserQuota(user.id, {
+            totalQuota: this.batchQuotaValue * 1024 * 1024 * 1024
+          })
         }
-      })
-      this.$message.success(`已为 ${this.selectedUsers.length} 个用户分配配额 ${this.batchQuotaValue} GB`)
-      this.batchQuotaDialogVisible = false
-      this.selectedUsers = []
+        this.$message.success(`已为 ${this.selectedUsers.length} 个用户分配配额 ${this.batchQuotaValue} GB`)
+        this.batchQuotaDialogVisible = false
+        this.selectedUsers = []
+        this.loadUsers()
+      } catch (e) {
+        this.$message.error('批量分配配额失败')
+      }
     },
     async deleteUser(user) {
       this.$confirm(`删除用户"${user.username}"后：\n\n• 保留用户已添加的所有文件和知识库\n• 释放的存储配额将回收\n• 无法恢复用户账户和相关记录\n\n是否继续删除?`, '删除用户警告', {

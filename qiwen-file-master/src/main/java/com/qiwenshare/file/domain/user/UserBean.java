@@ -1,6 +1,7 @@
 package com.qiwenshare.file.domain.user;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -96,4 +97,10 @@ public class UserBean {
 
     @Column(columnDefinition = "varchar(28) comment 'open id'")
     private String wxOpenId;
+
+    @TableField(exist = false)
+    private Long storageQuota;
+
+    @TableField(exist = false)
+    private Long useStorage;
 }

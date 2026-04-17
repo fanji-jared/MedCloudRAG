@@ -167,9 +167,16 @@ public class AdminController {
             return RestResult.fail().message("用户不存在");
         }
 
-        logOperation("更新用户配额", "user", "update_quota", userId, user.getUsername(), request.toString(), httpRequest);
-
-        return RestResult.success();
+        try {
+            Long totalQuota = request.get("totalQuota") != null ?
+                    Long.parseLong(request.get("totalQuota").toString()) : null;
+            adminService.updateUserQuota(userId, totalQuota);
+            logOperation("更新用户配额", "user", "update_quota", userId, user.getUsername(), request.toString(), httpRequest);
+            return RestResult.success();
+        } catch (Exception e) {
+            log.error("更新用户配额失败", e);
+            return RestResult.fail().message("更新配额失败: " + e.getMessage());
+        }
     }
 
     @GetMapping("/monitor")

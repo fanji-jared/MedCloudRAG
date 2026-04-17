@@ -6,9 +6,11 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.qiwenshare.common.util.DateUtil;
 import com.qiwenshare.file.domain.OperationLogBean;
 import com.qiwenshare.file.domain.KnowledgeBase;
+import com.qiwenshare.file.domain.StorageBean;
 import com.qiwenshare.file.domain.SystemConfig;
 import com.qiwenshare.file.domain.user.UserBean;
 import com.qiwenshare.file.mapper.OperationLogMapper;
+import com.qiwenshare.file.mapper.StorageMapper;
 import com.qiwenshare.file.mapper.SystemConfigMapper;
 import com.qiwenshare.file.mapper.UserMapper;
 import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
@@ -45,6 +47,9 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
     @Resource
     private com.qiwenshare.file.mapper.UserFileMapper userFileMapper;
 
+    @Resource
+    private StorageMapper storageMapper;
+
     public Page<UserBean> listUsers(Integer currentPage, Integer pageCount, String role, String status, String keyword) {
         Page<UserBean> page = new Page<>(currentPage, pageCount);
         LambdaQueryWrapper<UserBean> wrapper = new LambdaQueryWrapper<>();
@@ -61,7 +66,33 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
                     .like(UserBean::getEmail, keyword));
         }
 
-        return page(page, wrapper);
+        Page<UserBean> result = page(page, wrapper);
+        for (UserBean user : result.getRecords()) {
+            StorageBean storageBean = storageMapper.selectOne(
+                    new LambdaQueryWrapper<StorageBean>().eq(StorageBean::getUserId, user.getUserId()));
+            if (storageBean != null && storageBean.getTotalStorageSize() != null) {
+                user.setStorageQuota(storageBean.getTotalStorageSize() * 1024 * 1024);
+            } else {
+                long defaultQuota = getDefaultStorageQuotaGB() * 1024L * 1024 * 1024;
+                user.setStorageQuota(defaultQuota);
+            }
+            Long usedSize = userFileMapper.selectStorageSizeByUserId(user.getUserId());
+            user.setUseStorage(usedSize != null ? usedSize : 0L);
+        }
+
+        return result;
+    }
+
+    private long getDefaultStorageQuotaGB() {
+        try {
+            String quotaGB = systemConfigService.getConfigValue("system", "storageQuotaDefaultGB");
+            if (quotaGB != null && !quotaGB.isEmpty()) {
+                return Long.parseLong(quotaGB);
+            }
+        } catch (Exception e) {
+            log.warn("Read default storage quota failed, using 10GB");
+        }
+        return 10;
     }
 
     public void logOperation(String userId, String username, String operation, String operationType,
@@ -171,7 +202,7 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         try (Connection conn = dataSource.getConnection()) {
             return conn.isValid(3);
         } catch (Exception e) {
-            log.warn("MySQL连接检测失败: {}", e.getMessage());
+            log.warn("MySQL connection check failed: {}", e.getMessage());
             return false;
         }
     }
@@ -191,7 +222,7 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             socket.close();
             return true;
         } catch (Exception e) {
-            log.warn("Redis连接检测失败: {}", e.getMessage());
+            log.warn("Redis connection check failed: {}", e.getMessage());
             return false;
         }
     }
@@ -211,7 +242,7 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             conn.disconnect();
             return code == 200;
         } catch (Exception e) {
-            log.warn("MinIO连接检测失败: {}", e.getMessage());
+            log.warn("MinIO connection check failed: {}", e.getMessage());
             return false;
         }
     }
@@ -235,7 +266,7 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             conn.disconnect();
             return code < 500;
         } catch (Exception e) {
-            log.warn("RAGFlow连接检测失败: {}", e.getMessage());
+            log.warn("RAGFlow connection check failed: {}", e.getMessage());
             return false;
         }
     }
@@ -325,7 +356,7 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             byStatus.add(buildStatusMap("disabled", disabledCount));
             data.put("byStatus", byStatus);
         } catch (Exception e) {
-            log.warn("获取知识库统计失败: {}", e.getMessage());
+            log.warn("Knowledge statistics failed: {}", e.getMessage());
             data.put("total", 0);
             data.put("byStatus", new ArrayList<>());
         }
@@ -468,5 +499,23 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         }
 
         return list;
+    }
+
+    public void updateUserQuota(String userId, Long totalQuotaBytes) {
+        StorageBean storageBean = storageMapper.selectOne(
+                new LambdaQueryWrapper<StorageBean>().eq(StorageBean::getUserId, userId));
+        if (storageBean == null) {
+            storageBean = new StorageBean();
+            storageBean.setUserId(userId);
+            storageBean.setTotalStorageSize(totalQuotaBytes != null ? totalQuotaBytes / (1024 * 1024) : getDefaultStorageQuotaGB() * 1024);
+            storageBean.setModifyTime(DateUtil.getCurrentTime());
+            storageMapper.insert(storageBean);
+        } else {
+            if (totalQuotaBytes != null) {
+                storageBean.setTotalStorageSize(totalQuotaBytes / (1024 * 1024));
+            }
+            storageBean.setModifyTime(DateUtil.getCurrentTime());
+            storageMapper.updateById(storageBean);
+        }
     }
 }
