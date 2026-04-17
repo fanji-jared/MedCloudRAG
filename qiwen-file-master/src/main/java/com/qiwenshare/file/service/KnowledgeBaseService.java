@@ -124,15 +124,15 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         
         try {
             String ragflowChatId = ragflowApiClient.createChatAssistant(
-                kb.getName() + "-assistant",
+                kb.getName(),
                 ragflowDatasetId,
                 kb.getLlmModel(),
                 kb.getPromptTemplate()
             );
-            
+
             if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
                 kb.setRagflowChatId(ragflowChatId);
-                log.info("创建RAGFlow Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                log.info("创建RAGFlow Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
             } else {
                 kb.setStatus("partial");
                 log.warn("创建RAGFlow Chat Assistant返回空ID，知识库状态设为partial: kbId={}", kb.getKbId());
@@ -235,7 +235,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         
         if (updates.getName() != null && !updates.getName().equals(existing.getName())) {
-            chatUpdates.put("name", updates.getName() + "-assistant");
+            chatUpdates.put("name", updates.getName());
             needUpdateChatAssistant = true;
         }
         
@@ -871,7 +871,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
         try {
             String ragflowChatId = ragflowApiClient.createChatAssistant(
-                kb.getName() + "-assistant",
+                kb.getName(),
                 kb.getRagflowDatasetId(),
                 kb.getLlmModel(),
                 kb.getPromptTemplate()
@@ -882,7 +882,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                 kb.setStatus("ready");
                 kb.setUpdateTime(DateUtil.getCurrentTime());
                 updateById(kb);
-                log.info("文件解析完成后自动创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                log.info("文件解析完成后自动创建Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
             } else {
                 log.warn("文件解析完成后自动创建Chat Assistant返回空ID: kbId={}", kb.getKbId());
             }
@@ -897,14 +897,14 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         
         String ragflowChatId = ragflowApiClient.createChatAssistant(
-            kb.getName() + "-assistant",
+            kb.getName(),
             kb.getRagflowDatasetId(),
             kb.getLlmModel(),
             kb.getPromptTemplate()
         );
-        
+
         if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
-            log.info("为现有知识库创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+            log.info("为现有知识库创建Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
         } else {
             log.warn("为现有知识库创建Chat Assistant失败: kbId={}", kb.getKbId());
         }

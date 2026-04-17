@@ -10,6 +10,7 @@ import com.qiwenshare.file.mapper.ChatHistoryMapper;
 import com.qiwenshare.file.mapper.ChatSessionMapper;
 import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -83,7 +84,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
                     try {
                         String ragflowChatId = ragflowApiClient.createChatAssistant(
-                            kb.getName() + "-assistant",
+                            kb.getName(),
                             kb.getRagflowDatasetId(),
                             kb.getLlmModel(),
                             kb.getPromptTemplate()
@@ -94,7 +95,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             kb.setStatus("ready");
                             kb.setUpdateTime(DateUtil.getCurrentTime());
                             knowledgeBaseMapper.updateById(kb);
-                            log.info("问答时自动修复Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                            log.info("问答时自动修复Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
                         } else {
                             emitter.send(SseEmitter.event().name("error").data("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答"));
                             emitter.complete();
@@ -187,7 +188,19 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                                 try {
                                     JSONObject reference = JSON.parseObject(sourcesBuilder.toString());
                                     if (reference.containsKey("chunks")) {
-                                        chatHistory.setSources(reference.getJSONArray("chunks").toJSONString());
+                                        JSONArray chunks = reference.getJSONArray("chunks");
+                                        JSONArray mappedSources = new JSONArray();
+                                        for (int i = 0; i < chunks.size(); i++) {
+                                            JSONObject chunk = chunks.getJSONObject(i);
+                                            JSONObject mappedSource = new JSONObject();
+                                            mappedSource.put("fileName", chunk.getString("document_keyword"));
+                                            mappedSource.put("relevance", chunk.getDouble("similarity"));
+                                            mappedSource.put("filePath", chunk.getString("document_id"));
+                                            mappedSource.put("content", chunk.getString("content"));
+                                            mappedSource.put("documentId", chunk.getString("document_id"));
+                                            mappedSources.add(mappedSource);
+                                        }
+                                        chatHistory.setSources(mappedSources.toJSONString());
                                     }
                                 } catch (Exception e) {
                                     log.warn("解析引用来源失败", e);
@@ -265,7 +278,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
             try {
                 String ragflowChatId = ragflowApiClient.createChatAssistant(
-                    kb.getName() + "-assistant",
+                    kb.getName(),
                     kb.getRagflowDatasetId(),
                     kb.getLlmModel(),
                     kb.getPromptTemplate()
@@ -276,7 +289,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     kb.setStatus("ready");
                     kb.setUpdateTime(DateUtil.getCurrentTime());
                     knowledgeBaseMapper.updateById(kb);
-                    log.info("创建会话时自动创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                    log.info("创建会话时自动创建Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
                 } else {
                     throw new RuntimeException("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答");
                 }
