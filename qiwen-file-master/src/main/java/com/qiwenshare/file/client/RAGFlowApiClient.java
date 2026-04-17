@@ -1071,6 +1071,53 @@ public class RAGFlowApiClient {
         return result;
     }
 
+    public Map<String, Object> testRagflowConnection() {
+        Map<String, Object> result = new HashMap<>();
+        String url = getRagflowUrl();
+        String apiKey = getRagflowApiKey();
+
+        long startTime = System.currentTimeMillis();
+        try {
+            String testUrl = url.replaceAll("/+$", "") + "/api/v1/datasets";
+            HttpHeaders headers = new HttpHeaders();
+            if (apiKey != null && !apiKey.isEmpty()) {
+                headers.set("Authorization", "Bearer " + apiKey);
+            }
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+            ResponseEntity<String> response = restTemplate.exchange(testUrl, HttpMethod.GET, entity, String.class);
+            long responseTime = System.currentTimeMillis() - startTime;
+
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                int code = jsonResponse.getIntValue("code");
+                if (code == 0) {
+                    result.put("success", true);
+                    result.put("message", "RAGFlow连接成功");
+                    result.put("responseTime", responseTime);
+                    result.put("url", url);
+                    JSONArray data = jsonResponse.getJSONArray("data");
+                    result.put("datasetCount", data != null ? data.size() : 0);
+                } else {
+                    result.put("success", false);
+                    result.put("message", "RAGFlow返回错误: " + jsonResponse.getString("message"));
+                    result.put("responseTime", responseTime);
+                }
+            } else {
+                result.put("success", false);
+                result.put("message", "RAGFlow返回HTTP状态: " + response.getStatusCode());
+                result.put("responseTime", responseTime);
+            }
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "RAGFlow连接失败: " + e.getMessage());
+            result.put("responseTime", System.currentTimeMillis() - startTime);
+            log.error("RAGFlow连接测试异常: url={}", url, e);
+        }
+        return result;
+    }
+
     public JSONObject getLlmFactories() {
         String url = getRagflowUrl() + "/api/v1/llm/factories";
 

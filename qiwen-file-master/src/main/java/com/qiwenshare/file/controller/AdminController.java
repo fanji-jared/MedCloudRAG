@@ -33,6 +33,9 @@ public class AdminController {
     @Resource
     private SystemConfigService systemConfigService;
 
+    @Resource
+    private com.qiwenshare.file.client.RAGFlowApiClient ragFlowApiClient;
+
     @GetMapping("/users")
     @Operation(summary = "获取用户列表")
     public RestResult<Map<String, Object>> users(
@@ -282,10 +285,7 @@ public class AdminController {
             return RestResult.fail().message("权限不足");
         }
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("connected", true);
-        result.put("version", "0.23.1");
-
+        Map<String, Object> result = ragFlowApiClient.testRagflowConnection();
         return RestResult.success().data(result);
     }
 

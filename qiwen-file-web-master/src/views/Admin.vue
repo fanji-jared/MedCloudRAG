@@ -278,6 +278,13 @@
               <el-form-item label="RAGFlow API密钥">
                 <el-input v-model="sysConfig.ragflowApiKey" type="password"></el-input>
               </el-form-item>
+              <el-form-item>
+                <el-button type="primary" size="small" :loading="ragflowTestLoading" @click="testRagflowConnection">测试连接</el-button>
+                <span v-if="ragflowTestResult" :style="{ color: ragflowTestResult.success ? '#67C23A' : '#F56C6C', marginLeft: '10px' }">
+                  {{ ragflowTestResult.message }}
+                  <span v-if="ragflowTestResult.responseTime">({{ ragflowTestResult.responseTime }}ms)</span>
+                </span>
+              </el-form-item>
             </div>
 
             <div class="config-section">
@@ -581,6 +588,8 @@ export default {
       embeddingModels: [],
       llmModels: [],
       modelsLoading: false,
+      ragflowTestLoading: false,
+      ragflowTestResult: null,
       editingUser: null,
       newQuota: 10,
       userSearchQuery: '',
@@ -763,6 +772,22 @@ export default {
       this.selectedUsers = selection
     },
     handleTabClick() {
+    },
+    async testRagflowConnection() {
+      this.ragflowTestLoading = true
+      this.ragflowTestResult = null
+      try {
+        const res = await adminApi.testRagflowConnection()
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.ragflowTestResult = res.data || { success: false, message: '未知响应' }
+        } else {
+          this.ragflowTestResult = { success: false, message: res.message || '测试失败' }
+        }
+      } catch (e) {
+        this.ragflowTestResult = { success: false, message: '连接异常: ' + (e.message || '未知错误') }
+      } finally {
+        this.ragflowTestLoading = false
+      }
     },
     getRoleLabel(role) {
       const roleMap = {
