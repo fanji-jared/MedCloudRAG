@@ -353,4 +353,120 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             }
         }
     }
+
+    public Map<String, Object> createDatabaseBackup() throws Exception {
+        String backupDir = System.getProperty("user.home") + File.separator + "medcloud-backups";
+        File dir = new File(backupDir);
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+
+        String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss").format(new java.util.Date());
+        String backupFileName = "medcloud_backup_" + timestamp + ".sql";
+        String backupPath = backupDir + File.separator + backupFileName;
+
+        String jdbcUrl = null;
+        String dbUser = null;
+        String dbPass = null;
+        String dbName = "medcloud";
+
+        try (Connection conn = dataSource.getConnection()) {
+            jdbcUrl = conn.getMetaData().getURL();
+            dbUser = conn.getMetaData().getUserName();
+        }
+
+        if (jdbcUrl != null) {
+            int dbIndex = jdbcUrl.lastIndexOf("/");
+            if (dbIndex > 0) {
+                dbName = jdbcUrl.substring(dbIndex + 1);
+                int paramIndex = dbName.indexOf("?");
+                if (paramIndex > 0) {
+                    dbName = dbName.substring(0, paramIndex);
+                }
+            }
+        }
+
+        dbPass = systemConfigService.getConfigValue("database", "password");
+        if (dbPass == null) dbPass = "";
+
+        String host = "localhost";
+        String port = "3306";
+        if (jdbcUrl != null) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("//([^:/]+):(\\d+)").matcher(jdbcUrl);
+            if (matcher.find()) {
+                host = matcher.group(1);
+                port = matcher.group(2);
+            }
+        }
+
+        ProcessBuilder pb;
+        String os = System.getProperty("os.name").toLowerCase();
+        if (os.contains("win")) {
+            pb = new ProcessBuilder("mysqldump", "-h" + host, "-P" + port,
+                    "-u" + dbUser, dbPass.isEmpty() ? "" : "-p" + dbPass,
+                    "--result-file=" + backupPath, dbName);
+        } else {
+            pb = new ProcessBuilder("mysqldump", "-h" + host, "-P" + port,
+                    "-u" + dbUser, dbPass.isEmpty() ? "" : "-p" + dbPass,
+                    dbName);
+            pb.redirectOutput(new File(backupPath));
+        }
+
+        pb.environment().put("MYSQL_PWD", dbPass);
+        Process process = pb.start();
+        int exitCode = process.waitFor();
+
+        File backupFile = new File(backupPath);
+        Map<String, Object> result = new HashMap<>();
+        result.put("backupId", "backup_" + timestamp);
+        result.put("fileName", backupFileName);
+        result.put("createTime", DateUtil.getCurrentTime());
+        result.put("status", exitCode == 0 && backupFile.exists() ? "completed" : "failed");
+
+        if (backupFile.exists()) {
+            result.put("fileSize", backupFile.length());
+        }
+
+        if (exitCode != 0) {
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(process.getErrorStream()));
+            StringBuilder errorMsg = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                errorMsg.append(line);
+            }
+            result.put("errorMessage", errorMsg.toString());
+        }
+
+        return result;
+    }
+
+    public List<Map<String, Object>> listBackups() {
+        String backupDir = System.getProperty("user.home") + File.separator + "medcloud-backups";
+        File dir = new File(backupDir);
+        List<Map<String, Object>> list = new ArrayList<>();
+
+        if (!dir.exists() || !dir.isDirectory()) {
+            return list;
+        }
+
+        File[] files = dir.listFiles((d, name) -> name.endsWith(".sql"));
+        if (files == null) return list;
+
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+
+        for (File file : files) {
+            Map<String, Object> backup = new HashMap<>();
+            String name = file.getName();
+            backup.put("backupId", name.replace("medcloud_backup_", "").replace(".sql", ""));
+            backup.put("fileName", name);
+            backup.put("fileSize", file.length());
+            backup.put("createTime", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+                    .format(new java.util.Date(file.lastModified())));
+            backup.put("status", "completed");
+            list.add(backup);
+        }
+
+        return list;
+    }
 }

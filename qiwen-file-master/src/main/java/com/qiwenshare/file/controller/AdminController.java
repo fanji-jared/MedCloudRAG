@@ -329,12 +329,13 @@ public class AdminController {
 
         logOperation("创建备份", "system", "backup", null, null, null, request);
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("backupId", "backup_" + System.currentTimeMillis());
-        result.put("status", "processing");
-        result.put("estimatedTime", 300);
-
-        return RestResult.success().data(result);
+        try {
+            Map<String, Object> result = adminService.createDatabaseBackup();
+            return RestResult.success().data(result);
+        } catch (Exception e) {
+            log.error("创建备份失败", e);
+            return RestResult.fail().message("创建备份失败: " + e.getMessage());
+        }
     }
 
     @GetMapping("/backup/list")
@@ -344,7 +345,13 @@ public class AdminController {
             return RestResult.fail().message("权限不足");
         }
 
-        return RestResult.success().data(List.of());
+        try {
+            List<Map<String, Object>> list = adminService.listBackups();
+            return RestResult.success().data(list);
+        } catch (Exception e) {
+            log.error("获取备份列表失败", e);
+            return RestResult.fail().message("获取备份列表失败: " + e.getMessage());
+        }
     }
 
     private boolean checkAdminRole() {
