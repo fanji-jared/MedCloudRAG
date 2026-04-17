@@ -1,56 +1,26 @@
 <template>
   <el-dialog
-    title="编辑知识库"
+    title="编辑知识库管理参数"
     :visible.sync="visible"
-    width="750px"
+    width="650px"
     @close="handleClose"
     class="edit-kb-dialog"
   >
     <div class="edit-kb-content">
+      <p style="margin-bottom: 16px; color: #606266; font-size: 13px;">
+        管理知识库的文档处理和索引方式。修改解析模式、嵌入模型或分块大小后，可能需要重新解析文档才能生效。
+      </p>
       <el-form
         ref="editForm"
         :model="editForm"
         :rules="rules"
-        label-width="100px"
+        label-width="110px"
         label-position="right"
       >
         <div class="form-section">
           <div class="section-title">
-            <i class="el-icon-info"></i>
-            基本信息
-          </div>
-          <el-form-item label="知识库名称" prop="name">
-            <el-input v-model="editForm.name" placeholder="请输入知识库名称" maxlength="50" show-word-limit></el-input>
-          </el-form-item>
-          <el-form-item label="描述" prop="description">
-            <el-input
-              v-model="editForm.description"
-              type="textarea"
-              rows="3"
-              placeholder="请输入知识库描述"
-              maxlength="200"
-              show-word-limit
-            ></el-input>
-          </el-form-item>
-          <el-form-item label="可见性" prop="visibility">
-            <el-radio-group v-model="editForm.visibility">
-              <el-radio label="private">
-                <i class="el-icon-lock"></i> 私有
-              </el-radio>
-              <el-radio label="shared">
-                <i class="el-icon-share"></i> 共享
-              </el-radio>
-              <el-radio label="public">
-                <i class="el-icon-view"></i> 公开
-              </el-radio>
-            </el-radio-group>
-          </el-form-item>
-        </div>
-        
-        <div class="form-section">
-          <div class="section-title">
             <i class="el-icon-setting"></i>
-            RAG 配置
+            基础解析参数
           </div>
           
           <el-form-item label="解析模式" prop="parseMode">
@@ -67,6 +37,7 @@
                 </div>
               </el-option>
             </el-select>
+            <div class="form-hint">文档的解析和分块方式</div>
           </el-form-item>
           
           <el-form-item label="嵌入模型" prop="embeddingModel">
@@ -81,88 +52,60 @@
                 <span style="float: right; color: #8492a6; font-size: 12px">{{ model.dimension }} 维</span>
               </el-option>
             </el-select>
+            <div class="form-hint">用于将文档向量化的模型，修改后需重新解析</div>
           </el-form-item>
           
-          <el-row :gutter="20">
-            <el-col :span="12">
-              <el-form-item label="分块大小" prop="chunkSize">
-                <el-input-number
-                  v-model="editForm.chunkSize"
-                  :min="128"
-                  :max="2048"
-                  :step="64"
-                  style="width: 100%"
-                ></el-input-number>
-                <div class="form-hint">每个文本块的最大 Token 数</div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="12">
-              <el-form-item label="重叠大小" prop="chunkOverlap">
-                <el-input-number
-                  v-model="editForm.chunkOverlap"
-                  :min="0"
-                  :max="512"
-                  :step="16"
-                  style="width: 100%"
-                ></el-input-number>
-                <div class="form-hint">相邻文本块之间的重叠 Token 数</div>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          
-          <el-form-item label="分隔符" prop="separator">
-            <el-select v-model="editForm.separator" style="width: 100%">
+          <el-form-item label="分块大小" prop="chunkSize">
+            <el-input-number
+              v-model="editForm.chunkSize"
+              :min="128"
+              :max="2048"
+              :step="64"
+              style="width: 100%"
+            ></el-input-number>
+            <div class="form-hint">每个文本块的最大 Token 数</div>
+          </el-form-item>
+
+          <el-form-item label="分隔符" prop="delimiter">
+            <el-select v-model="editForm.delimiter" placeholder="选择分隔符" style="width: 100%">
+              <el-option label="换行符 (\\n)" value="\n"></el-option>
               <el-option label="双换行符 (\\n\\n)" value="\n\n"></el-option>
-              <el-option label="单换行符 (\\n)" value="\n"></el-option>
-              <el-option label="句号 (。)" value="。"></el-option>
-              <el-option label="段落 (\\n\\n\\n)" value="\n\n\n"></el-option>
+              <el-option label="句号" value="。"></el-option>
+              <el-option label="段落" value="\n\n\n"></el-option>
             </el-select>
+            <div class="form-hint">文本分块时使用的分隔符</div>
           </el-form-item>
         </div>
-        
+
         <div class="form-section">
           <div class="section-title">
             <i class="el-icon-magic-stick"></i>
-            高级配置
+            增强处理
           </div>
-          
-          <el-form-item label="检索设置">
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <div class="config-item">
-                  <span class="config-label">Top K</span>
-                  <el-input-number v-model="editForm.topK" :min="1" :max="20" size="small"></el-input-number>
-                </div>
-              </el-col>
-              <el-col :span="12">
-                <div class="config-item">
-                  <span class="config-label">相似度阈值</span>
-                  <el-slider v-model="editForm.similarityThreshold" :min="0" :max="1" :step="0.05" show-input></el-slider>
-                </div>
-              </el-col>
-            </el-row>
+
+          <el-form-item label="自动关键词">
+            <el-input-number
+              v-model="editForm.autoKeywords"
+              :min="0"
+              :max="32"
+              style="width: 100%"
+            ></el-input-number>
+            <div class="form-hint">自动提取的关键词数量，0 表示不提取</div>
           </el-form-item>
-          
-          <el-form-item label="自动提取">
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <div class="config-item">
-                  <span class="config-label">自动关键词</span>
-                  <el-switch v-model="editForm.autoKeywords"></el-switch>
-                </div>
-              </el-col>
-              <el-col :span="12">
-                <div class="config-item">
-                  <span class="config-label">自动问题</span>
-                  <el-switch v-model="editForm.autoQuestions"></el-switch>
-                </div>
-              </el-col>
-            </el-row>
+
+          <el-form-item label="自动问题">
+            <el-input-number
+              v-model="editForm.autoQuestions"
+              :min="0"
+              :max="10"
+              style="width: 100%"
+            ></el-input-number>
+            <div class="form-hint">自动生成的问题数量，0 表示不生成</div>
           </el-form-item>
-          
+
           <el-form-item label="知识图谱">
             <el-switch v-model="editForm.enableGraphRag"></el-switch>
-            <span class="form-hint" style="margin-left: 12px">启用后将构建知识图谱，提升检索精度</span>
+            <div class="form-hint">启用后将在解析时构建知识图谱，增强检索效果</div>
           </el-form-item>
         </div>
       </el-form>
@@ -194,31 +137,17 @@ export default {
       modelsLoading: false,
       parseModes: [],
       embeddingModels: [],
-      llmModels: [],
       ragConfigDefaults: {},
       editForm: {
-        name: '',
-        description: '',
-        visibility: 'private',
         parseMode: 'naive',
         embeddingModel: '',
         chunkSize: 512,
-        chunkOverlap: 50,
-        separator: '\n\n',
-        topK: 5,
-        similarityThreshold: 0.7,
-        autoKeywords: false,
-        autoQuestions: false,
+        delimiter: '\\n',
+        autoKeywords: 0,
+        autoQuestions: 0,
         enableGraphRag: false
       },
       rules: {
-        name: [
-          { required: true, message: '请输入知识库名称', trigger: 'blur' },
-          { min: 2, max: 50, message: '长度在 2 到 50 个字符', trigger: 'blur' }
-        ],
-        description: [
-          { required: true, message: '请输入知识库描述', trigger: 'blur' }
-        ],
         parseMode: [
           { required: true, message: '请选择解析模式', trigger: 'change' }
         ]
@@ -240,13 +169,11 @@ export default {
       try {
         const config = await fetchRagConfig()
         this.embeddingModels = config.embeddingModels || []
-        this.llmModels = config.llmModels || []
         this.parseModes = config.chunkMethods || []
         this.ragConfigDefaults = config.defaults || {}
       } catch (e) {
         console.error('加载模型列表失败:', e)
         this.embeddingModels = []
-        this.llmModels = []
         this.parseModes = []
       } finally {
         this.modelsLoading = false
@@ -255,20 +182,15 @@ export default {
     
     loadFormData() {
       if (this.knowledgeBase) {
+        const parserConfig = this.knowledgeBase.parserConfig || {}
         this.editForm = {
-          name: this.knowledgeBase.name || '',
-          description: this.knowledgeBase.description || '',
-          visibility: this.knowledgeBase.visibility || 'private',
           parseMode: this.knowledgeBase.parseMode || this.ragConfigDefaults.parseMode || 'naive',
           embeddingModel: this.knowledgeBase.embeddingModel || this.ragConfigDefaults.embeddingModel || '',
           chunkSize: this.knowledgeBase.chunkSize || this.ragConfigDefaults.chunkSize || 512,
-          chunkOverlap: this.knowledgeBase.chunkOverlap || this.ragConfigDefaults.chunkOverlap || 50,
-          separator: this.knowledgeBase.separator || '\n\n',
-          topK: this.knowledgeBase.topK || 5,
-          similarityThreshold: this.knowledgeBase.similarityThreshold || 0.7,
-          autoKeywords: this.knowledgeBase.autoKeywords || false,
-          autoQuestions: this.knowledgeBase.autoQuestions || false,
-          enableGraphRag: this.knowledgeBase.enableGraphRag || false
+          delimiter: parserConfig.delimiter || '\\n',
+          autoKeywords: parserConfig.auto_keywords ?? 0,
+          autoQuestions: parserConfig.auto_questions ?? 0,
+          enableGraphRag: parserConfig.graphrag?.use_graphrag ?? false
         }
       }
     },
@@ -288,7 +210,20 @@ export default {
       
       this.saving = true
       try {
-        const res = await knowledgeApi.updateKb(this.knowledgeBase.id || this.knowledgeBase.kbId, this.editForm)
+        const submitData = {
+          parseMode: this.editForm.parseMode,
+          embeddingModel: this.editForm.embeddingModel,
+          chunkSize: this.editForm.chunkSize,
+          parserConfig: {
+            delimiter: this.editForm.delimiter,
+            auto_keywords: this.editForm.autoKeywords,
+            auto_questions: this.editForm.autoQuestions,
+            graphrag: {
+              use_graphrag: this.editForm.enableGraphRag
+            }
+          }
+        }
+        const res = await knowledgeApi.updateKb(this.knowledgeBase.id || this.knowledgeBase.kbId, submitData)
         
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('保存成功')
@@ -351,14 +286,4 @@ export default {
       .mode-desc
         font-size 12px
         color #909399
-    
-    .config-item
-      display flex
-      align-items center
-      justify-content space-between
-      padding 8px 0
-      
-      .config-label
-        font-size 14px
-        color #606266
 </style>

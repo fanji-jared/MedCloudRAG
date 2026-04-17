@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS `user_chat_config` (
 -- 为知识库表添加chat_config字段（如果不存在）
 ALTER TABLE `knowledge_base` ADD COLUMN IF NOT EXISTS `chat_config` text DEFAULT NULL COMMENT '聊天参数配置(JSON格式)' AFTER `ragflow_chat_id`;
 
+-- 为知识库表添加parser_config字段（如果不存在）
+ALTER TABLE `knowledge_base` ADD COLUMN IF NOT EXISTS `parser_config` text DEFAULT NULL COMMENT '解析器配置(JSON格式，包含delimiter/auto_keywords/auto_questions/graphrag等)' AFTER `chat_config`;
+
 -- 插入默认的RAG配置到system_config表（用于三级合并的基础配置）
 INSERT IGNORE INTO `system_config` (`config_group`, `config_key`, `config_value`, `config_desc`, `create_time`, `update_time`) VALUES
 ('rag_defaults', 'temperature', '0.7', 'LLM温度参数，越高越随机', NOW(), NOW()),

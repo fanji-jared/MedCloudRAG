@@ -13,7 +13,10 @@ import com.qiwenshare.file.domain.dto.KbPermissionDTO;
 import com.qiwenshare.file.domain.user.UserBean;
 import com.qiwenshare.file.service.KbPermissionService;
 import com.qiwenshare.file.service.KnowledgeBaseService;
+import com.qiwenshare.file.service.SystemConfigService;
 import com.qiwenshare.file.service.UserService;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +42,9 @@ public class KnowledgeBaseController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private SystemConfigService systemConfigService;
 
     @PostMapping("/permission/grant")
     @Operation(summary = "授予知识库权限")
@@ -192,10 +199,28 @@ public class KnowledgeBaseController {
 
     @PutMapping("/{kbId}")
     @Operation(summary = "更新知识库")
-    public RestResult<KnowledgeBase> update(@PathVariable String kbId, @RequestBody KnowledgeBase kb) {
+    public RestResult<KnowledgeBase> update(@PathVariable String kbId, @RequestBody Map<String, Object> updateMap) {
         KnowledgeBase existing = knowledgeBaseService.getById(kbId);
         if (existing == null) {
             return RestResult.fail().message("知识库不存在");
+        }
+
+        KnowledgeBase kb = new KnowledgeBase();
+        if (updateMap.containsKey("name")) kb.setName((String) updateMap.get("name"));
+        if (updateMap.containsKey("description")) kb.setDescription((String) updateMap.get("description"));
+        if (updateMap.containsKey("visibility")) kb.setVisibility((String) updateMap.get("visibility"));
+        if (updateMap.containsKey("parseMode")) kb.setParseMode((String) updateMap.get("parseMode"));
+        if (updateMap.containsKey("embeddingModel")) kb.setEmbeddingModel((String) updateMap.get("embeddingModel"));
+        if (updateMap.containsKey("llmModel")) kb.setLlmModel((String) updateMap.get("llmModel"));
+        if (updateMap.containsKey("promptTemplate")) kb.setPromptTemplate((String) updateMap.get("promptTemplate"));
+        if (updateMap.containsKey("chunkSize") && updateMap.get("chunkSize") != null) {
+            kb.setChunkSize(((Number) updateMap.get("chunkSize")).intValue());
+        }
+        if (updateMap.containsKey("topK") && updateMap.get("topK") != null) {
+            kb.setTopK(((Number) updateMap.get("topK")).intValue());
+        }
+        if (updateMap.containsKey("parserConfig") && updateMap.get("parserConfig") != null) {
+            kb.setParserConfig(JSON.toJSONString(updateMap.get("parserConfig")));
         }
 
         KnowledgeBase updated = knowledgeBaseService.updateKnowledgeBase(kbId, kb);
@@ -483,5 +508,99 @@ public class KnowledgeBaseController {
         result.put("failedCount", kbIds.size() - successCount);
 
         return RestResult.success().data(result);
+    }
+
+    @GetMapping("/{kbId}/chat-config")
+    @Operation(summary = "获取知识库对话配置")
+    public RestResult<Map<String, Object>> getChatConfig(@PathVariable String kbId) {
+        KnowledgeBase kb = knowledgeBaseService.getById(kbId);
+        if (kb == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+
+        Map<String, Object> chatConfig = new LinkedHashMap<>();
+
+        Map<String, String> ragDefaults = systemConfigService.getConfigsByGroup("rag_defaults");
+
+        chatConfig.put("llm_model", kb.getLlmModel() != null ? kb.getLlmModel() :
+                systemConfigService.getConfigValue("ragflow", "default_llm_model"));
+        chatConfig.put("prompt_template", kb.getPromptTemplate() != null ? kb.getPromptTemplate() :
+                systemConfigService.getConfigValue("ragflow", "default_prompt_template"));
+
+        if (kb.getChatConfig() != null && !kb.getChatConfig().isEmpty()) {
+            try {
+                Map<String, Object> savedConfig = JSON.parseObject(kb.getChatConfig(), Map.class);
+                chatConfig.putAll(savedConfig);
+            } catch (Exception e) {
+                log.warn("解析知识库chat_config失败: kbId={}", kbId, e);
+            }
+        }
+
+        if (!chatConfig.containsKey("top_n")) {
+            chatConfig.put("top_n", 6);
+        }
+        if (!chatConfig.containsKey("top_k")) {
+            chatConfig.put("top_k", kb.getTopK() != null ? kb.getTopK() : 5);
+        }
+        if (!chatConfig.containsKey("similarity_threshold")) {
+            chatConfig.put("similarity_threshold", 0.1);
+        }
+        if (!chatConfig.containsKey("vector_similarity_weight")) {
+            chatConfig.put("vector_similarity_weight", 0.3);
+        }
+        if (!chatConfig.containsKey("temperature")) {
+            chatConfig.put("temperature", ragDefaults != null && ragDefaults.containsKey("temperature") ?
+                    Double.parseDouble(ragDefaults.get("temperature")) : 0.7);
+        }
+        if (!chatConfig.containsKey("top_p")) {
+            chatConfig.put("top_p", ragDefaults != null && ragDefaults.containsKey("top_p") ?
+                    Double.parseDouble(ragDefaults.get("top_p")) : 0.9);
+        }
+        if (!chatConfig.containsKey("max_tokens")) {
+            chatConfig.put("max_tokens", ragDefaults != null && ragDefaults.containsKey("max_tokens") ?
+                    Integer.parseInt(ragDefaults.get("max_tokens")) : 2048);
+        }
+        if (!chatConfig.containsKey("adjustable_params")) {
+            chatConfig.put("adjustable_params", java.util.Arrays.asList("temperature", "top_p", "freedom_level"));
+        }
+
+        return RestResult.success().data(chatConfig);
+    }
+
+    @PutMapping("/{kbId}/chat-config")
+    @Operation(summary = "保存知识库对话配置")
+    public RestResult<Void> saveChatConfig(@PathVariable String kbId, @RequestBody Map<String, Object> configMap) {
+        KnowledgeBase kb = knowledgeBaseService.getById(kbId);
+        if (kb == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+
+        try {
+            Map<String, Object> chatConfig = new LinkedHashMap<>();
+
+            if (kb.getChatConfig() != null && !kb.getChatConfig().isEmpty()) {
+                chatConfig.putAll(JSON.parseObject(kb.getChatConfig(), Map.class));
+            }
+
+            chatConfig.putAll(configMap);
+
+            String chatConfigJson = JSON.toJSONString(chatConfig);
+            kb.setChatConfig(chatConfigJson);
+
+            if (configMap.containsKey("llm_model")) {
+                kb.setLlmModel((String) configMap.get("llm_model"));
+            }
+            if (configMap.containsKey("prompt_template")) {
+                kb.setPromptTemplate((String) configMap.get("prompt_template"));
+            }
+
+            knowledgeBaseService.updateKnowledgeBase(kbId, kb);
+
+            log.info("保存知识库对话配置成功: kbId={}", kbId);
+            return RestResult.success().message("保存成功");
+        } catch (Exception e) {
+            log.error("保存知识库对话配置失败: kbId={}", kbId, e);
+            return RestResult.fail().message("保存失败: " + e.getMessage());
+        }
     }
 }

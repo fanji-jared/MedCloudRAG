@@ -329,10 +329,14 @@ public class RAGFlowApiClient {
     }
 
     public String createChatAssistant(String name, String datasetId) {
-        return createChatAssistant(name, datasetId, null, null);
+        return createChatAssistant(name, datasetId, null, null, null);
     }
 
     public String createChatAssistant(String name, String datasetId, String llmModel, String promptTemplate) {
+        return createChatAssistant(name, datasetId, llmModel, promptTemplate, null);
+    }
+
+    public String createChatAssistant(String name, String datasetId, String llmModel, String promptTemplate, Map<String, Object> chatParams) {
         String url = getRagflowUrl() + "/api/v1/chats";
 
         Map<String, Object> body = new HashMap<>();
@@ -360,10 +364,10 @@ public class RAGFlowApiClient {
         prompt.put("system", systemPrompt);
         body.put("prompt", prompt);
         
-        body.put("top_n", 6);
-        body.put("top_k", 1024);
-        body.put("similarity_threshold", 0.1);
-        body.put("vector_similarity_weight", 0.3);
+        body.put("top_n", chatParams != null && chatParams.containsKey("top_n") ? chatParams.get("top_n") : 6);
+        body.put("top_k", chatParams != null && chatParams.containsKey("top_k") ? chatParams.get("top_k") : 1024);
+        body.put("similarity_threshold", chatParams != null && chatParams.containsKey("similarity_threshold") ? chatParams.get("similarity_threshold") : 0.1);
+        body.put("vector_similarity_weight", chatParams != null && chatParams.containsKey("vector_similarity_weight") ? chatParams.get("vector_similarity_weight") : 0.3);
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
 

@@ -59,6 +59,9 @@ public class KnowledgeBase {
     @TableField("chat_config")
     private String chatConfig;
 
+    @TableField("parser_config")
+    private String parserConfig;
+
     @TableField("create_time")
     private String createTime;
 

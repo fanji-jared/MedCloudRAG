@@ -155,6 +155,16 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         if (kb.getChunkSize() != null && kb.getChunkSize() > 0) {
             parserConfig.put("chunk_token_num", kb.getChunkSize());
         }
+        if (kb.getParserConfig() != null && !kb.getParserConfig().isEmpty()) {
+            try {
+                Map<String, Object> savedConfig = com.alibaba.fastjson2.JSON.parseObject(kb.getParserConfig(), Map.class);
+                if (savedConfig != null) {
+                    parserConfig.putAll(savedConfig);
+                }
+            } catch (Exception e) {
+                log.warn("解析parser_config失败: kbId={}", kb.getKbId(), e);
+            }
+        }
         return parserConfig;
     }
 
@@ -202,6 +212,10 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         if (updates.getPromptTemplate() != null && !updates.getPromptTemplate().equals(existing.getPromptTemplate())) {
             existing.setPromptTemplate(updates.getPromptTemplate());
         }
+        if (updates.getParserConfig() != null && !updates.getParserConfig().equals(existing.getParserConfig())) {
+            existing.setParserConfig(updates.getParserConfig());
+            needSyncToRagflow = true;
+        }
 
         if (needSyncToRagflow && existing.getRagflowDatasetId() != null) {
             Map<String, Object> parserConfig = buildParserConfig(existing);
@@ -230,13 +244,46 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         
         if (updates.getPromptTemplate() != null && !updates.getPromptTemplate().equals(existing.getPromptTemplate())) {
-            chatUpdates.put("prompt", updates.getPromptTemplate());
+            Map<String, Object> prompt = new HashMap<>();
+            String systemPrompt = updates.getPromptTemplate();
+            if (systemPrompt == null || systemPrompt.isEmpty() || !systemPrompt.contains("{knowledge}")) {
+                systemPrompt = "You are an intelligent assistant. Please summarize the content of the dataset to answer the question. Please list the data in the dataset and answer in detail. When all dataset content is irrelevant to the question, your answer must include the sentence \"The answer you are looking for is not found in the dataset!\" Answers need to consider chat history.\nHere is the knowledge base:\n{knowledge}\nThe above is the knowledge base.";
+            }
+            prompt.put("system", systemPrompt);
+            chatUpdates.put("prompt", prompt);
             needUpdateChatAssistant = true;
         }
         
         if (updates.getName() != null && !updates.getName().equals(existing.getName())) {
             chatUpdates.put("name", updates.getName());
             needUpdateChatAssistant = true;
+        }
+
+        if (updates.getChatConfig() != null && !updates.getChatConfig().equals(existing.getChatConfig())) {
+            existing.setChatConfig(updates.getChatConfig());
+            try {
+                Map<String, Object> chatConfigMap = com.alibaba.fastjson2.JSON.parseObject(updates.getChatConfig(), Map.class);
+                if (chatConfigMap != null) {
+                    if (chatConfigMap.containsKey("top_n")) {
+                        chatUpdates.put("top_n", chatConfigMap.get("top_n"));
+                        needUpdateChatAssistant = true;
+                    }
+                    if (chatConfigMap.containsKey("top_k")) {
+                        chatUpdates.put("top_k", chatConfigMap.get("top_k"));
+                        needUpdateChatAssistant = true;
+                    }
+                    if (chatConfigMap.containsKey("similarity_threshold")) {
+                        chatUpdates.put("similarity_threshold", chatConfigMap.get("similarity_threshold"));
+                        needUpdateChatAssistant = true;
+                    }
+                    if (chatConfigMap.containsKey("vector_similarity_weight")) {
+                        chatUpdates.put("vector_similarity_weight", chatConfigMap.get("vector_similarity_weight"));
+                        needUpdateChatAssistant = true;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("解析chat_config失败，跳过检索参数同步: kbId={}", kbId, e);
+            }
         }
         
         if (needUpdateChatAssistant && existing.getRagflowChatId() != null) {

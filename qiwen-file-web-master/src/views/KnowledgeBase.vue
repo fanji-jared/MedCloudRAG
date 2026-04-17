@@ -277,6 +277,12 @@
       :knowledge-base="editingKB"
     />
 
+    <EditBasicInfoDialog
+      ref="editBasicInfoDialog"
+      :knowledge-base="editingBasicKB"
+      @saved="onBasicInfoSaved"
+    />
+
     <el-dialog title="创建知识库" :visible.sync="createDialogVisible" width="600px" @close="resetCreateForm">
       <el-form ref="createForm" :model="newKB" :rules="rules" label-width="100px">
         <el-form-item label="库名称" prop="name">
@@ -293,21 +299,27 @@
           </el-radio-group>
         </el-form-item>
 
-        <el-divider content-position="left">解析模式</el-divider>
+        <el-divider content-position="left">知识库管理参数</el-divider>
         <el-form-item label="解析模式" prop="parseMode">
           <ParseModeSelect v-model="newKB.parseMode" />
         </el-form-item>
-
-        <el-divider content-position="left">LLM 配置（可选，留空使用系统默认）</el-divider>
-        <el-form-item label="LLM 模型">
-          <el-input v-model="newKB.llmModel" :placeholder="systemDefaults.llmModel ? `默认: ${systemDefaults.llmModel}` : '使用系统默认模型'"></el-input>
+        <el-form-item label="嵌入模型">
+          <el-select v-model="newKB.embeddingModel" placeholder="留空使用系统默认" style="width: 100%" clearable>
+            <el-option
+              v-for="model in embeddingModels"
+              :key="model.value"
+              :label="model.label"
+              :value="model.value"
+            >
+              <span>{{ model.label }}</span>
+              <span style="float: right; color: #8492a6; font-size: 12px">{{ model.dimension }} 维</span>
+            </el-option>
+          </el-select>
+          <div class="form-hint">用于将文档向量化的模型</div>
         </el-form-item>
-        <el-form-item label="提示模板">
-          <el-input v-model="newKB.promptTemplate" type="textarea" rows="3" :placeholder="systemDefaults.promptTemplate ? `默认: ${systemDefaults.promptTemplate}` : '使用系统默认提示模板'"></el-input>
-        </el-form-item>
-        <el-form-item label="Top K">
-          <el-input-number v-model="newKB.topK" :min="1" :max="100" :placeholder="systemDefaults.topK || 5"></el-input-number>
-          <span class="form-hint" v-if="systemDefaults.topK">系统默认: {{ systemDefaults.topK }}</span>
+        <el-form-item label="分块大小">
+          <el-input-number v-model="newKB.chunkSize" :min="128" :max="2048" :step="64" :placeholder="systemDefaults.chunkSize || 512"></el-input-number>
+          <span class="form-hint" v-if="systemDefaults.chunkSize">系统默认: {{ systemDefaults.chunkSize }}</span>
         </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
@@ -319,64 +331,54 @@
     <el-dialog title="知识库详情" :visible.sync="detailDialogVisible" width="1000px" custom-class="kb-detail-dialog">
       <div v-if="selectedKB" class="kb-detail-beauty">
         <div class="kb-header">
-          <div class="kb-icon">
-            <i class="el-icon-reading"></i>
-          </div>
-          <div class="kb-title-section">
-            <h2 class="kb-name">{{ selectedKB.name }}</h2>
-            <p class="kb-description">{{ selectedKB.description }}</p>
-            <div class="kb-tags">
-              <el-tag :type="selectedKB.status === 'ready' ? 'success' : 'warning'" size="small" effect="dark">
-                <i :class="selectedKB.status === 'ready' ? 'el-icon-success' : 'el-icon-loading'"></i>
-                {{ selectedKB.status === 'ready' ? '就绪' : '处理中' }}
-              </el-tag>
-              <el-tag type="info" size="small" effect="plain">
-                <i class="el-icon-view"></i>
-                {{ getVisibilityName(selectedKB.visibility) }}
-              </el-tag>
-              <el-tag v-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
-                <i class="el-icon-share"></i>
-                {{ getPermissionBadgeName(selectedKB.permission) }} - 由 {{ selectedKB.authorizerName || '未知' }} 授权
-              </el-tag>
+          <div class="kb-header-left">
+            <div class="kb-icon">
+              <i class="el-icon-reading"></i>
+            </div>
+            <div class="kb-title-section">
+              <div class="kb-title-row">
+                <h2 class="kb-name">{{ selectedKB.name }}</h2>
+                <el-button v-if="canEditKb(selectedKB)" type="text" icon="el-icon-edit" @click="editBasicInfo(selectedKB)" class="edit-basic-btn">编辑</el-button>
+              </div>
+              <p class="kb-description">{{ selectedKB.description }}</p>
+              <div class="kb-tags">
+                <el-tag :type="selectedKB.status === 'ready' ? 'success' : 'warning'" size="small" effect="dark">
+                  <i :class="selectedKB.status === 'ready' ? 'el-icon-success' : 'el-icon-loading'"></i>
+                  {{ selectedKB.status === 'ready' ? '就绪' : '处理中' }}
+                </el-tag>
+                <el-tag type="info" size="small" effect="plain">
+                  <i class="el-icon-view"></i>
+                  {{ getVisibilityName(selectedKB.visibility) }}
+                </el-tag>
+                <el-tag v-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
+                  <i class="el-icon-share"></i>
+                  {{ getPermissionBadgeName(selectedKB.permission) }} - 由 {{ selectedKB.authorizerName || '未知' }} 授权
+                </el-tag>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="kb-stats">
-          <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+          <!-- 统计信息放在header右侧 -->
+          <div class="kb-stats-inline">
+            <div class="stat-item-inline">
               <i class="el-icon-document"></i>
+              <span class="stat-value">{{ selectedKB.fileCount }}</span>
+              <span class="stat-label">文件</span>
             </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ selectedKB.fileCount }}</div>
-              <div class="stat-label">文件数量</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+            <div class="stat-item-inline">
               <i class="el-icon-folder"></i>
+              <span class="stat-value">{{ formatSize(selectedKB.size) }}</span>
+              <span class="stat-label">大小</span>
             </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ formatSize(selectedKB.size) }}</div>
-              <div class="stat-label">总大小</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+            <div class="stat-item-inline">
               <i class="el-icon-time"></i>
+              <span class="stat-value">{{ formatDate(selectedKB.createdTime) }}</span>
+              <span class="stat-label">创建</span>
             </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ selectedKB.createdTime }}</div>
-              <div class="stat-label">创建时间</div>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
+            <div class="stat-item-inline">
               <i class="el-icon-user"></i>
-            </div>
-            <div class="stat-content">
-              <div class="stat-value">{{ selectedKB.ownerName || selectedKB.owner }}</div>
-              <div class="stat-label">创建者</div>
+              <span class="stat-value">{{ selectedKB.ownerName || selectedKB.owner }}</span>
+              <span class="stat-label">创建者</span>
             </div>
           </div>
         </div>
@@ -385,11 +387,18 @@
           <div class="section-header">
             <div class="section-title">
               <i class="el-icon-setting"></i>
-              RAG 配置
+              知识库管理参数
             </div>
             <el-button v-if="canEditKb(selectedKB)" type="primary" size="mini" icon="el-icon-edit" @click="editKnowledge(selectedKB)">编辑配置</el-button>
           </div>
           <div class="config-cards">
+            <div class="config-item">
+              <div class="config-label">解析模式</div>
+              <div class="config-value">
+                <i class="el-icon-document"></i>
+                {{ getParseModeName(selectedKB.parseMode) }}
+              </div>
+            </div>
             <div class="config-item">
               <div class="config-label">嵌入模型</div>
               <div class="config-value">
@@ -398,6 +407,53 @@
               </div>
             </div>
             <div class="config-item">
+              <div class="config-label">分块大小</div>
+              <div class="config-value">
+                <i class="el-icon-scissors"></i>
+                {{ selectedKB.chunkSize || 512 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">分隔符</div>
+              <div class="config-value">
+                <i class="el-icon-sort"></i>
+                {{ getDelimiterName(selectedKB.parserConfig?.delimiter) }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">自动关键词</div>
+              <div class="config-value">
+                <i class="el-icon-price-tag"></i>
+                {{ selectedKB.parserConfig?.auto_keywords ?? 0 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">自动问题</div>
+              <div class="config-value">
+                <i class="el-icon-question"></i>
+                {{ selectedKB.parserConfig?.auto_questions ?? 0 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">知识图谱</div>
+              <div class="config-value">
+                <i class="el-icon-share"></i>
+                {{ selectedKB.parserConfig?.graphrag?.use_graphrag ? '已启用' : '未启用' }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="kb-config-section">
+          <div class="section-header">
+            <div class="section-title">
+              <i class="el-icon-chat-dot-round"></i>
+              对话默认配置
+            </div>
+            <el-button v-if="canEditKb(selectedKB)" type="primary" size="mini" icon="el-icon-edit" @click="showChatConfig(selectedKB)">配置参数</el-button>
+          </div>
+          <div class="config-cards">
+            <div class="config-item">
               <div class="config-label">LLM 模型</div>
               <div class="config-value">
                 <i class="el-icon-magic-stick"></i>
@@ -405,10 +461,59 @@
               </div>
             </div>
             <div class="config-item">
-              <div class="config-label">Top K</div>
+              <div class="config-label">提示词模板</div>
+              <div class="config-value">
+                <i class="el-icon-tickets"></i>
+                {{ selectedKB.promptTemplate ? '已配置' : '系统默认' }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">检索 Top N</div>
               <div class="config-value">
                 <i class="el-icon-data-line"></i>
-                {{ selectedKB.topK || 5 }}
+                {{ selectedKB.chatConfig?.top_n ?? 6 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">检索 Top K</div>
+              <div class="config-value">
+                <i class="el-icon-data-line"></i>
+                {{ selectedKB.chatConfig?.top_k ?? selectedKB.topK ?? 5 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">相似度阈值</div>
+              <div class="config-value">
+                <i class="el-icon-aim"></i>
+                {{ selectedKB.chatConfig?.similarity_threshold ?? 0.1 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">向量相似度权重</div>
+              <div class="config-value">
+                <i class="el-icon-aim"></i>
+                {{ selectedKB.chatConfig?.vector_similarity_weight ?? 0.3 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Temperature</div>
+              <div class="config-value">
+                <i class="el-icon-odometer"></i>
+                {{ selectedKB.chatConfig?.temperature ?? 0.7 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Top P</div>
+              <div class="config-value">
+                <i class="el-icon-pie-chart"></i>
+                {{ selectedKB.chatConfig?.top_p ?? 0.9 }}
+              </div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">最大Token数</div>
+              <div class="config-value">
+                <i class="el-icon-tickets"></i>
+                {{ selectedKB.chatConfig?.max_tokens ?? 2048 }}
               </div>
             </div>
           </div>
@@ -637,6 +742,12 @@
       ref="authorizationManager"
       :knowledge-base="authorizingKB"
     />
+
+    <ChatConfigDialog
+      ref="chatConfigDialog"
+      :knowledge-base="selectedKB"
+      @saved="onChatConfigSaved"
+    />
   </div>
 </template>
 
@@ -647,8 +758,10 @@ import { mapGetters } from 'vuex'
 import common from '@/libs/globalFunction/common.js'
 import ParseModeSelect from '@/components/knowledge/ParseModeSelect.vue'
 import EditKnowledgeDialog from '@/components/knowledge/EditKnowledgeDialog.vue'
+import EditBasicInfoDialog from '@/components/knowledge/EditBasicInfoDialog.vue'
 import AuthorizationManager from '@/components/knowledge/AuthorizationManager.vue'
 import FileParseDetailDialog from '@/components/knowledge/FileParseDetailDialog.vue'
+import ChatConfigDialog from '@/components/knowledge/ChatConfigDialog.vue'
 import { fetchRagConfig, getDefaultEmbeddingModels, getDefaultChunkMethods, getDefaultRagConfig } from '@/hooks/useRagConfig'
 
 export default {
@@ -656,8 +769,10 @@ export default {
   components: {
     ParseModeSelect,
     EditKnowledgeDialog,
+    EditBasicInfoDialog,
     AuthorizationManager,
-    FileParseDetailDialog
+    FileParseDetailDialog,
+    ChatConfigDialog
   },
   data() {
     return {
@@ -687,27 +802,40 @@ export default {
       systemDefaults: {
         llmModel: '',
         promptTemplate: '',
-        topK: null
+        topK: null,
+        chunkSize: null
       },
       contextMenuVisible: false,
       contextMenuLeft: 0,
       contextMenuTop: 0,
       contextMenuKB: null,
       editingKB: null,
+      editingBasicKB: null,
       authorizingKB: null,
       viewMode: 'list',
       parsingTimer: null,
+      parseModeNameMap: {
+        'naive': '通用',
+        'manual': '手动',
+        'qa': '问答对',
+        'table': '表格',
+        'paper': '论文',
+        'book': '书籍',
+        'laws': '法律',
+        'presentation': '演示文稿',
+        'picture': '图片OCR',
+        'one': '简单分割',
+        'knowledge_graph': '知识图谱',
+        'email': '邮件',
+        'tag': '标签'
+      },
       newKB: {
         name: '',
         description: '',
         visibility: 'private',
         parseMode: 'naive',
         embeddingModel: '',
-        chunkSize: 512,
-        chunkOverlap: 50,
-        llmModel: '',
-        promptTemplate: '',
-        topK: null
+        chunkSize: 512
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -932,6 +1060,19 @@ export default {
         }
       })
     },
+    editBasicInfo(kb) {
+      this.editingBasicKB = kb
+      this.$nextTick(() => {
+        if (this.$refs.editBasicInfoDialog) {
+          this.$refs.editBasicInfoDialog.visible = true
+        }
+      })
+    },
+    onBasicInfoSaved(updatedKB) {
+      if (updatedKB && this.selectedKB) {
+        this.selectedKB = { ...updatedKB }
+      }
+    },
     formatDate(dateStr) {
       if (!dateStr) return ''
       return dateStr.split(' ')[0]
@@ -973,11 +1114,7 @@ export default {
         visibility: 'private',
         parseMode: this.ragConfigDefaults.parseMode || 'naive',
         embeddingModel: this.ragConfigDefaults.embeddingModel || '',
-        chunkSize: this.ragConfigDefaults.chunkSize || 512,
-        chunkOverlap: this.ragConfigDefaults.chunkOverlap || 50,
-        llmModel: '',
-        promptTemplate: '',
-        topK: null
+        chunkSize: this.ragConfigDefaults.chunkSize || 512
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
@@ -987,7 +1124,38 @@ export default {
       this.selectedKB = kb
       this.selectedKbFiles = []
       await this.loadKbFiles()
+      await this.loadKbChatConfig(kb)
+      this.parseKbConfig(kb)
       this.detailDialogVisible = true
+    },
+    parseKbConfig(kb) {
+      if (!kb) return
+      if (kb.parserConfig && typeof kb.parserConfig === 'string') {
+        try {
+          this.$set(this.selectedKB, 'parserConfig', JSON.parse(kb.parserConfig))
+        } catch (e) {
+          console.error('解析parserConfig失败:', e)
+        }
+      }
+      if (kb.chatConfig && typeof kb.chatConfig === 'string') {
+        try {
+          this.$set(this.selectedKB, 'chatConfig', JSON.parse(kb.chatConfig))
+        } catch (e) {
+          console.error('解析chatConfig失败:', e)
+        }
+      }
+    },
+    async loadKbChatConfig(kb) {
+      if (!kb) return
+      const kbId = kb.id || kb.kbId
+      try {
+        const res = await knowledgeApi.getChatConfig(kbId)
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+          this.$set(this.selectedKB, 'chatConfig', { ...res.data })
+        }
+      } catch (e) {
+        console.error('加载知识库对话配置失败:', e)
+      }
     },
     goToChat(kb) {
       this.$router.push({ path: '/chat', query: { kbId: kb.id } })
@@ -1579,6 +1747,35 @@ export default {
           this.$message.error('批量移除失败')
         }
       }).catch(() => {})
+    },
+    showChatConfig(kb) {
+      if (!kb) return
+      this.$refs.chatConfigDialog.open(kb)
+    },
+    onChatConfigSaved(configData) {
+      if (this.selectedKB) {
+        this.$set(this.selectedKB, 'chatConfig', { ...configData })
+        if (configData.llm_model) {
+          this.$set(this.selectedKB, 'llmModel', configData.llm_model)
+        }
+        if (configData.prompt_template !== undefined) {
+          this.$set(this.selectedKB, 'promptTemplate', configData.prompt_template)
+        }
+      }
+    },
+    getParseModeName(parseMode) {
+      if (!parseMode) return '通用'
+      return this.parseModeNameMap[parseMode] || parseMode
+    },
+    getDelimiterName(delimiter) {
+      if (!delimiter) return '换行符'
+      const map = {
+        '\\n': '换行符',
+        '\\n\\n': '双换行符',
+        '。': '句号',
+        '\\n\\n\\n': '段落'
+      }
+      return map[delimiter] || delimiter
     }
   },
   mounted() {
@@ -2050,89 +2247,110 @@ export default {
 .kb-detail-beauty
   .kb-header
     display flex
-    align-items flex-start
-    margin-bottom 24px
-    padding-bottom 20px
-    border-bottom 1px solid #f0f0f0
+    justify-content space-between
+    align-items center
+    margin-bottom 20px
+    padding 20px
+    background linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%)
+    border-radius 12px
+    border 1px solid #e4e7ed
+
+    .kb-header-left
+      display flex
+      align-items flex-start
+      gap 16px
+      flex 1
+      min-width 0
 
     .kb-icon
-      width 64px
-      height 64px
+      width 56px
+      height 56px
       background linear-gradient(135deg, #667eea 0%, #764ba2 100%)
-      border-radius 16px
+      border-radius 14px
       display flex
       align-items center
       justify-content center
-      margin-right 20px
+      flex-shrink 0
 
       i
-        font-size 32px
+        font-size 28px
         color #fff
 
     .kb-title-section
       flex 1
+      min-width 0
+
+      .kb-title-row
+        display flex
+        align-items center
+        gap 10px
+
+        .kb-name
+          margin 0
+          font-size 20px
+          font-weight 600
+          color #303133
+
+        .edit-basic-btn
+          padding 4px 8px
+          font-size 13px
+
+          &:hover
+            color #409eff
 
       .kb-name
-        margin 0 0 8px
+        margin 0 0 6px
         font-size 20px
         font-weight 600
         color #303133
 
       .kb-description
-        margin 0 0 12px
-        font-size 14px
+        margin 0 0 10px
+        font-size 13px
         color #606266
-        line-height 1.5
+        line-height 1.4
+        overflow hidden
+        text-overflow ellipsis
+        white-space nowrap
 
       .kb-tags
         display flex
         gap 8px
+        flex-wrap wrap
 
         .el-tag i
           margin-right 4px
 
-  .kb-stats
-    display grid
-    grid-template-columns repeat(4, 1fr)
-    gap 20px
-    margin-bottom 24px
-
-    .stat-card
-      background #fff
-      border 1px solid #e4e7ed
-      border-radius 12px
-      padding 16px
+    // 内联统计信息 - 紧凑横向布局
+    .kb-stats-inline
       display flex
-      align-items center
-      transition all 0.3s
+      gap 24px
+      flex-shrink 0
+      padding-left 20px
+      border-left 1px solid #e4e7ed
 
-      &:hover
-        transform translateY(-2px)
-        box-shadow 0 4px 12px rgba(0, 0, 0, 0.08)
-
-      .stat-icon
-        width 48px
-        height 48px
-        border-radius 12px
+      .stat-item-inline
         display flex
+        flex-direction column
         align-items center
-        justify-content center
-        margin-right 12px
+        text-align center
+        min-width 70px
 
         i
-          font-size 24px
-          color #fff
-
-      .stat-content
-        .stat-value
           font-size 18px
-          font-weight 600
-          color #303133
+          color #667eea
           margin-bottom 4px
 
+        .stat-value
+          font-size 15px
+          font-weight 600
+          color #303133
+          line-height 1.3
+
         .stat-label
-          font-size 12px
+          font-size 11px
           color #909399
+          margin-top 2px
 
   .kb-config-section
     margin-bottom 24px
@@ -2180,6 +2398,9 @@ export default {
           i
             margin-right 8px
             color #409eff
+
+    .kb-config-section:last-of-type .config-cards
+      grid-template-columns repeat(3, 1fr)
 
   .kb-files-section
     .section-header

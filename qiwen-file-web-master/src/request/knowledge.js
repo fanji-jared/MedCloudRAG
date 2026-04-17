@@ -32,6 +32,8 @@ export const enableKb = (kbId) => put(`/knowledge/${kbId}/enable`)
 export const disableKb = (kbId) => put(`/knowledge/${kbId}/disable`)
 export const batchEnableKb = (kbIds) => put('/knowledge/batch/enable', { kbIds })
 export const batchDisableKb = (kbIds) => put('/knowledge/batch/disable', { kbIds })
+export const getChatConfig = (kbId) => get(`/knowledge/${kbId}/chat-config`)
+export const saveChatConfig = (kbId, data) => put(`/knowledge/${kbId}/chat-config`, data)
 
 export const grantPermission = (data) => post('/knowledge/permission/grant', data)
 export const revokePermission = (kbId, userId) => axiosDelete('/knowledge/permission/revoke', { params: { kbId, userId } })
@@ -69,5 +71,7 @@ export default {
   batchDisableKb,
   grantPermission,
   revokePermission,
-  listPermissions
+  listPermissions,
+  getChatConfig,
+  saveChatConfig
 }
