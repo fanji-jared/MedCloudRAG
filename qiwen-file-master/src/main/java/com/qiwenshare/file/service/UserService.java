@@ -121,11 +121,14 @@ public class UserService extends ServiceImpl<UserMapper, UserBean> implements IU
         if (user == null) {
             throw new UsernameNotFoundException(String.format("用户不存在"));
         }
-        List<Role> roleList = selectRoleListByUserId(user.getUserId());
         List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-        for (Role role : roleList) {
-            SimpleGrantedAuthority simpleGrantedAuthority = new SimpleGrantedAuthority("ROLE_" + role.getRoleName());
-            authorities.add(simpleGrantedAuthority);
+        if (user.getRole() != null && !user.getRole().isEmpty()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole()));
+        } else {
+            List<Role> roleList = selectRoleListByUserId(user.getUserId());
+            for (Role role : roleList) {
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + role.getRoleName()));
+            }
         }
 
         JwtUser jwtUser = new JwtUser(user.getUserId(), user.getUsername(), user.getPassword(),
