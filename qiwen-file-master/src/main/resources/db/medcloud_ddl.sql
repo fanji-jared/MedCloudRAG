@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS `knowledge_base` (
   `top_k` int(11) DEFAULT '5' COMMENT 'Top-K参数',
   `chunk_size` int(11) DEFAULT '512' COMMENT '分块大小',
   `prompt_template` text DEFAULT NULL COMMENT '提示词模板',
+  `chat_config` text DEFAULT NULL COMMENT '对话配置JSON',
+  `parser_config` varchar(2000) DEFAULT NULL COMMENT '解析配置JSON',
   `ragflow_dataset_id` varchar(32) DEFAULT NULL COMMENT 'RAGFlow数据集ID',
   `ragflow_chat_id` varchar(64) DEFAULT NULL COMMENT 'RAGFlow Chat Assistant ID',
   `create_time` varchar(25) DEFAULT NULL COMMENT '创建时间',
