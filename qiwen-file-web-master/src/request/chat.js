@@ -16,7 +16,7 @@ export const getKbConfig = (kbId) => get('/chat/kb-config', { kbId })
 
 export const getAdjustableParams = () => get('/chat/adjustable-params')
 
-export const chatStream = async (params, onChunk, onStart, onError, onComplete) => {
+export const chatStream = async (params, onChunk, onStart, onError, onComplete, onSources) => {
   const token = localStorage.getItem('token')
   const controller = new AbortController()
   
@@ -68,6 +68,9 @@ export const chatStream = async (params, onChunk, onStart, onError, onComplete) 
                 break
               case 'chunk':
                 onChunk?.(data)
+                break
+              case 'sources':
+                onSources?.(data)
                 break
               case 'done':
                 onComplete?.(data)

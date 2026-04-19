@@ -48,20 +48,56 @@
               </div>
               
               <div v-if="message.sources && message.sources.length > 0" class="sources">
-                <div class="sources-title">
-                  <i class="el-icon-document"></i>
-                  引用来源
+                <div class="sources-header" @click="toggleSources(message)">
+                  <div class="sources-header-left">
+                    <i class="el-icon-connection"></i>
+                    <span>引用来源 ({{ message.sources.length }})</span>
+                  </div>
+                  <i :class="message.sourcesExpanded !== false ? 'el-icon-arrow-up' : 'el-icon-arrow-down'" class="sources-toggle-icon"></i>
                 </div>
-                <div class="source-items">
+                <div v-show="message.sourcesExpanded !== false" class="source-cards">
                   <div
                     v-for="(source, index) in message.sources"
                     :key="index"
-                    class="source-item"
-                    @click="handleSourceClick(source)"
+                    class="source-card"
                   >
-                    <span class="source-name">{{ source.fileName || '未知文件' }}</span>
-                    <span v-if="source.relevance != null && !isNaN(source.relevance)" class="source-relevance">相关度: {{ (source.relevance * 100).toFixed(0) }}%</span>
-                    <span v-else class="source-relevance">暂无相关度</span>
+                    <div class="source-card-header">
+                      <img :src="getFileIcon(source)" class="source-file-icon" />
+                      <span class="source-file-name" :title="getFullFileName(source)">{{ getFullFileName(source) }}</span>
+                      <div class="source-relevance-wrapper">
+                        <el-progress
+                          :percentage="getRelevancePercent(source)"
+                          :stroke-width="6"
+                          :show-text="true"
+                          :color="getRelevanceColor(source)"
+                          class="source-relevance-bar"
+                          :format="() => getRelevancePercent(source) + '%'"
+                        ></el-progress>
+                      </div>
+                    </div>
+                    <div
+                      class="source-content-preview"
+                      :class="{ 'is-expanded': source._expanded }"
+                      @click="toggleSourceExpand(source)"
+                    >
+                      <span class="source-content-text">{{ source.content || '暂无内容预览' }}</span>
+                      <span v-if="isSourceLong(source) && !source._expanded" class="expand-hint">...展开全文</span>
+                    </div>
+                    <div class="source-actions">
+                      <el-button
+                        v-if="source.previewable && source.userFileId"
+                        type="primary"
+                        size="mini"
+                        icon="el-icon-view"
+                        @click.stop="handlePreviewSource(source)"
+                      >预览</el-button>
+                      <el-button
+                        v-if="source.filePath"
+                        size="mini"
+                        icon="el-icon-folder-opened"
+                        @click.stop="handleLocateSource(source)"
+                      >定位文件</el-button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -119,6 +155,8 @@
 </template>
 
 <script>
+import { fileImgMap, unknownImg } from '@/libs/map.js'
+
 export default {
   name: 'MessageList',
   props: {
@@ -166,14 +204,54 @@ export default {
       }
     },
     
-    handleSourceClick(source) {
-      this.$router.push({
-        path: '/',
-        query: {
-          filePath: encodeURIComponent(source.filePath || source.fileName || ''),
-          fileType: '0'
-        }
-      })
+    toggleSources(message) {
+      this.$set(message, 'sourcesExpanded', message.sourcesExpanded === false ? true : false)
+    },
+    
+    toggleSourceExpand(source) {
+      this.$set(source, '_expanded', !source._expanded)
+    },
+    
+    getFileIcon(source) {
+      if (source.extendName && fileImgMap.has(source.extendName.toLowerCase())) {
+        return fileImgMap.get(source.extendName.toLowerCase())
+      }
+      return unknownImg
+    },
+    
+    getFullFileName(source) {
+      if (!source.fileName) return '未知文件'
+      if (source.extendName) {
+        return source.fileName + '.' + source.extendName
+      }
+      return source.fileName
+    },
+    
+    getRelevancePercent(source) {
+      if (source.relevance != null && !isNaN(source.relevance)) {
+        return Math.round(source.relevance * 100)
+      }
+      return 0
+    },
+    
+    getRelevanceColor(source) {
+      const pct = this.getRelevancePercent(source)
+      if (pct >= 80) return '#67c23a'
+      if (pct >= 60) return '#409eff'
+      if (pct >= 40) return '#e6a23c'
+      return '#f56c6c'
+    },
+    
+    isSourceLong(source) {
+      return source.content && source.content.length > 150
+    },
+    
+    handlePreviewSource(source) {
+      this.$emit('source-click', source)
+    },
+    
+    handleLocateSource(source) {
+      this.$emit('source-locate', source)
     },
     
     handleCopy(content) {
@@ -285,15 +363,6 @@ export default {
             font-size: 12px;
             color: #909399;
           }
-          
-          .streaming-indicator {
-            font-size: 12px;
-            color: #409eff;
-            
-            i {
-              margin-right: 4px;
-            }
-          }
         }
         
         .message-body {
@@ -348,44 +417,154 @@ export default {
               padding-top: 12px;
               border-top: 1px solid #e4e7ed;
               
-              .sources-title {
-                font-size: 13px;
-                color: #606266;
-                margin-bottom: 8px;
+              .sources-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 6px 0;
+                cursor: pointer;
+                user-select: none;
                 
-                i {
-                  margin-right: 4px;
+                .sources-header-left {
+                  display: flex;
+                  align-items: center;
+                  gap: 6px;
+                  font-size: 13px;
+                  font-weight: 500;
+                  color: #606266;
+                  
+                  i {
+                    color: #409eff;
+                    font-size: 14px;
+                  }
+                }
+                
+                .sources-toggle-icon {
+                  font-size: 12px;
+                  color: #909399;
+                  transition: transform 0.2s;
+                }
+                
+                &:hover {
+                  .sources-header-left {
+                    color: #409eff;
+                  }
+                  .sources-toggle-icon {
+                    color: #409eff;
+                  }
                 }
               }
               
-              .source-items {
+              .source-cards {
                 display: flex;
-                flex-wrap: wrap;
-                gap: 8px;
+                flex-direction: column;
+                gap: 10px;
+                margin-top: 8px;
                 
-                .source-item {
-                  display: flex;
-                  align-items: center;
-                  padding: 6px 12px;
+                .source-card {
                   background-color: #fff;
-                  border: 1px solid #e4e7ed;
-                  border-radius: 4px;
-                  font-size: 12px;
-                  cursor: pointer;
+                  border: 1px solid #ebeef5;
+                  border-radius: 6px;
+                  padding: 12px;
                   transition: all 0.2s;
                   
                   &:hover {
-                    border-color: #409eff;
-                    color: #409eff;
+                    border-color: #d0e3ff;
+                    box-shadow: 0 2px 8px rgba(64, 158, 255, 0.08);
                   }
                   
-                  .source-name {
-                    color: #303133;
-                    margin-right: 8px;
+                  .source-card-header {
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    margin-bottom: 8px;
+                    
+                    .source-file-icon {
+                      width: 24px;
+                      height: 24px;
+                      flex-shrink: 0;
+                      object-fit: contain;
+                    }
+                    
+                    .source-file-name {
+                      font-size: 13px;
+                      font-weight: 500;
+                      color: #303133;
+                      overflow: hidden;
+                      text-overflow: ellipsis;
+                      white-space: nowrap;
+                      flex: 1;
+                      min-width: 0;
+                    }
+                    
+                    .source-relevance-wrapper {
+                      flex-shrink: 0;
+                      width: 100px;
+                      
+                      .source-relevance-bar {
+                        ::v-deep .el-progress__text {
+                          font-size: 11px !important;
+                          min-width: 32px;
+                        }
+                      }
+                    }
                   }
                   
-                  .source-relevance {
-                    color: #909399;
+                  .source-content-preview {
+                    font-size: 12px;
+                    line-height: 1.6;
+                    color: #606266;
+                    padding: 8px 10px;
+                    background-color: #fafafa;
+                    border-radius: 4px;
+                    border: 1px solid #f0f2f5;
+                    max-height: 60px;
+                    overflow: hidden;
+                    cursor: pointer;
+                    transition: max-height 0.3s ease;
+                    position: relative;
+                    
+                    &.is-expanded {
+                      max-height: 400px;
+                      overflow-y: auto;
+                    }
+                    
+                    &:not(.is-expanded) {
+                      &::after {
+                        content: '';
+                        position: absolute;
+                        bottom: 0;
+                        left: 0;
+                        right: 0;
+                        height: 20px;
+                        background: linear-gradient(transparent, #fafafa);
+                        pointer-events: none;
+                      }
+                    }
+                    
+                    .source-content-text {
+                      white-space: pre-wrap;
+                      word-break: break-word;
+                    }
+                    
+                    .expand-hint {
+                      color: #409eff;
+                      font-size: 12px;
+                      cursor: pointer;
+                    }
+                  }
+                  
+                  .source-actions {
+                    display: flex;
+                    gap: 8px;
+                    margin-top: 8px;
+                    justify-content: flex-end;
+                    
+                    .el-button--mini {
+                      padding: 5px 10px;
+                      font-size: 12px;
+                      border-radius: 4px;
+                    }
                   }
                 }
               }

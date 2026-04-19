@@ -5,10 +5,14 @@ import com.qiwenshare.common.util.DateUtil;
 import com.qiwenshare.file.client.RAGFlowApiClient;
 import com.qiwenshare.file.domain.ChatHistory;
 import com.qiwenshare.file.domain.ChatSession;
+import com.qiwenshare.file.domain.KbFileAssociation;
 import com.qiwenshare.file.domain.KnowledgeBase;
+import com.qiwenshare.file.domain.UserFile;
 import com.qiwenshare.file.mapper.ChatHistoryMapper;
 import com.qiwenshare.file.mapper.ChatSessionMapper;
+import com.qiwenshare.file.mapper.KbFileAssociationMapper;
 import com.qiwenshare.file.mapper.KnowledgeBaseMapper;
+import com.qiwenshare.file.mapper.UserFileMapper;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -46,6 +50,12 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
     @Resource
     private KbPermissionService kbPermissionService;
+
+    @Resource
+    private KbFileAssociationMapper kbFileAssociationMapper;
+
+    @Resource
+    private UserFileMapper userFileMapper;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -193,14 +203,41 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                                         for (int i = 0; i < chunks.size(); i++) {
                                             JSONObject chunk = chunks.getJSONObject(i);
                                             JSONObject mappedSource = new JSONObject();
-                                            mappedSource.put("fileName", chunk.getString("document_keyword"));
+                                            String ragflowDocId = chunk.getString("document_id");
+                                            String docKeyword = chunk.getString("document_keyword");
+                                            mappedSource.put("fileName", docKeyword);
                                             mappedSource.put("relevance", chunk.getDouble("similarity"));
-                                            mappedSource.put("filePath", chunk.getString("document_id"));
                                             mappedSource.put("content", chunk.getString("content"));
-                                            mappedSource.put("documentId", chunk.getString("document_id"));
+                                            mappedSource.put("documentId", ragflowDocId);
+                                            mappedSource.put("filePath", "");
+                                            mappedSource.put("extendName", "");
+                                            mappedSource.put("userFileId", "");
+                                            mappedSource.put("fileId", "");
+                                            mappedSource.put("previewable", false);
+                                            if (ragflowDocId != null && !ragflowDocId.isEmpty()) {
+                                                try {
+                                                    KbFileAssociation association = kbFileAssociationMapper.selectByRagflowDocumentId(ragflowDocId);
+                                                    if (association != null && association.getUserFileId() != null) {
+                                                        UserFile userFile = userFileMapper.selectById(association.getUserFileId());
+                                                        if (userFile != null) {
+                                                            mappedSource.put("fileName", userFile.getFileName());
+                                                            mappedSource.put("filePath", userFile.getFilePath());
+                                                            mappedSource.put("extendName", userFile.getExtendName() != null ? userFile.getExtendName() : "");
+                                                            mappedSource.put("userFileId", userFile.getUserFileId());
+                                                            mappedSource.put("fileId", userFile.getFileId() != null ? userFile.getFileId() : "");
+                                                            mappedSource.put("previewable", isPreviewable(userFile.getExtendName()));
+                                                        }
+                                                    }
+                                                } catch (Exception ex) {
+                                                    log.warn("解析引用来源文件信息失败: ragflowDocId={}, error={}", ragflowDocId, ex.getMessage());
+                                                }
+                                            }
                                             mappedSources.add(mappedSource);
                                         }
                                         chatHistory.setSources(mappedSources.toJSONString());
+                                        if (mappedSources.size() > 0) {
+                                            emitter.send(SseEmitter.event().name("sources").data(mappedSources.toJSONString()));
+                                        }
                                     }
                                 } catch (Exception e) {
                                     log.warn("解析引用来源失败", e);
@@ -263,6 +300,24 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
         }
         
         return history;
+    }
+
+    private static final java.util.Set<String> PREVIEWABLE_EXTENSIONS = java.util.Set.of(
+            "png", "jpg", "jpeg", "gif", "svg",
+            "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+            "pdf",
+            "c", "cpp", "c++", "cs", "m", "go", "kt", "css", "less", "php", "bat",
+            "py", "properties", "r", "rs", "scss", "sass", "sh", "styl", "xml", "html",
+            "http", "conf", "java", "js", "ts", "json", "jsp", "txt", "vue", "sql", "swift", "yml", "yaml",
+            "md", "markdown",
+            "mp4", "mp3", "flac"
+    );
+
+    private boolean isPreviewable(String extendName) {
+        if (extendName == null || extendName.isEmpty()) {
+            return false;
+        }
+        return PREVIEWABLE_EXTENSIONS.contains(extendName.toLowerCase());
     }
 
     public ChatSession createSession(String userId, String kbId, String title) {

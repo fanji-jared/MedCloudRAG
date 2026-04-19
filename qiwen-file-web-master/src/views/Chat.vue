@@ -288,6 +288,7 @@
               <MessageList
                 :messages="currentMessages"
                 @source-click="handleSourceClick"
+                @source-locate="locateSource"
                 @regenerate="handleRegenerate"
                 @feedback="handleFeedback"
               />
@@ -296,42 +297,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 引用来源弹窗 -->
-    <el-dialog
-      title="引用来源"
-      :visible.sync="sourceDialogVisible"
-      width="650px"
-      custom-class="source-dialog"
-    >
-      <div v-if="selectedSource" class="source-detail">
-        <div class="source-header">
-          <h4>{{ selectedSource.fileName || '未知文件' }}</h4>
-          <el-button
-            type="primary"
-            size="small"
-            icon="el-icon-folder-opened"
-            @click="goToNetDisk(selectedSource)"
-          >查看文件</el-button>
-        </div>
-        <div class="source-meta">
-          <span v-if="selectedSource.relevance != null && !isNaN(selectedSource.relevance)" class="source-relevance">
-            <i class="el-icon-data-analysis"></i> 相关度: {{ (selectedSource.relevance * 100).toFixed(0) }}%
-          </span>
-          <span v-else class="source-relevance">
-            <i class="el-icon-data-analysis"></i> 暂无相关度
-          </span>
-          <span v-if="selectedSource.filePath" class="source-path">
-            <i class="el-icon-location"></i> 文件路径: {{ selectedSource.filePath }}
-          </span>
-        </div>
-        <el-divider></el-divider>
-        <div class="source-content-wrapper">
-          <div class="source-content-label">内容预览</div>
-          <div class="source-content">{{ selectedSource.content || '暂无内容预览' }}</div>
-        </div>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
@@ -340,6 +305,8 @@ import chatApi from '@/request/chat'
 import knowledgeApi from '@/request/knowledge'
 import SessionList from '@/components/chat/SessionList.vue'
 import MessageList from '@/components/chat/MessageList.vue'
+import fileFunction from '@/libs/globalFunction/file.js'
+import { officeFileType, fileSuffixCodeModeMap, markdownFileType } from '@/libs/map.js'
 
 import { mapGetters } from 'vuex'
 
@@ -359,8 +326,6 @@ export default {
       knowledgeBaseList: [],
       isStreaming: false,
       streamingContent: '',
-      sourceDialogVisible: false,
-      selectedSource: null,
       canAdjustParams: false,
       paramPanelExpanded: false,
       inferenceParams: {
@@ -829,6 +794,14 @@ export default {
                 session.title = questionText.slice(0, 20) + (questionText.length > 20 ? '...' : '')
               }
             }
+          },
+          (sourcesData) => {
+            try {
+              const parsedSources = JSON.parse(sourcesData)
+              aiMessage.sources = parsedSources
+            } catch (e) {
+              console.error('解析引用来源失败:', e)
+            }
           }
         )
       } catch (e) {
@@ -840,8 +813,52 @@ export default {
     },
 
     handleSourceClick(source) {
-      this.selectedSource = source
-      this.sourceDialogVisible = true
+      if (source.previewable && source.userFileId) {
+        this.previewSource(source)
+      } else if (source.filePath) {
+        this.locateSource(source)
+      }
+    },
+
+    previewSource(source) {
+      const row = {
+        userFileId: source.userFileId,
+        fileId: source.fileId,
+        fileName: source.fileName,
+        filePath: source.filePath,
+        extendName: source.extendName,
+        isDir: 0,
+        deleteFlag: 0
+      }
+      const ext = (source.extendName || '').toLowerCase()
+      const PIC = ['png', 'jpg', 'jpeg', 'gif', 'svg']
+      if (PIC.includes(ext)) {
+        fileFunction.handleImgPreview(0, row, [row])
+      } else if (officeFileType.includes(ext)) {
+        fileFunction.getFileOnlineViewPathByOffice(row)
+      } else if (ext === 'pdf') {
+        window.open(fileFunction.getViewFilePath(row), '_blank')
+      } else if (fileSuffixCodeModeMap.has(ext) || (ext === '')) {
+        this.$openBox.codePreview({ fileInfo: row, isEdit: false })
+      } else if (markdownFileType.includes(ext)) {
+        this.$openBox.markdownPreview({ fileInfo: row, editable: false })
+      } else if (ext === 'mp4') {
+        fileFunction.handleVideoPreview(0, row, [row])
+      } else if (['mp3', 'flac'].includes(ext)) {
+        fileFunction.handleAudioPreview(0, row, [row])
+      } else {
+        this.locateSource(source)
+      }
+    },
+
+    locateSource(source) {
+      this.$router.push({
+        path: '/',
+        query: {
+          filePath: encodeURIComponent(source.filePath || ''),
+          fileType: '0'
+        }
+      })
     },
 
     async handleRegenerate(message) {
@@ -863,17 +880,6 @@ export default {
 
     goToModelConfig() {
       this.$router.push('/model-config')
-    },
-
-    goToNetDisk(source) {
-      this.sourceDialogVisible = false
-      this.$router.push({
-        path: '/',
-        query: {
-          filePath: encodeURIComponent(source.filePath || source.fileName || ''),
-          fileType: '0'
-        }
-      })
     }
   },
   mounted() {
@@ -1288,97 +1294,6 @@ export default {
     flex: 1;
     overflow: hidden;
     padding: 0;
-  }
-}
-
-.source-detail {
-  .source-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-
-    h4 {
-      margin: 0;
-      font-size: 16px;
-      color: #303133;
-      font-weight: 600;
-      flex: 1;
-      margin-right: 16px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
-  .source-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 12px;
-
-    .source-relevance, .source-path {
-      font-size: 13px;
-      color: #606266;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-
-      i {
-        color: #409eff;
-        font-size: 14px;
-      }
-    }
-
-    .source-path {
-      color: #909399;
-      word-break: break-all;
-    }
-  }
-
-  .source-content-wrapper {
-    .source-content-label {
-      font-size: 13px;
-      font-weight: 500;
-      color: #606266;
-      margin-bottom: 8px;
-    }
-
-    .source-content {
-      font-size: 14px;
-      line-height: 1.7;
-      color: #606266;
-      white-space: pre-wrap;
-      padding: 16px;
-      background-color: #f5f7fa;
-      border-radius: 4px;
-      max-height: 400px;
-      overflow-y: auto;
-      border: 1px solid #ebeef5;
-    }
-  }
-}
-
-::v-deep .source-dialog {
-  border-radius: 6px;
-
-  .el-dialog__header {
-    background-color: #409eff;
-    padding: 14px 20px;
-    margin: 0;
-
-    .el-dialog__title {
-      color: #fff;
-      font-size: 15px;
-      font-weight: 600;
-    }
-
-    .el-dialog__headerbtn .el-dialog__close {
-      color: #fff;
-    }
-  }
-
-  .el-dialog__body {
-    padding: 20px;
   }
 }
 
