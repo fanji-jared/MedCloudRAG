@@ -80,6 +80,42 @@
 					<i class="el-icon-share"></i>
 					<span slot="title">我的分享</span>
 				</el-menu-item>
+				<el-menu-item index="knowledge-base" :route="{ name: 'KnowledgeBase' }" v-if="userRole === 'admin' || userRole === 'doctor'" class="nav-knowledge">
+					<i class="el-icon-reading"></i>
+					<span slot="title">知识库</span>
+				</el-menu-item>
+				<el-menu-item index="chat" :route="{ name: 'Chat' }" class="nav-chat">
+					<i class="el-icon-chat-dot-round"></i>
+					<span slot="title">智能问答</span>
+				</el-menu-item>
+				<el-menu-item index="admin" :route="{ name: 'Admin' }" v-if="userRole === 'admin'" class="nav-admin">
+					<i class="el-icon-setting"></i>
+					<span slot="title">系统管理</span>
+				</el-menu-item>
+				<el-menu-item
+					index="8"
+					:route="{ name: 'File', query: { fileType: 8, filePath: '/' } }"
+					class="my-share"
+				>
+					<i class="el-icon-share"></i>
+					<span slot="title">我的分享</span>
+				</el-menu-item>
+				<el-menu-item index="knowledge-base" :route="{ name: 'KnowledgeBase' }" v-if="userRole === 'admin' || userRole === 'doctor'" class="nav-knowledge">
+					<i class="el-icon-reading"></i>
+					<span slot="title">知识库</span>
+				</el-menu-item>
+				<el-menu-item index="chat" :route="{ name: 'Chat' }" class="nav-chat">
+					<i class="el-icon-chat-dot-round"></i>
+					<span slot="title">智能问答</span>
+				</el-menu-item>
+				<el-menu-item index="admin" :route="{ name: 'Admin' }" v-if="userRole === 'admin'" class="nav-admin">
+					<i class="el-icon-setting"></i>
+					<span slot="title">系统管理</span>
+				</el-menu-item>
+				<el-menu-item index="profile" :route="{ name: 'UserProfile' }" class="nav-profile">
+					<i class="el-icon-user"></i>
+					<span slot="title">个人中心</span>
+				</el-menu-item>
 			</el-menu>
 			<!-- 存储信息显示 -->
 			<div class="storage-wrapper" :class="{ fold: isCollapse }">
@@ -249,6 +285,10 @@ export default {
 		}
 	},
 	computed: {
+		userRole() {
+			const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}')
+			return userInfo.role || 'patient'
+		},
 		// 当前激活菜单的 index
 		activeIndex() {
 			return String(this.$route.query.fileType) //  获取当前路由参数中包含的文件类型
