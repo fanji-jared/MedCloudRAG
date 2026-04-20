@@ -1244,4 +1244,37 @@ public class RAGFlowApiClient {
         return null;
     }
 
+    public boolean enableDocument(String datasetId, String documentId) {
+        String url = getRagflowUrl() + "/api/v1/datasets/" + datasetId + "/documents";
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        String ragflowApiKey = getRagflowApiKey();
+        if (ragflowApiKey != null && !ragflowApiKey.isEmpty()) {
+            headers.setBearerAuth(ragflowApiKey);
+        }
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("document_ids", Collections.singletonList(documentId));
+        body.put("status", "1");
+
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    log.info("RAGFlow启用文档成功: datasetId={}, documentId={}", datasetId, documentId);
+                    return true;
+                }
+            }
+            log.error("RAGFlow启用文档失败: datasetId={}, documentId={}, response={}", datasetId, documentId, response.getBody());
+            return false;
+        } catch (Exception e) {
+            log.error("RAGFlow启用文档异常: datasetId={}, documentId={}", datasetId, documentId, e);
+            return false;
+        }
+    }
+
 }

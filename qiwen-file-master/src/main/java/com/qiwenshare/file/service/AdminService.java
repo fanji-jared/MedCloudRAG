@@ -100,7 +100,11 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
                              String status, String ipAddress, String userAgent, Integer duration, String errorMessage) {
         OperationLogBean log = new OperationLogBean();
         log.setUserId(userId);
+        log.setUsername(username);
         log.setOperation(operation);
+        log.setOperationType(operationType != null ? operationType : "");
+        log.setModule(module);
+        log.setTargetId(targetId);
         log.setTargetName(targetName);
         log.setIpAddress(ipAddress);
         log.setStatus(status);

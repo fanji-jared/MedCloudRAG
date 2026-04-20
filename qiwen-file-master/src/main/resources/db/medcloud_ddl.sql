@@ -183,7 +183,7 @@ CREATE TABLE IF NOT EXISTS `operation_log` (
   `user_id` varchar(20) DEFAULT NULL COMMENT '用户ID',
   `username` varchar(50) DEFAULT NULL COMMENT '用户名',
   `operation` varchar(200) NOT NULL COMMENT '操作描述',
-  `operation_type` varchar(50) NOT NULL COMMENT '操作类型',
+  `operation_type` varchar(50) NOT NULL DEFAULT '' COMMENT '操作类型',
   `module` varchar(50) DEFAULT NULL COMMENT '所属模块',
   `target_id` varchar(50) DEFAULT NULL COMMENT '操作对象ID',
   `target_name` varchar(200) DEFAULT NULL COMMENT '操作对象名称',

@@ -546,8 +546,13 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     public void enableFile(String kbId, String userFileId) {
         KbFileAssociation association = kbFileAssociationMapper.selectByKbIdAndUserFileId(kbId, userFileId);
         if (association != null) {
-            if (!"indexed".equals(association.getStatus())) {
-                throw new RuntimeException("只有解析成功的文件才能启用");
+            try {
+                KnowledgeBase kb = getById(kbId);
+                if (kb != null && kb.getRagflowDatasetId() != null && association.getRagflowDocumentId() != null) {
+                    ragflowApiClient.enableDocument(kb.getRagflowDatasetId(), association.getRagflowDocumentId());
+                }
+            } catch (Exception e) {
+                log.error("RAGFlow启用文档失败，继续更新本地状态: kbId={}, userFileId={}", kbId, userFileId, e);
             }
             association.setEnabled(true);
             association.setUpdateTime(DateUtil.getCurrentTime());

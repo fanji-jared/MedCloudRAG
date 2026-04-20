@@ -19,8 +19,12 @@ public class SystemConfigService extends ServiceImpl<SystemConfigMapper, SystemC
     public Map<String, String> getConfigsByGroup(String group) {
         List<SystemConfig> configs = systemConfigMapper.selectByGroup(group);
         Map<String, String> result = new HashMap<>();
-        for (SystemConfig config : configs) {
-            result.put(config.getConfigKey(), config.getConfigValue());
+        if (configs != null) {
+            for (SystemConfig config : configs) {
+                if (config != null && config.getConfigKey() != null) {
+                    result.put(config.getConfigKey(), config.getConfigValue() != null ? config.getConfigValue() : "");
+                }
+            }
         }
         return result;
     }

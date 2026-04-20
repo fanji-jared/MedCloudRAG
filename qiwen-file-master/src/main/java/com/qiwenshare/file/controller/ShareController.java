@@ -227,13 +227,16 @@ public class ShareController {
             return RestResult.fail().message("文件不存在！");
         }
         String endTime = share.getEndTime();
+        if (endTime == null) {
+            return RestResult.success();
+        }
         Date endTimeDate = null;
         try {
             endTimeDate = DateUtil.getDateByFormatString(endTime, "yyyy-MM-dd HH:mm:ss");
         } catch (ParseException e) {
             log.error("日期解析失败：{}" , e);
         }
-        if (new Date().after(endTimeDate))  {
+        if (endTimeDate != null && new Date().after(endTimeDate))  {
             return RestResult.fail().message("分享已过期");
         } else {
             return RestResult.success();

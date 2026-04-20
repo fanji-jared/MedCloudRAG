@@ -42,8 +42,13 @@ public class UrlAccessDecisionManager implements AccessDecisionManager {
                         return;
                     }
                 }
-                throw new AccessDeniedException("not allow");
             }
+        }
+
+        boolean needsAuth = collection.stream()
+                .anyMatch(attr -> !"ROLE_ANONYMOUS".equals(attr.toString()));
+        if (needsAuth) {
+            throw new AccessDeniedException("not allow");
         }
     }
 

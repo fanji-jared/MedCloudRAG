@@ -47,7 +47,7 @@
         style="width: 100%"
         border
       >
-        <el-table-column prop="id" label="ID" width="80"></el-table-column>
+        <el-table-column prop="userId" label="ID" width="80"></el-table-column>
         <el-table-column prop="username" label="用户名" width="150"></el-table-column>
         <el-table-column prop="realName" label="真实姓名" width="120"></el-table-column>
         <el-table-column prop="role" label="角色" width="100">
@@ -58,7 +58,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="email" label="邮箱" width="180"></el-table-column>
-        <el-table-column prop="phone" label="手机号" width="130"></el-table-column>
+        <el-table-column prop="telephone" label="手机号" width="130"></el-table-column>
         <el-table-column label="存储空间" width="150">
           <template slot-scope="scope">
             <div class="storage-info">
@@ -67,18 +67,18 @@
                 :color="getStorageColor(scope.row)"
                 :stroke-width="10"
               ></el-progress>
-              <div class="storage-text">{{ formatFileSize(scope.row.usedStorage) }} / {{ formatFileSize(scope.row.storageQuota) }}</div>
+              <div class="storage-text">{{ formatFileSize(scope.row.useStorage) }} / {{ formatFileSize(scope.row.storageQuota) }}</div>
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column prop="available" label="状态" width="100">
           <template slot-scope="scope">
-            <el-tag :type="scope.row.status === 'active' ? 'success' : 'danger'">
-              {{ scope.row.status === 'active' ? '正常' : '禁用' }}
+            <el-tag :type="scope.row.available === 1 ? 'success' : 'danger'">
+              {{ scope.row.available === 1 ? '正常' : '禁用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="createdTime" label="注册时间" width="180"></el-table-column>
+        <el-table-column prop="registerTime" label="注册时间" width="180"></el-table-column>
         <el-table-column label="操作" fixed="right" width="200">
           <template slot-scope="scope">
             <el-button
@@ -90,7 +90,7 @@
               type="text"
               size="small"
               @click="handleToggleStatus(scope.row)"
-            >{{ scope.row.status === 'active' ? '禁用' : '启用' }}</el-button>
+            >{{ scope.row.available === 1 ? '禁用' : '启用' }}</el-button>
             <el-button
               type="text"
               size="small"
@@ -152,8 +152,8 @@
         <el-form-item label="邮箱" prop="email">
           <el-input v-model="userForm.email" placeholder="请输入邮箱"></el-input>
         </el-form-item>
-        <el-form-item label="手机号" prop="phone">
-          <el-input v-model="userForm.phone" placeholder="请输入手机号"></el-input>
+        <el-form-item label="手机号" prop="telephone">
+          <el-input v-model="userForm.telephone" placeholder="请输入手机号"></el-input>
         </el-form-item>
         <el-form-item label="存储配额" prop="storageQuota">
           <el-input-number
@@ -176,7 +176,7 @@
 </template>
 
 <script>
-import { mock } from '@/mock'
+import adminApi from '@/request/admin'
 import common from '@/libs/globalFunction/common.js'
 
 export default {
@@ -207,8 +207,8 @@ export default {
         realName: '',
         role: 'patient',
         email: '',
-        phone: '',
-        storageQuota: 5368709120 // 5GB
+        telephone: '',
+        storageQuota: 5368709120
       },
       userFormRules: {
         username: [
@@ -228,7 +228,7 @@ export default {
         email: [
           { type: 'email', message: '请输入有效的邮箱', trigger: 'blur' }
         ],
-        phone: [
+        telephone: [
           { pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号', trigger: 'blur' }
         ]
       }
@@ -241,10 +241,20 @@ export default {
     async loadUserList() {
       this.loading = true
       try {
-        const res = await mock.user.mockGetUserList({
-          page: this.pagination.page,
-          pageSize: this.pagination.pageSize
-        })
+        const params = {
+          currentPage: this.pagination.page,
+          pageCount: this.pagination.pageSize
+        }
+        if (this.searchForm.role) {
+          params.role = this.searchForm.role
+        }
+        if (this.searchForm.status) {
+          params.status = this.searchForm.status
+        }
+        if (this.searchForm.username) {
+          params.keyword = this.searchForm.username
+        }
+        const res = await adminApi.getUserList(params)
         if (res.success || res.code === 0 || res.code === 200) {
           this.userList = res.data.list
           this.pagination.total = res.data.total
@@ -280,7 +290,7 @@ export default {
         realName: '',
         role: 'patient',
         email: '',
-        phone: '',
+        telephone: '',
         storageQuota: 5368709120
       }
       this.dialog.visible = true
@@ -291,13 +301,13 @@ export default {
     
     handleEditUser(row) {
       this.dialog.type = 'edit'
-      this.dialog.userId = row.id
+      this.dialog.userId = row.userId
       this.userForm = {
         username: row.username,
         realName: row.realName,
         role: row.role,
         email: row.email || '',
-        phone: row.phone || '',
+        telephone: row.telephone || '',
         storageQuota: row.storageQuota || 5368709120
       }
       this.dialog.visible = true
@@ -315,13 +325,13 @@ export default {
         this.submitLoading = true
         try {
           if (this.dialog.type === 'add') {
-            // 添加用户
-            const res = await mock.user.mockRegister({
+            const res = await adminApi.createUser({
               username: this.userForm.username,
               password: this.userForm.password,
               realName: this.userForm.realName,
+              role: this.userForm.role,
               email: this.userForm.email,
-              phone: this.userForm.phone
+              telephone: this.userForm.telephone
             })
             if (res.success || res.code === 0 || res.code === 200) {
               this.$message.success('添加用户成功')
@@ -331,23 +341,26 @@ export default {
               this.$message.error(res.message || '添加失败')
             }
           } else {
-            // 编辑用户
-            const res = await mock.user.mockUpdateUser({
-              userId: this.dialog.userId,
-              data: {
-                realName: this.userForm.realName,
-                role: this.userForm.role,
-                email: this.userForm.email,
-                phone: this.userForm.phone,
-                storageQuota: this.userForm.storageQuota
-              }
-            })
-            if (res.success || res.code === 0 || res.code === 200) {
+            const updatePromises = []
+            updatePromises.push(adminApi.updateUser(this.dialog.userId, {
+              realName: this.userForm.realName,
+              email: this.userForm.email,
+              telephone: this.userForm.telephone
+            }))
+            updatePromises.push(adminApi.updateUserRole(this.dialog.userId, {
+              role: this.userForm.role
+            }))
+            updatePromises.push(adminApi.updateUserQuota(this.dialog.userId, {
+              totalQuota: this.userForm.storageQuota
+            }))
+            const results = await Promise.all(updatePromises)
+            const failed = results.find(r => !r.success && r.code !== 0 && r.code !== 200)
+            if (failed) {
+              this.$message.error(failed.message || '更新失败')
+            } else {
               this.$message.success('更新用户成功')
               this.dialog.visible = false
               this.loadUserList()
-            } else {
-              this.$message.error(res.message || '更新失败')
             }
           }
         } catch (e) {
@@ -359,14 +372,11 @@ export default {
     },
     
     async handleToggleStatus(row) {
-      const newStatus = row.status === 'active' ? 'inactive' : 'active'
-      const action = newStatus === 'active' ? '启用' : '禁用'
+      const newAvailable = row.available === 1 ? 0 : 1
+      const action = newAvailable === 1 ? '启用' : '禁用'
       
       try {
-        const res = await mock.user.mockUpdateUser({
-          userId: row.id,
-          data: { status: newStatus }
-        })
+        const res = await adminApi.updateUser(row.userId, { available: newAvailable })
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success(`${action}成功`)
           this.loadUserList()
@@ -387,7 +397,7 @@ export default {
         })
         
         if (confirm) {
-          const res = await mock.user.mockDeleteUser({ userId: row.id })
+          const res = await adminApi.deleteUser(row.userId)
           if (res.success || res.code === 0 || res.code === 200) {
             this.$message.success('删除成功')
             this.loadUserList()
@@ -432,7 +442,7 @@ export default {
     },
     
     getStoragePercentage(row) {
-      const used = row.usedStorage || 0
+      const used = row.useStorage || 0
       const total = row.storageQuota || 1
       return Math.min(Math.round((used / total) * 100), 100)
     },

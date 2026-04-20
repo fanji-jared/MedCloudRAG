@@ -324,7 +324,7 @@ public class FileController {
             @Parameter(description = "文件路径", required = true) String filePath,
             @Parameter(description = "当前页", required = true) long currentPage,
             @Parameter(description = "页面数量", required = true) long pageCount){
-        if ("0".equals(fileType)) {
+        if (fileType == null || "0".equals(fileType)) {
             IPage<FileListVO> fileList = userFileService.userFileList(null, filePath, currentPage, pageCount);
             return RestResult.success().dataList(fileList.getRecords(), fileList.getTotal());
         } else {
@@ -339,9 +339,8 @@ public class FileController {
     @MyLog(operation = "批量删除文件", module = CURRENT_MODULE)
     @ResponseBody
     public RestResult<String> deleteImageByIds(@RequestBody BatchDeleteFileDTO batchDeleteFileDto) {
-        String userFileIds = batchDeleteFileDto.getUserFileIds();
-        String[] userFileIdList = userFileIds.split(",");
-        userFileService.update(new UpdateWrapper<UserFile>().lambda().set(UserFile::getDeleteFlag, 1).in(UserFile::getUserFileId, Arrays.asList(userFileIdList)));
+        List<String> userFileIdList = batchDeleteFileDto.getUserFileIds();
+        userFileService.update(new UpdateWrapper<UserFile>().lambda().set(UserFile::getDeleteFlag, 1).in(UserFile::getUserFileId, userFileIdList));
         for (String userFileId : userFileIdList) {
             executor.execute(()->{
                     userFileService.deleteUserFile(userFileId, SessionUtil.getUserId());

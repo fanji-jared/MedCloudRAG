@@ -2,7 +2,10 @@ package com.qiwenshare.file.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.qiwenshare.common.result.RestResult;
+import cn.hutool.core.util.IdUtil;
 import com.qiwenshare.common.util.DateUtil;
+import com.qiwenshare.common.util.HashUtils;
+import com.qiwenshare.common.util.PasswordUtil;
 import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.OperationLogBean;
@@ -67,6 +70,10 @@ public class AdminController {
 
         user.setRegisterTime(DateUtil.getCurrentTime());
         user.setAvailable(1);
+        user.setUserId(IdUtil.getSnowflakeNextIdStr());
+        String salt = PasswordUtil.getSaltValue();
+        user.setSalt(salt);
+        user.setPassword(HashUtils.hashHex("MD5", user.getPassword(), salt, 1024));
         adminService.save(user);
 
         logOperation("创建用户", "user", "create", user.getUserId(), user.getUsername(), null, request);
@@ -259,6 +266,9 @@ public class AdminController {
         }
 
         Map<String, String> configs = systemConfigService.getConfigsByGroup("ragflow");
+        if (configs == null) {
+            configs = new HashMap<>();
+        }
         return RestResult.success().data(configs);
     }
 
