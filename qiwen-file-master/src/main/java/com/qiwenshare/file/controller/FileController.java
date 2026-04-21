@@ -320,10 +320,10 @@ public class FileController {
     @RequestMapping(value = "/getfilelist", method = RequestMethod.GET)
     @ResponseBody
     public RestResult<FileListVO> getFileList(
-            @Parameter(description = "文件类型", required = true) String fileType,
-            @Parameter(description = "文件路径", required = true) String filePath,
-            @Parameter(description = "当前页", required = true) long currentPage,
-            @Parameter(description = "页面数量", required = true) long pageCount){
+            @Parameter(description = "文件类型") String fileType,
+            @Parameter(description = "文件路径") String filePath,
+            @RequestParam(defaultValue = "1") @Parameter(description = "当前页") long currentPage,
+            @RequestParam(defaultValue = "10") @Parameter(description = "页面数量") long pageCount){
         if (fileType == null || "0".equals(fileType)) {
             IPage<FileListVO> fileList = userFileService.userFileList(null, filePath, currentPage, pageCount);
             return RestResult.success().dataList(fileList.getRecords(), fileList.getTotal());

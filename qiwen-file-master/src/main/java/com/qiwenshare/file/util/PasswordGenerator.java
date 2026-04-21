@@ -6,7 +6,7 @@ public class PasswordGenerator {
 
     public static void main(String[] args) {
         String[][] users = {
-            {"admin", "admin", "123456"},
+            {"admin", "admin", "admin"},
             {"doctor1", "2931812035370799", "123456"},
             {"patient1", "2931812035370799", "123456"}
         };

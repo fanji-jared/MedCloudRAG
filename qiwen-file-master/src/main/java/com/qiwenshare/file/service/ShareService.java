@@ -26,10 +26,12 @@ public class ShareService extends ServiceImpl<ShareMapper, Share> implements ISh
 
     @Override
     public List<ShareListVO> selectShareList(ShareListDTO shareListDTO, String userId) {
-        Long beginCount = (shareListDTO.getCurrentPage() - 1) * shareListDTO.getPageCount();
+        long currentPage = shareListDTO.getCurrentPage() != null ? shareListDTO.getCurrentPage() : 1L;
+        long pageCount = shareListDTO.getPageCount() != null ? shareListDTO.getPageCount() : 10L;
+        Long beginCount = (currentPage - 1) * pageCount;
         return shareMapper.selectShareList(shareListDTO.getShareFilePath(),
                 shareListDTO.getShareBatchNum(),
-                beginCount, shareListDTO.getPageCount(), userId);
+                beginCount, pageCount, userId);
     }
 
     @Override

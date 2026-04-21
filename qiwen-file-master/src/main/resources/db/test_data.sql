@@ -29,8 +29,10 @@ DELETE FROM file_metadata WHERE metadata_id IN (1, 2, 3);
 
 -- 管理员账号 (userId=1) - 系统初始化创建，密码为admin
 -- 用户名: admin, 手机号: admin, 密码: admin, salt: admin
--- 不需要更新密码，保持原始状态
+-- HashUtils.hashHex("MD5", "admin", "admin", 1024) = df655ad8d3229f3269fad2a8bab59b6c
 UPDATE user SET 
+    password = 'df655ad8d3229f3269fad2a8bab59b6c',
+    salt = 'admin',
     role = 'admin',
     realName = '系统管理员'
 WHERE userId = '1';
