@@ -2,35 +2,20 @@ import axios from 'axios'
 import globalConfig from '@/config/index.js'
 import common from '@/libs/globalFunction/common.js'
 import router from '@/router/router'
-import { MessageBox, Message } from 'element-ui'
+import store from '@/store/index.js'
+import { Message } from 'element-ui'
 
-// 登录提醒
-const loginTip = function () {
-	MessageBox.alert('您尚未登录，请先登录', '操作提示', {
-		confirmButtonText: '确定',
-		callback: () => {
-			router.push({
-				path: '/login',
-				query: { Rurl: router.currentRoute.fullPath } //  将当前页面的url传递给login页面进行操作
-			})
-		}
-	})
-}
+let isRedirecting = false
 
-// 请求超时时间
 axios.defaults.timeout = 10000 * 5
 
-// 请求基础 URL
 axios.defaults.baseURL = globalConfig.baseContext
 
-// POST 请求头
 axios.defaults.headers.post['Content-Type'] =
 	'application/json'
 
-// 请求携带cookie
 axios.defaults.withCredentials = true
 
-// 请求拦截器
 axios.interceptors.request.use(
 	(config) => {
 		let token = localStorage.getItem('token')
@@ -48,23 +33,34 @@ axios.interceptors.request.use(
 	}
 )
 
-// 响应拦截器
 axios.interceptors.response.use(
 	(response) => {
 		if (response.status === 200) {
 			return Promise.resolve(response)
 		}
 	},
-	// 服务器状态码不是200的情况
 	(error) => {
-		if (error.response.status) {
+		if (error.response && error.response.status) {
 			console.log(error.response)
 			switch (error.response.status) {
 				case 404:
 					Message.warning('接口不存在，请刷新重试或联系管理员')
 					break
 				case 401:
-					loginTip()
+					if (!isRedirecting) {
+						isRedirecting = true
+						localStorage.removeItem('token')
+						localStorage.removeItem('userInfo')
+						store.dispatch('logout')
+						Message.warning('登录已过期，请重新登录')
+						router.push({
+							path: '/login',
+							query: { redirect: router.currentRoute.fullPath }
+						})
+						setTimeout(() => {
+							isRedirecting = false
+						}, 1000)
+					}
 					break
 				case 500:
 					Message.error('服务异常，请稍后刷新重试或联系管理员')

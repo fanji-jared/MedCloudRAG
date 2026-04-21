@@ -143,9 +143,9 @@ export default {
 				shareBatchNum: this.shareBatchNum
 			}).then((res) => {
 				if (res.success) {
-						if (
-					localStorage.getItem(`med_share_${this.shareBatchNum}`) === 'true'
-				) {
+					const sessionKey = `med_share_${this.shareBatchNum}`
+					const sessionVerified = sessionStorage.getItem(sessionKey)
+					if (sessionVerified === 'true') {
 						this.checkShareComplete()
 					} else {
 						this.dialogShareFile.visible = true
@@ -153,7 +153,7 @@ export default {
 					}
 				} else {
 					this.dialogShareFile.visible = true
-					this.shareStep = 1 //  链接已过期
+					this.shareStep = 1
 				}
 			})
 		},
@@ -198,8 +198,8 @@ export default {
 						shareBatchNum: this.shareBatchNum
 					}).then((res) => {
 						if (res.success) {
-							localStorage.setItem(`med_share_${this.shareBatchNum}`, true)
-							this.$refs[formName].resetFields() //  清空表单
+							sessionStorage.setItem(`med_share_${this.shareBatchNum}`, 'true')
+							this.$refs[formName].resetFields()
 							this.checkShareComplete()
 						} else {
 							this.$message.error(res.message)

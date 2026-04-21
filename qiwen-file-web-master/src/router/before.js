@@ -10,9 +10,9 @@ const ROLE_HOME_ROUTES = {
 }
 
 const ROLE_ALLOWED_ROUTES = {
-	[USER_ROLES.ADMIN]: ['Admin', 'File', 'KnowledgeBase', 'Chat', 'UserProfile'],
-	[USER_ROLES.DOCTOR]: ['File', 'KnowledgeBase', 'Chat', 'UserProfile'],
-	[USER_ROLES.PATIENT]: ['File', 'Chat', 'UserProfile']
+	[USER_ROLES.ADMIN]: ['Admin', 'File', 'KnowledgeBase', 'Chat', 'UserProfile', 'Onlyoffice', 'ModelConfig'],
+	[USER_ROLES.DOCTOR]: ['File', 'KnowledgeBase', 'Chat', 'UserProfile', 'Onlyoffice', 'ModelConfig'],
+	[USER_ROLES.PATIENT]: ['File', 'Chat', 'UserProfile', 'Onlyoffice']
 }
 
 function checkRoutePermission(role, routeName) {
@@ -22,41 +22,21 @@ function checkRoutePermission(role, routeName) {
 	return allowedRoutes.includes(routeName)
 }
 
-router.beforeEach((to, from, next) => {
-	if (to.matched.some((m) => m.meta.requireAuth)) {
-		if (process.env.NODE_ENV === 'development') {
-			const savedUser = localStorage.getItem('userInfo')
-			if (savedUser) {
-				try {
-					const userData = JSON.parse(savedUser)
-					store.dispatch('loginSuccess', userData)
-				} catch (e) {
-					console.error('Parse user info error:', e)
-				}
-			}
-			next()
+let isRefreshing = false
+let failedQueue = []
+
+function processQueue(error) {
+	failedQueue.forEach(prom => {
+		if (error) {
+			prom.reject(error)
 		} else {
-			store.dispatch('getUserInfo').then(() => {
-				if (!store.getters.isLogin) {
-					next({
-						path: '/login',
-						query: { Rurl: to.fullPath }
-					})
-				} else {
-					const role = store.getters.role
-					if (!checkRoutePermission(role, to.name)) {
-						const homeRoute = ROLE_HOME_ROUTES[role] || '/'
-						next(homeRoute)
-					} else {
-						next()
-					}
-				}
-			})
+			prom.resolve()
 		}
-	} else {
-		next()
-		store.dispatch('getUserInfo')
-	}
+	})
+	failedQueue = []
+}
+
+router.beforeEach((to, from, next) => {
 	if (to.meta.title) {
 		document.title =
 			to.name === 'File'
@@ -71,5 +51,113 @@ router.beforeEach((to, from, next) => {
 			.setAttribute('content', to.meta.content.description)
 		meta.content = to.meta.content
 		head[0].appendChild(meta)
+	}
+
+	if (to.matched.some((m) => m.meta.requireAuth)) {
+		const token = localStorage.getItem('token')
+		const savedUser = localStorage.getItem('userInfo')
+
+		if (!token || token === 'undefined' || token === 'null') {
+			next({
+				path: '/login',
+				query: { redirect: to.fullPath }
+			})
+			return
+		}
+
+		if (!savedUser || savedUser === 'undefined') {
+			next({
+				path: '/login',
+				query: { redirect: to.fullPath }
+			})
+			return
+		}
+
+		if (process.env.NODE_ENV === 'development') {
+			try {
+				const userData = JSON.parse(savedUser)
+				if (!store.getters.isLogin) {
+					store.dispatch('loginSuccess', userData)
+				}
+			} catch (e) {
+				console.error('Parse user info error:', e)
+			}
+			const role = store.getters.role || (JSON.parse(savedUser) || {}).role
+			if (!checkRoutePermission(role, to.name)) {
+				const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+				next(homeRoute)
+			} else {
+				next()
+			}
+		} else {
+			if (!store.getters.isLogin) {
+				if (!isRefreshing) {
+					isRefreshing = true
+					store.dispatch('getUserInfo').then(() => {
+						isRefreshing = false
+						processQueue(null)
+						const role = store.getters.role
+						if (!checkRoutePermission(role, to.name)) {
+							const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+							next(homeRoute)
+						} else {
+							next()
+						}
+					}).catch(() => {
+						isRefreshing = false
+						processQueue(new Error('getUserInfo failed'))
+						localStorage.removeItem('token')
+						localStorage.removeItem('userInfo')
+						next({
+							path: '/login',
+							query: { redirect: to.fullPath }
+						})
+					})
+				} else {
+					failedQueue.push({
+						resolve: () => {
+							const role = store.getters.role
+							if (!checkRoutePermission(role, to.name)) {
+								const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+								next(homeRoute)
+							} else {
+								next()
+							}
+						},
+						reject: () => {
+							next({
+								path: '/login',
+								query: { redirect: to.fullPath }
+							})
+						}
+					})
+				}
+			} else {
+				const role = store.getters.role
+				if (!checkRoutePermission(role, to.name)) {
+					const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+					next(homeRoute)
+				} else {
+					next()
+				}
+			}
+		}
+	} else {
+		const token = localStorage.getItem('token')
+		const savedUser = localStorage.getItem('userInfo')
+		if (token && savedUser && token !== 'undefined' && token !== 'null') {
+			if (to.path === '/login' || to.path === '/register') {
+				try {
+					const userData = JSON.parse(savedUser)
+					const role = userData.role || store.getters.role
+					const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+					next(homeRoute)
+					return
+				} catch (e) {
+					// ignore parse error, proceed normally
+				}
+			}
+		}
+		next()
 	}
 })

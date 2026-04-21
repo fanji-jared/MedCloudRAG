@@ -25,7 +25,7 @@ const router = new Router({
 			name: 'File',
 			component: () => import(/* webpackChunkName: "file" */ '_v/File.vue'),
 			meta: {
-				requireAuth: true, //  当前路由是否需要登录才可进入
+				requireAuth: true,
 				title: '网盘',
 				content: {
 					description: '图片 文档 视频 音乐 其他 回收站 我的分享'
@@ -36,6 +36,7 @@ const router = new Router({
 			path: '/onlyoffice',
 			name: 'Onlyoffice',
 			meta: {
+				requireAuth: true,
 				title: '在线编辑预览',
 				content: {
 					description: 'onlyoffice 文档在线编辑预览，支持 Word Excel PowerPoint'
@@ -209,65 +210,6 @@ const router = new Router({
 			meta: { title: '链接不存在' }
 		}
 	]
-})
-
-// 全局前置路由守卫
-router.beforeEach((to, from, next) => {
-	// 设置页面标题
-	if (to.meta.title) {
-		document.title = `${to.meta.title} - ${process.env.VUE_APP_TITLE || '智能医疗网盘'}`
-	}
-	
-	// 检查是否需要登录
-	if (to.meta.requireAuth) {
-		const token = localStorage.getItem('token')
-		const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}')
-		
-		if (!token || !userInfo.username) {
-			// 未登录，跳转到登录页
-			next({
-				path: '/login',
-				query: { redirect: to.fullPath }
-			})
-			return
-		}
-		
-		// 检查角色权限
-		if (to.path.startsWith('/admin') && userInfo.role !== 'admin') {
-			// 非管理员尝试访问管理员页面
-			next({ path: '/404' })
-			return
-		}
-		
-		// 检查是否已登录，如果已登录则直接访问
-		next()
-	} else {
-		// 不需要登录的页面（如登录页、注册页）
-		// 如果已登录，则重定向到对应角色的默认页面
-		const token = localStorage.getItem('token')
-		const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}')
-		
-		if (token && userInfo.username) {
-			if (to.path === '/login' || to.path === '/register') {
-				// 已登录用户访问登录/注册页，重定向到对应角色页面
-				const role = userInfo.role
-				switch (role) {
-					case 'admin':
-						next({ path: '/admin' })
-						break
-					case 'doctor':
-						next({ path: '/' })
-						break
-					case 'patient':
-					default:
-						next({ path: '/' })
-						break
-				}
-				return
-			}
-		}
-		next()
-	}
 })
 
 const originalPush = Router.prototype.push
