@@ -52,6 +52,9 @@ public class FileMetadata {
     @TableField("file_category")
     private String fileCategory;
 
+    @TableField("extra_fields")
+    private String extraFields;
+
     @TableField("create_time")
     private String createTime;
 

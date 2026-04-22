@@ -59,6 +59,19 @@ public class ShareController {
         ShareFileVO shareSecretVO = new ShareFileVO();
         JwtUser sessionUserBean = SessionUtil.getSession();
 
+        String endTime = shareFileDTO.getEndTime();
+        if (endTime != null && !endTime.isEmpty()) {
+            try {
+                java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+                java.util.Date endTimeDate = sdf.parse(endTime);
+                if (endTimeDate.before(new java.util.Date())) {
+                    return RestResult.fail().message("分享有效期不能早于当前时间");
+                }
+            } catch (java.text.ParseException e) {
+                return RestResult.fail().message("日期格式不正确");
+            }
+        }
+
         String uuid = UUID.randomUUID().toString().replace("-", "");
         Share share = new Share();
         share.setShareId(IdUtil.getSnowflakeNextIdStr());

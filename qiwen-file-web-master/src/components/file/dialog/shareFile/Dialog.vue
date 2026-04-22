@@ -103,11 +103,15 @@ export default {
 			},
 			rules: {
 				endTime: [
-					{ required: true, message: '请选择链接有效期', trigger: 'blur' }
+					{ required: true, message: '请选择链接有效期', trigger: 'blur' },
+					{ validator: this.validateEndTime, trigger: 'change' }
 				]
 			},
 			sureBtnLoading: false,
 			pickerOptions: {
+				disabledDate(time) {
+					return time.getTime() < Date.now() - 24 * 60 * 60 * 1000
+				},
 				shortcuts: [
 					{
 						text: '今天',
@@ -167,6 +171,15 @@ export default {
 		}
 	},
 	methods: {
+		validateEndTime(rule, value, callback) {
+			if (!value) { callback(); return }
+			const endTime = new Date(value.replace(/-/g, '/'))
+			if (endTime.getTime() < Date.now()) {
+				callback(new Error('有效期不能早于当前时间'))
+			} else {
+				callback()
+			}
+		},
 		/**
 		 * 分享文件对话框 | 取消按钮点击事件
 		 * @description 关闭对话框，重置表单
@@ -185,6 +198,14 @@ export default {
 			this.sureBtnLoading = true
 			this.$refs[formName].validate((valid) => {
 				if (valid) {
+					if (this.form.endTime) {
+						const endTime = new Date(this.form.endTime.replace(/-/g, '/'))
+						if (endTime.getTime() < Date.now()) {
+							this.$message.error('链接有效期不能早于当前时间，请重新选择')
+							this.sureBtnLoading = false
+							return
+						}
+					}
 					shareFile({
 						...this.form,
 						remarks: '',
