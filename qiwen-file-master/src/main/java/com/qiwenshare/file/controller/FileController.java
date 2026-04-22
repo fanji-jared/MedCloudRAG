@@ -340,10 +340,12 @@ public class FileController {
     @ResponseBody
     public RestResult<String> deleteImageByIds(@RequestBody BatchDeleteFileDTO batchDeleteFileDto) {
         List<String> userFileIdList = batchDeleteFileDto.getUserFileIds();
+        String userId = SessionUtil.getUserId();
         userFileService.update(new UpdateWrapper<UserFile>().lambda().set(UserFile::getDeleteFlag, 1).in(UserFile::getUserFileId, userFileIdList));
         for (String userFileId : userFileIdList) {
+            final String finalUserId = userId;
             executor.execute(()->{
-                    userFileService.deleteUserFile(userFileId, SessionUtil.getUserId());
+                    userFileService.deleteUserFile(userFileId, finalUserId);
             });
 
             fileDealComp.deleteESByUserFileId(userFileId);

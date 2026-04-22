@@ -418,11 +418,25 @@ const fileFunction = {
 	 * @param {object} file 文件信息
 	 */
 	getFileType(file) {
-		return file.isDir === 1
-			? '文件夹'
-			: file.extendName
-			? file.extendName
-			: '文件'
+		if (file.isDir === 1) {
+			return '文件夹'
+		}
+		if (file.fileCategory) {
+			return file.fileCategory
+		}
+		const ext = (file.extendName || '').toLowerCase()
+		const typeMap = {
+			jpg: '图片', jpeg: '图片', png: '图片', gif: '图片', bmp: '图片',
+			webp: '图片', svg: '图片', ico: '图片', tiff: '图片', tif: '图片',
+			doc: '文档', docx: '文档', pdf: '文档', txt: '文档',
+			xls: '文档', xlsx: '文档', ppt: '文档', pptx: '文档',
+			odt: '文档', rtf: '文档', md: '文档',
+			mp4: '视频', avi: '视频', mkv: '视频', mov: '视频',
+			wmv: '视频', flv: '视频', webm: '视频', m4v: '视频',
+			mp3: '音乐', wav: '音乐', flac: '音乐', aac: '音乐',
+			ogg: '音乐', wma: '音乐', m4a: '音乐', ape: '音乐'
+		}
+		return typeMap[ext] || '其他'
 	},
 	/**
 	 * 获取文件分享过期状态

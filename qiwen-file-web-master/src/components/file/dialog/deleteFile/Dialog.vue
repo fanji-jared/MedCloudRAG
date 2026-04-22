@@ -60,11 +60,7 @@ export default {
 					// 删除文件到回收站
 					case 1: {
 						res = await batchDeleteFile({
-							userFileIds: this.fileInfo
-								.map((item) => {
-									return item.userFileId
-								})
-								.join(',')
+							userFileIds: this.fileInfo.map((item) => item.userFileId)
 						})
 						break
 					}
