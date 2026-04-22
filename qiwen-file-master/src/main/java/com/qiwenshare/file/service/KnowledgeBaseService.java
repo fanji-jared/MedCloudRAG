@@ -113,7 +113,8 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kb.getName(),
             kb.getEmbeddingModel(),
             kb.getParseMode(),
-            parserConfig
+            parserConfig,
+            kb.getLanguage() != null ? kb.getLanguage() : "Chinese"
         );
         
         if (ragflowDatasetId == null || ragflowDatasetId.isEmpty()) {

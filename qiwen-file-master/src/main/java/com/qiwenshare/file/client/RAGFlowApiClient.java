@@ -225,6 +225,10 @@ public class RAGFlowApiClient {
     }
 
     public String createKnowledgeBase(String name, String embeddingModel, String chunkMethod, Map<String, Object> parserConfig) {
+        return createKnowledgeBase(name, embeddingModel, chunkMethod, parserConfig, null);
+    }
+
+    public String createKnowledgeBase(String name, String embeddingModel, String chunkMethod, Map<String, Object> parserConfig, String language) {
         String url = getRagflowUrl() + "/api/v1/datasets";
 
         HttpHeaders headers = new HttpHeaders();
@@ -244,6 +248,9 @@ public class RAGFlowApiClient {
         }
         if (parserConfig != null && !parserConfig.isEmpty()) {
             body.put("parser_config", parserConfig);
+        }
+        if (language != null && !language.isEmpty()) {
+            body.put("language", language);
         }
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);

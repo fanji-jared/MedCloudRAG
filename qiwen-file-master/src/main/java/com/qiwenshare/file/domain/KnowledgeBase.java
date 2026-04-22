@@ -62,6 +62,9 @@ public class KnowledgeBase {
     @TableField("parser_config")
     private String parserConfig;
 
+    @TableField("language")
+    private String language;
+
     @TableField("create_time")
     private String createTime;
 

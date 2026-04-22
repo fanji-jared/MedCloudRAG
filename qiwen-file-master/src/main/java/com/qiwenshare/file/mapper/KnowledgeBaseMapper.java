@@ -28,7 +28,7 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "LEFT JOIN user u ON kb.owner_id = u.userId " +
             "LEFT JOIN kb_permission kp ON kb.kb_id = kp.kb_id AND kp.user_id = #{userId} " +
             "LEFT JOIN user au ON kp.authorized_by = au.userId " +
-            "WHERE (kb.owner_id = #{userId} OR (kp.user_id = #{userId} AND (kp.expire_time IS NULL OR kp.expire_time > NOW()))) " +
+            "WHERE (kb.status IS NULL OR kb.status != 'disabled') AND (kb.owner_id = #{userId} OR (kp.user_id = #{userId} AND (kp.expire_time IS NULL OR kp.expire_time > NOW()))) " +
             "ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectByUserId(@Param("userId") String userId);
 
