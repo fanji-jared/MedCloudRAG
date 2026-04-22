@@ -260,7 +260,7 @@
           <li class="right-menu-item" @click="handleContextMenuCommand('associate')">
             <i class="el-icon-connection"></i> 关联文件
           </li>
-          <li class="right-menu-item" @click="handleContextMenuCommand('authorize')">
+          <li class="right-menu-item" @click="handleContextMenuCommand('authorize')" v-if="contextMenuKB && contextMenuKB.visibility !== 'public'">
             <i class="el-icon-user"></i> 授权管理
           </li>
           <li class="right-menu-item" @click="handleContextMenuCommand('edit')">

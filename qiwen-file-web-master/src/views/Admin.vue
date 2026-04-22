@@ -222,7 +222,7 @@
             border
             style="width: 100%; margin-top: 20px"
           >
-            <el-table-column prop="id" label="ID" width="60"></el-table-column>
+            <el-table-column prop="logId" label="ID" width="60"></el-table-column>
             <el-table-column prop="username" label="用户" width="120"></el-table-column>
             <el-table-column label="操作" width="120">
               <template slot-scope="scope">
@@ -239,7 +239,7 @@
               </template>
             </el-table-column>
             <el-table-column prop="ipAddress" label="IP地址" width="120"></el-table-column>
-            <el-table-column prop="timestamp" label="时间" width="150"></el-table-column>
+            <el-table-column prop="createTime" label="时间" width="150"></el-table-column>
           </el-table>
         </div>
       </el-tab-pane>
@@ -739,14 +739,14 @@ export default {
         const res = await adminApi.getLogs({ currentPage: 1, pageCount: 100 })
         if (res.success || res.code === 0 || res.code === 200) {
           this.logs = (res.data.list || []).map(l => ({
-            id: l.logId,
+            logId: l.logId,
             username: l.username || l.userId || '-',
             operation: l.operation || '-',
             module: l.module || '-',
             details: l.details || '',
             status: l.status === 'success' ? 'success' : 'failed',
             ipAddress: l.ipAddress || '-',
-            timestamp: l.createTime || '-'
+            createTime: l.createTime || '-'
           }))
         }
       } catch (e) {
