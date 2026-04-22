@@ -116,6 +116,38 @@
             <div class="form-hint">勾选后，使用该知识库的用户可自行调整对应参数</div>
           </el-form-item>
         </div>
+
+        <div class="form-section">
+          <div class="section-title">
+            <i class="el-icon-chat-line-round"></i>
+            快速问题设置
+          </div>
+          <el-form-item label="问题来源">
+            <el-radio-group v-model="configForm.quickQuestionMode" @change="handleQuickQuestionModeChange">
+              <el-radio label="auto">自动生成</el-radio>
+              <el-radio label="manual">手动设置</el-radio>
+            </el-radio-group>
+            <div class="form-hint">自动生成由AI根据知识库内容推荐问题；手动设置由管理员预设问题</div>
+          </el-form-item>
+          <div v-if="configForm.quickQuestionMode === 'manual'">
+            <el-form-item v-for="(q, index) in configForm.quickQuestions" :key="index" :label="'问题' + (index + 1)">
+              <div style="display: flex; gap: 8px;">
+                <el-input v-model="configForm.quickQuestions[index]" placeholder="请输入快速问题" style="flex: 1" />
+                <el-button type="danger" icon="el-icon-delete" circle size="mini" @click="removeQuickQuestion(index)" :disabled="configForm.quickQuestions.length <= 1"></el-button>
+              </div>
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" plain size="small" icon="el-icon-plus" @click="addQuickQuestion" :disabled="configForm.quickQuestions.length >= 5">添加问题</el-button>
+              <span class="form-hint" style="margin-left: 8px">最多5个问题</span>
+            </el-form-item>
+          </div>
+          <div v-if="configForm.quickQuestionMode === 'auto'">
+            <el-form-item label="自动推荐">
+              <el-switch v-model="configForm.suggestQuestion" active-text="开启" inactive-text="关闭"></el-switch>
+              <div class="form-hint">开启后，AI会在回答后自动推荐相关问题</div>
+            </el-form-item>
+          </div>
+        </div>
       </el-form>
     </div>
     
@@ -154,7 +186,10 @@ export default {
         temperature: 0.7,
         top_p: 0.9,
         max_tokens: 2048,
-        adjustable_params: ['temperature', 'top_p', 'freedom_level']
+        adjustable_params: ['temperature', 'top_p', 'freedom_level'],
+        quickQuestionMode: 'auto',
+        quickQuestions: [''],
+        suggestQuestion: false
       }
     }
   },
@@ -192,7 +227,10 @@ export default {
             temperature: res.data.temperature ?? 0.7,
             top_p: res.data.top_p ?? 0.9,
             max_tokens: res.data.max_tokens ?? 2048,
-            adjustable_params: res.data.adjustable_params || ['temperature', 'top_p', 'freedom_level']
+            adjustable_params: res.data.adjustable_params || ['temperature', 'top_p', 'freedom_level'],
+            quickQuestionMode: res.data.quickQuestionMode || 'auto',
+            quickQuestions: res.data.quickQuestions && res.data.quickQuestions.length > 0 ? res.data.quickQuestions : [''],
+            suggestQuestion: res.data.suggestQuestion || false
           }
         }
       } catch (e) {
@@ -232,7 +270,30 @@ export default {
         temperature: 0.7,
         top_p: 0.9,
         max_tokens: 2048,
-        adjustable_params: ['temperature', 'top_p', 'freedom_level']
+        adjustable_params: ['temperature', 'top_p', 'freedom_level'],
+        quickQuestionMode: 'auto',
+        quickQuestions: [''],
+        suggestQuestion: false
+      }
+    },
+
+    handleQuickQuestionModeChange(val) {
+      if (val === 'manual') {
+        this.configForm.suggestQuestion = false
+      } else {
+        this.configForm.quickQuestions = ['']
+      }
+    },
+
+    addQuickQuestion() {
+      if (this.configForm.quickQuestions.length < 5) {
+        this.configForm.quickQuestions.push('')
+      }
+    },
+
+    removeQuickQuestion(index) {
+      if (this.configForm.quickQuestions.length > 1) {
+        this.configForm.quickQuestions.splice(index, 1)
       }
     },
 

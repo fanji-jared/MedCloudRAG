@@ -568,7 +568,7 @@ export default {
               id: `a_${chat.chatId}`,
               role: 'assistant',
               content: chat.answer,
-              sources: chat.sources,
+              sources: typeof chat.sources === 'string' ? (function() { try { return JSON.parse(chat.sources) } catch(e) { return [] } })() : (chat.sources || []),
               timestamp: chat.createTime,
               feedback: chat.helpful ? 'like' : null
             })
