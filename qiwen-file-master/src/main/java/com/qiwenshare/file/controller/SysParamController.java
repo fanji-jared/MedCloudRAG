@@ -84,6 +84,11 @@ public class SysParamController {
 
     private String getPublicIp() {
         String[] ipServices = {
+            "https://myip.ipip.net/json",
+            "https://cip.cc/",
+            "https://ip.cn/api/index?ip=&type=0",
+            "https://ipapi.co/json/",
+            "https://httpbin.org/ip",
             "https://ip.useragentinfo.com/json",
             "https://api.ipify.org?format=json",
             "https://api.ip.sb/jsonip"
@@ -94,8 +99,9 @@ public class SysParamController {
                 URL url = new URL(service);
                 HttpURLConnection connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
-                connection.setConnectTimeout(3000);
-                connection.setReadTimeout(3000);
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
                 
                 int responseCode = connection.getResponseCode();
                 if (responseCode == 200) {
@@ -109,8 +115,9 @@ public class SysParamController {
                     reader.close();
                     
                     String jsonResponse = response.toString();
-                    String ip = extractIpFromJson(jsonResponse);
+                    String ip = extractIp(service, jsonResponse);
                     if (ip != null && !ip.isEmpty()) {
+                        log.info("Successfully got public IP from {}: {}", service, ip);
                         return ip;
                     }
                 }
@@ -120,6 +127,108 @@ public class SysParamController {
         }
         
         return "127.0.0.1";
+    }
+
+    private String extractIp(String serviceUrl, String response) {
+        try {
+            String lowerService = serviceUrl.toLowerCase();
+            
+            if (lowerService.contains("myip.ipip.net")) {
+                return extractNestedIp(response, "data", "ip");
+            } else if (lowerService.contains("cip.cc")) {
+                return extractIpFromCipCc(response);
+            } else if (lowerService.contains("ip.cn")) {
+                return extractIpFromIpCn(response);
+            } else if (lowerService.contains("httpbin.org")) {
+                return extractIpByKey(response, "origin");
+            } else {
+                return extractIpFromJson(response);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to extract IP from response of {}: {}", serviceUrl, e.getMessage());
+            return null;
+        }
+    }
+
+    private String extractNestedIp(String json, String parentKey, String childKey) {
+        try {
+            int parentStart = json.indexOf("\"" + parentKey + "\"");
+            if (parentStart == -1) return null;
+            
+            int childStart = json.indexOf("\"" + childKey + "\"", parentStart);
+            if (childStart == -1) return null;
+            
+            int ipStart = childStart + childKey.length() + 3;
+            while (ipStart < json.length() && (json.charAt(ipStart) == '"' || json.charAt(ipStart) == ':' || json.charAt(ipStart) == ' ')) {
+                ipStart++;
+            }
+            int ipEnd = ipStart;
+            while (ipEnd < json.length() && json.charAt(ipEnd) != '"' && json.charAt(ipEnd) != ',') {
+                ipEnd++;
+            }
+            return json.substring(ipStart, ipEnd).trim();
+        } catch (Exception e) {
+            log.warn("Failed to extract nested IP: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String extractIpFromCipCc(String response) {
+        try {
+            String[] lines = response.split("\n");
+            for (String line : lines) {
+                if (line.startsWith("IP") && line.contains(":")) {
+                    String[] parts = line.split(":", 2);
+                    if (parts.length == 2) {
+                        return parts[1].trim();
+                    }
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("Failed to extract IP from cip.cc response: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String extractIpFromIpCn(String response) {
+        try {
+            if (response.contains("<code>")) {
+                int start = response.indexOf("<code>") + 6;
+                int end = response.indexOf("</code>", start);
+                if (end > start) {
+                    String content = response.substring(start, end);
+                    String[] parts = content.split(" ");
+                    if (parts.length > 0) {
+                        return parts[0].trim();
+                    }
+                }
+            }
+            return extractIpFromJson(response);
+        } catch (Exception e) {
+            log.warn("Failed to extract IP from ip.cn response: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String extractIpByKey(String json, String key) {
+        try {
+            if (json.contains("\"" + key + "\"")) {
+                int start = json.indexOf("\"" + key + "\"") + key.length() + 3;
+                while (start < json.length() && (json.charAt(start) == '"' || json.charAt(start) == ':' || json.charAt(start) == ' ')) {
+                    start++;
+                }
+                int end = start;
+                while (end < json.length() && json.charAt(end) != '"' && json.charAt(end) != ',') {
+                    end++;
+                }
+                return json.substring(start, end).trim();
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("Failed to extract IP by key {}: {}", key, e.getMessage());
+            return null;
+        }
     }
 
     private String extractIpFromJson(String json) {
