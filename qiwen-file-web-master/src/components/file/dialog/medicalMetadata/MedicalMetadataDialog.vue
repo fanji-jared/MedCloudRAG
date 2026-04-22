@@ -157,7 +157,7 @@ export default {
         const res = await getFileMetadata(this.fileInfo.userFileId)
         if (res.success && res.data) {
           let extraFields = {}
-          if (res.data.extraFields) { try { extraFields = typeof res.data.extraFields === 'string' ? JSON.parse(res.data.extraFields) : res.data.extraFields } catch (e) {} }
+          if (res.data.extraFields) { try { extraFields = typeof res.data.extraFields === 'string' ? JSON.parse(res.data.extraFields) : res.data.extraFields } catch (e) { console.warn('解析extraFields失败:', e) } }
           this.metadataForm = {
             userFileId: res.data.userFileId || this.fileInfo.userFileId,
             fileCategory: res.data.fileCategory || '',
@@ -199,4 +199,7 @@ export default {
   }
 }
 </script>
-<style lang="stylus" scoped>.el-divider{margin 15px 0}</style>
+<style lang="stylus" scoped>
+.el-divider
+  margin 15px 0
+</style>
