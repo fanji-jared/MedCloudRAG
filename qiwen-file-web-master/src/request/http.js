@@ -48,6 +48,12 @@ axios.interceptors.response.use(
 					break
 				case 401:
 					if (!isRedirecting) {
+						const requestUrl = error.config ? error.config.url : ''
+						const isCheckLoginRequest = requestUrl.includes('/user/checkuserlogininfo')
+						if (isCheckLoginRequest && localStorage.getItem('token')) {
+							console.warn('checkUserLoginInfo failed but token exists, skipping redirect')
+							return Promise.reject(error.response)
+						}
 						isRedirecting = true
 						localStorage.removeItem('token')
 						localStorage.removeItem('userInfo')

@@ -73,29 +73,45 @@ router.beforeEach((to, from, next) => {
 			return
 		}
 
-		if (process.env.NODE_ENV === 'development') {
-			try {
-				const userData = JSON.parse(savedUser)
-				if (!store.getters.isLogin) {
-					store.dispatch('loginSuccess', userData)
-				}
-			} catch (e) {
-				console.error('Parse user info error:', e)
+		try {
+			const userData = JSON.parse(savedUser)
+			if (!store.getters.isLogin) {
+				store.dispatch('loginSuccess', userData)
 			}
-			const role = store.getters.role || (JSON.parse(savedUser) || {}).role
+			const role = store.getters.role || userData.role
 			if (!checkRoutePermission(role, to.name)) {
 				const homeRoute = ROLE_HOME_ROUTES[role] || '/'
 				next(homeRoute)
 			} else {
 				next()
 			}
-		} else {
-			if (!store.getters.isLogin) {
-				if (!isRefreshing) {
-					isRefreshing = true
-					store.dispatch('getUserInfo').then(() => {
-						isRefreshing = false
-						processQueue(null)
+		} catch (e) {
+			console.error('Parse user info error:', e)
+			if (!isRefreshing) {
+				isRefreshing = true
+				store.dispatch('getUserInfo').then(() => {
+					isRefreshing = false
+					processQueue(null)
+					const role = store.getters.role
+					if (!checkRoutePermission(role, to.name)) {
+						const homeRoute = ROLE_HOME_ROUTES[role] || '/'
+						next(homeRoute)
+					} else {
+						next()
+					}
+				}).catch(() => {
+					isRefreshing = false
+					processQueue(new Error('getUserInfo failed'))
+					localStorage.removeItem('token')
+					localStorage.removeItem('userInfo')
+					next({
+						path: '/login',
+						query: { redirect: to.fullPath }
+					})
+				})
+			} else {
+				failedQueue.push({
+					resolve: () => {
 						const role = store.getters.role
 						if (!checkRoutePermission(role, to.name)) {
 							const homeRoute = ROLE_HOME_ROUTES[role] || '/'
@@ -103,43 +119,14 @@ router.beforeEach((to, from, next) => {
 						} else {
 							next()
 						}
-					}).catch(() => {
-						isRefreshing = false
-						processQueue(new Error('getUserInfo failed'))
-						localStorage.removeItem('token')
-						localStorage.removeItem('userInfo')
+					},
+					reject: () => {
 						next({
 							path: '/login',
 							query: { redirect: to.fullPath }
 						})
-					})
-				} else {
-					failedQueue.push({
-						resolve: () => {
-							const role = store.getters.role
-							if (!checkRoutePermission(role, to.name)) {
-								const homeRoute = ROLE_HOME_ROUTES[role] || '/'
-								next(homeRoute)
-							} else {
-								next()
-							}
-						},
-						reject: () => {
-							next({
-								path: '/login',
-								query: { redirect: to.fullPath }
-							})
-						}
-					})
-				}
-			} else {
-				const role = store.getters.role
-				if (!checkRoutePermission(role, to.name)) {
-					const homeRoute = ROLE_HOME_ROUTES[role] || '/'
-					next(homeRoute)
-				} else {
-					next()
-				}
+					}
+				})
 			}
 		}
 	} else {
