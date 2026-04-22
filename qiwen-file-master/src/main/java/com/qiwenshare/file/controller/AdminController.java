@@ -371,6 +371,45 @@ public class AdminController {
         }
     }
 
+    @GetMapping("/backup/download/{filename}")
+    @Operation(summary = "下载备份文件")
+    public ResponseEntity<org.springframework.core.io.Resource> downloadBackup(@PathVariable String filename, HttpServletRequest request) {
+        if (!checkAdminRole()) {
+            return ResponseEntity.status(403).build();
+        }
+
+        try {
+            String backupDir = System.getProperty("user.home") + File.separator + "medcloud-backups";
+            File backupFile = new File(backupDir, filename);
+
+            if (!backupFile.exists() || !backupFile.isFile()) {
+                return ResponseEntity.notFound().build();
+            }
+
+            String canonicalBackupDir = new File(backupDir).getCanonicalPath();
+            String canonicalFilePath = backupFile.getCanonicalPath();
+            if (!canonicalFilePath.startsWith(canonicalBackupDir)) {
+                return ResponseEntity.status(403).build();
+            }
+
+            if (!filename.endsWith(".sql")) {
+                return ResponseEntity.status(400).build();
+            }
+
+            org.springframework.core.io.FileSystemResource resource = new org.springframework.core.io.FileSystemResource(backupFile);
+            String encodedFilename = java.net.URLEncoder.encode(filename, "UTF-8").replaceAll("\\+", "%20");
+
+            return ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM)
+                    .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + encodedFilename + "\"; filename*=UTF-8''" + encodedFilename)
+                    .contentLength(backupFile.length())
+                    .body(resource);
+        } catch (Exception e) {
+            log.error("下载备份文件失败: {}", filename, e);
+            return ResponseEntity.status(500).build();
+        }
+    }
+
     private boolean checkAdminRole() {
         JwtUser jwtUser = SessionUtil.getSession();
         if (jwtUser == null) {

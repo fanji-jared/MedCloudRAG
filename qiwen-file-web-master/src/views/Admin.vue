@@ -351,7 +351,7 @@
                   type="textarea"
                   rows="3"
                 ></el-input>
-                <div class="form-hint">知识库创建时的默认提示词模板，可使用 {content} 和 {question} 占位符</div>
+                <div class="form-hint">知识库创建时的默认提示词模板，必须包含 {knowledge} 变量引用检索到的知识，{question} 变量引用用户问题</div>
               </el-form-item>
             </div>
 
@@ -538,6 +538,53 @@
         <el-button type="primary" @click="saveBatchQuota">确定</el-button>
       </span>
     </el-dialog>
+
+    <el-dialog
+      title="备份记录"
+      :visible.sync="backupDialogVisible"
+      width="700px"
+    >
+      <el-table
+        :data="backupList"
+        stripe
+        border
+        style="width: 100%"
+        v-loading="backupLoading"
+      >
+        <el-table-column prop="fileName" label="文件名" min-width="220"></el-table-column>
+        <el-table-column label="文件大小" width="120">
+          <template slot-scope="scope">
+            {{ formatFileSize(scope.row.fileSize) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="createTime" label="备份时间" width="180"></el-table-column>
+        <el-table-column label="状态" width="80">
+          <template slot-scope="scope">
+            <el-tag :type="scope.row.status === 'completed' ? 'success' : 'danger'" size="small">
+              {{ scope.row.status === 'completed' ? '完成' : '失败' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="100" :resizable="false">
+          <template slot-scope="scope">
+            <el-button
+              size="small"
+              type="primary"
+              icon="el-icon-download"
+              @click="downloadBackupFile(scope.row.fileName)"
+              :disabled="scope.row.status !== 'completed'"
+            >下载</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="backupList.length === 0 && !backupLoading" style="text-align: center; padding: 20px; color: #999;">
+        暂无备份记录
+      </div>
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="backupDialogVisible = false">关闭</el-button>
+        <el-button type="primary" @click="loadBackupList">刷新</el-button>
+      </span>
+    </el-dialog>
   </div>
 </template>
 
@@ -593,6 +640,9 @@ export default {
       batchQuotaDialogVisible: false,
       selectedUsers: [],
       batchQuotaValue: 10,
+      backupList: [],
+      backupDialogVisible: false,
+      backupLoading: false,
       newUserForm: {
         username: '',
         password: '',
@@ -746,7 +796,7 @@ export default {
             ragflowUrl: data['ragflow.url'] || data.ragflowUrl || '',
             ragflowApiKey: data['ragflow.apiKey'] || data.ragflowApiKey || '',
             topK: parseInt(data['ragflow.default_top_k'] || data.topK) || 5,
-            promptTemplate: data['ragflow.default_prompt_template'] || data.promptTemplate || '根据以下文档内容回答问题：{content}\n问题：{question}\n回答：',
+            promptTemplate: data['ragflow.default_prompt_template'] || data.promptTemplate || '你是基于Spring Boot+检索增强生成（RAG）技术的智能医疗网盘系统的AI助手。你的职责是基于检索到的医疗知识库内容，为医护人员和患者提供准确、专业的医疗信息咨询服务。\n\n请严格基于以下检索到的知识内容回答用户的问题。如果知识内容中没有相关信息，请如实告知用户，不要编造或推测医疗信息。\n\n检索到的知识内容：\n{knowledge}\n\n用户问题：{question}\n\n回答要求：\n1. 优先引用知识库中的原文内容\n2. 对于医学专业术语，请同时提供通俗解释\n3. 如果涉及用药、诊断等关键医疗信息，请提醒用户咨询专业医生\n4. 回答应当条理清晰，必要时使用编号列表',
             maxUploadSizeMB: parseInt(data['system.maxUploadSizeMB'] || data.maxUploadSizeMB) || 100,
             storageQuotaDefaultGB: parseInt(data['system.storageQuotaDefaultGB'] || data.storageQuotaDefaultGB) || 10,
             tokenExpirationHours: parseInt(data['system.tokenExpirationHours'] || data.tokenExpirationHours) || 24,
@@ -949,14 +999,42 @@ export default {
       }).catch(() => {})
     },
     async viewBackupRecords() {
+      this.backupDialogVisible = true
+      await this.loadBackupList()
+    },
+    async loadBackupList() {
+      this.backupLoading = true
       try {
         const res = await adminApi.getBackupList()
         if (res.success || res.code === 0 || res.code === 200) {
-          this.$message.info('备份记录：' + (res.data?.length || 0) + ' 条')
+          this.backupList = res.data || []
+        } else {
+          this.$message.error(res.message || '获取备份记录失败')
         }
       } catch (e) {
+        console.error('获取备份记录失败', e)
         this.$message.error('获取备份记录失败')
+      } finally {
+        this.backupLoading = false
       }
+    },
+    downloadBackupFile(filename) {
+      const url = adminApi.downloadBackup(filename)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename
+      link.click()
+    },
+    formatFileSize(bytes) {
+      if (!bytes || bytes === 0) return '0 B'
+      const units = ['B', 'KB', 'MB', 'GB']
+      let i = 0
+      let size = bytes
+      while (size >= 1024 && i < units.length - 1) {
+        size /= 1024
+        i++
+      }
+      return size.toFixed(2) + ' ' + units[i]
     },
     async refreshMonitor() {
       this.$message.loading('正在刷新数据...')

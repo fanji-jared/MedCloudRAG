@@ -98,7 +98,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
 
         if (kb.getPromptTemplate() == null || kb.getPromptTemplate().isEmpty()) {
             String defaultPromptTemplate = systemConfigService.getConfigValue("ragflow", "default_prompt_template");
-            kb.setPromptTemplate(defaultPromptTemplate != null && !defaultPromptTemplate.isEmpty() ? defaultPromptTemplate : "根据以下文档内容回答问题：{content}\n问题：{question}\n回答：");
+            kb.setPromptTemplate(defaultPromptTemplate != null && !defaultPromptTemplate.isEmpty() ? defaultPromptTemplate : "你是基于Spring Boot+检索增强生成（RAG）技术的智能医疗网盘系统的AI助手。你的职责是基于检索到的医疗知识库内容，为医护人员和患者提供准确、专业的医疗信息咨询服务。\n\n请严格基于以下检索到的知识内容回答用户的问题。如果知识内容中没有相关信息，请如实告知用户，不要编造或推测医疗信息。\n\n检索到的知识内容：\n{knowledge}\n\n用户问题：{question}\n\n回答要求：\n1. 优先引用知识库中的原文内容\n2. 对于医学专业术语，请同时提供通俗解释\n3. 如果涉及用药、诊断等关键医疗信息，请提醒用户咨询专业医生\n4. 回答应当条理清晰，必要时使用编号列表");
         }
 
         if (kb.getLlmModel() == null || kb.getLlmModel().isEmpty()) {

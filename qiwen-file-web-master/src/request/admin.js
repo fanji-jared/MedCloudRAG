@@ -19,6 +19,7 @@ export const getLogs = (p) => get('/admin/logs', p)
 export const exportLogs = (p) => get('/admin/logs/export', p)
 export const createBackup = () => post('/admin/backup')
 export const getBackupList = () => get('/admin/backup/list')
+export const downloadBackup = (filename) => `/api/admin/backup/download/${filename}`
 
 export default {
   getUserList,
@@ -39,5 +40,6 @@ export default {
   getLogs,
   exportLogs,
   createBackup,
-  getBackupList
+  getBackupList,
+  downloadBackup
 }
