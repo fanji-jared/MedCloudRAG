@@ -133,11 +133,11 @@
               </div>
             </div>
             <div class="status-card">
-              <div class="status-icon network">网络</div>
+              <div class="status-icon network">连接</div>
               <div class="status-info">
-                <h4>网络流量</h4>
-                <p class="value">↑{{ systemMonitor.networkOut }} Mbps</p>
-                <p class="network-value">↓{{ systemMonitor.networkIn }} Mbps</p>
+                <h4>活跃连接数</h4>
+                <p class="value">{{ systemMonitor.activeConnections }}</p>
+                <p class="network-value">数据库活跃连接</p>
               </div>
             </div>
           </div>
@@ -146,21 +146,11 @@
           <div class="service-status">
             <h3>服务状态</h3>
             <div class="status-list">
-              <div class="status-item">
-                <span class="service-name">数据库</span>
-                <el-tag type="success">正常</el-tag>
-              </div>
-              <div class="status-item">
-                <span class="service-name">Redis缓存</span>
-                <el-tag type="success">正常</el-tag>
-              </div>
-              <div class="status-item">
-                <span class="service-name">MinIO存储</span>
-                <el-tag type="success">正常</el-tag>
-              </div>
-              <div class="status-item">
-                <span class="service-name">RAGFlow服务</span>
-                <el-tag type="success">正常</el-tag>
+              <div class="status-item" v-for="service in systemMonitor.services" :key="service.name">
+                <span class="service-name">{{ getServiceDisplayName(service.name) }}</span>
+                <el-tag :type="service.status === 'running' ? 'success' : 'danger'">
+                  {{ service.status === 'running' ? '正常' : '异常' }}
+                </el-tag>
               </div>
             </div>
           </div>
@@ -570,14 +560,14 @@ export default {
         cpuUsage: 0,
         memoryUsage: 0,
         diskUsage: 0,
-        networkIn: 0,
-        networkOut: 0,
+        activeConnections: 0,
         uptime: '-',
         lastBackupTime: '-',
         activeSessions: 0,
         totalUsers: 0,
         totalFiles: 0,
-        totalStorage: 0
+        totalStorage: 0,
+        services: []
       },
       sysConfig: {
         defaultEmbeddingModel: '',
@@ -699,14 +689,14 @@ export default {
         const res = await adminApi.getLogs({ currentPage: 1, pageCount: 100 })
         if (res.success || res.code === 0 || res.code === 200) {
           this.logs = (res.data.list || []).map(l => ({
-            id: l.operationLogId,
-            username: l.userId || '-',
+            id: l.logId,
+            username: l.username || l.userId || '-',
             operation: l.operation || '-',
-            module: l.source || '-',
-            details: l.detail || '',
-            status: l.result === '成功' ? 'success' : 'failed',
-            ipAddress: l.terminal || '-',
-            timestamp: l.time || '-'
+            module: l.module || '-',
+            details: l.details || '',
+            status: l.status === 'success' ? 'success' : 'failed',
+            ipAddress: l.ipAddress || '-',
+            timestamp: l.createTime || '-'
           }))
         }
       } catch (e) {
@@ -718,18 +708,28 @@ export default {
         const res = await adminApi.getMonitor()
         if (res.success || res.code === 0 || res.code === 200) {
           const data = res.data || {}
+          const uptimeSeconds = data.uptime || 0
+          const days = Math.floor(uptimeSeconds / 86400)
+          const hours = Math.floor((uptimeSeconds % 86400) / 3600)
+          const minutes = Math.floor((uptimeSeconds % 3600) / 60)
+          const uptimeStr = days > 0
+            ? `${days}天${hours}小时${minutes}分钟`
+            : hours > 0
+              ? `${hours}小时${minutes}分钟`
+              : `${minutes}分钟`
+
           this.systemMonitor = {
             cpuUsage: Math.round(data.cpu?.usage || 0),
             memoryUsage: Math.round(data.memory?.usage || 0),
-            diskUsage: 78,
-            networkIn: 0,
-            networkOut: 0,
-            uptime: '-',
-            lastBackupTime: '-',
-            activeSessions: 0,
-            totalUsers: 0,
-            totalFiles: 0,
-            totalStorage: data.memory?.total || 0
+            diskUsage: Math.round(data.disk?.usage || 0),
+            activeConnections: data.activeConnections || 0,
+            uptime: uptimeStr,
+            lastBackupTime: data.lastBackupTime || '-',
+            activeSessions: data.activeSessions || 0,
+            totalUsers: data.userStatistics?.total || 0,
+            totalFiles: data.storageStatistics?.fileCount || 0,
+            totalStorage: data.disk?.total || 0,
+            services: data.services || []
           }
         }
       } catch (e) {
@@ -796,6 +796,15 @@ export default {
         admin: '管理员'
       }
       return roleMap[role] || role
+    },
+    getServiceDisplayName(name) {
+      const nameMap = {
+        MySQL: '数据库',
+        Redis: 'Redis缓存',
+        MinIO: 'MinIO存储',
+        RAGFlow: 'RAGFlow服务'
+      }
+      return nameMap[name] || name
     },
     showAddUserDialog() {
       this.newUserForm = {
