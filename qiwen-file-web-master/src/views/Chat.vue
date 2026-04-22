@@ -1392,4 +1392,14 @@ export default {
     }
   }
 }
+
+.chat-input-area,
+.ai-message-content,
+.source-item,
+.quick-questions {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
 </style>
