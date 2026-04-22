@@ -50,8 +50,9 @@ axios.interceptors.response.use(
 					if (!isRedirecting) {
 						const requestUrl = error.config ? error.config.url : ''
 						const isCheckLoginRequest = requestUrl.includes('/user/checkuserlogininfo')
-						if (isCheckLoginRequest && localStorage.getItem('token')) {
-							console.warn('checkUserLoginInfo failed but token exists, skipping redirect')
+						const isPublicRequest = requestUrl.includes('/public')
+						if ((isCheckLoginRequest || isPublicRequest) && localStorage.getItem('token')) {
+							console.warn('Public or check request returned 401 but token exists, skipping redirect')
 							return Promise.reject(error.response)
 						}
 						isRedirecting = true

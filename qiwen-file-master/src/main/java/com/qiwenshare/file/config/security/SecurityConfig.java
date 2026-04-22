@@ -110,6 +110,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
                         "/api/share/checkextractioncode",
                         "/api/share/checkendtime",
                         "/api/admin/system-config/public",
+                        "/api/admin/watermark/config/public",
                         "/error/**").permitAll()
 
 //                .antMatchers(HttpMethod.GET, "/essaysort/**", "/essay/**", "/remark/**", "/user/**").permitAll()

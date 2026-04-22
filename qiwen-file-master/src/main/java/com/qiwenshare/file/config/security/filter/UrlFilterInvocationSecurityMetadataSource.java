@@ -19,6 +19,8 @@ public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocati
 
     @PostConstruct
     public void init() {
+        urlRoleMap.put("/api/admin/watermark/config/public", Arrays.asList("ROLE_ANONYMOUS"));
+        urlRoleMap.put("/api/admin/system-config/public", Arrays.asList("ROLE_ANONYMOUS"));
         urlRoleMap.put("/api/admin/**", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/user/list", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/user/delete", Arrays.asList("ROLE_admin"));
