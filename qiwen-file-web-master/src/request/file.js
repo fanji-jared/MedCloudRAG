@@ -111,7 +111,7 @@ export const getMetadataByDoctorId = (doctorId) => get(`/file/metadata/doctor/${
  */
 // 生成文件摘要
 export const generateFileSummary = (p) => post('/file/ai/summary', p)
-// 生成智能命名建议
+export const getExistingSummary = (userFileId) => get(`/file/ai/summary/${userFileId}`)
 export const generateNamingSuggestion = (p) => post('/file/ai/naming', p)
 // 一键完成AI辅助功能（摘要+命名建议）
 export const completeAiAssist = (p) => post('/file/ai/complete', p)

@@ -2,7 +2,7 @@
   <el-dialog
     title="智能文件命名建议"
     :visible.sync="visible"
-    width="550px"
+    width="600px"
     :close-on-click-modal="false"
     @close="handleClose"
   >
@@ -12,7 +12,20 @@
         <span class="name">{{ fileInfo.fileName }}.{{ fileInfo.extendName }}</span>
       </div>
 
-      <div class="suggestions-section" v-if="suggestions.length > 0">
+      <el-alert
+        v-if="needMoreInfo"
+        class="need-info-alert"
+        title="无法生成命名建议"
+        type="warning"
+        :closable="false"
+        show-icon
+      >
+        <template slot="default">
+          {{ needMoreInfoMessage }}
+        </template>
+      </el-alert>
+
+      <div class="suggestions-section" v-if="suggestions.length > 0 && !loading">
         <div class="section-title">系统建议的文件名：</div>
         <el-radio-group v-model="selectedName" class="suggestions-list">
           <el-radio 
@@ -26,7 +39,7 @@
         </el-radio-group>
       </div>
 
-      <div class="custom-name-section">
+      <div class="custom-name-section" v-if="!loading && !needMoreInfo">
         <div class="section-title">或自定义文件名：</div>
         <el-input 
           v-model="customName" 
@@ -39,13 +52,32 @@
 
       <div class="loading-container" v-if="loading">
         <i class="el-icon-loading"></i>
-        <span>正在分析文件内容...</span>
+        <span>正在分析文件信息并生成命名建议...</span>
+      </div>
+
+      <div class="empty-state" v-if="!loading && !needMoreInfo && suggestions.length === 0">
+        <i class="el-icon-edit-outline"></i>
+        <p>点击"生成命名建议"按钮，系统将根据文件元数据和摘要生成智能命名</p>
+        <p class="hint-text">需要先设置医疗元数据或生成文档摘要才能使用此功能</p>
       </div>
     </div>
 
     <div slot="footer">
       <el-button @click="handleClose">取消</el-button>
-      <el-button type="primary" @click="applyRename" :disabled="!canSubmit">
+      <el-button 
+        v-if="!needMoreInfo" 
+        type="primary" 
+        @click="loadSuggestions" 
+        :loading="loading"
+      >
+        {{ loading ? '生成中...' : (suggestions.length > 0 ? '重新生成' : '生成命名建议') }}
+      </el-button>
+      <el-button 
+        v-if="suggestions.length > 0 || customName" 
+        type="success" 
+        @click="applyRename" 
+        :disabled="!canSubmit"
+      >
         应用命名
       </el-button>
     </div>
@@ -64,7 +96,9 @@ export default {
       fileInfo: {},
       suggestions: [],
       selectedName: '',
-      customName: ''
+      customName: '',
+      needMoreInfo: false,
+      needMoreInfoMessage: ''
     }
   },
   computed: {
@@ -80,8 +114,12 @@ export default {
   },
   watch: {
     visible(val) {
-      if (val && this.fileInfo?.userFileId) {
-        this.loadSuggestions()
+      if (val) {
+        this.suggestions = []
+        this.selectedName = ''
+        this.customName = ''
+        this.needMoreInfo = false
+        this.needMoreInfoMessage = ''
       }
     },
     customName(val) {
@@ -97,10 +135,17 @@ export default {
   },
   methods: {
     async loadSuggestions() {
+      if (!this.fileInfo?.userFileId) {
+        this.$message.warning('文件信息不完整')
+        return
+      }
+
       this.loading = true
       this.suggestions = []
       this.selectedName = ''
       this.customName = ''
+      this.needMoreInfo = false
+      this.needMoreInfoMessage = ''
       
       try {
         const res = await generateNamingSuggestion({
@@ -108,6 +153,12 @@ export default {
           originalName: this.fileInfo.fileName
         })
         if (res.success && res.data) {
+          if (res.data.needMoreInfo) {
+            this.needMoreInfo = true
+            this.needMoreInfoMessage = res.data.message || '请先设置医疗元数据或生成文档摘要'
+            return
+          }
+
           const suggestedName = res.data.suggestedName
           const alternativeNames = res.data.alternativeNames || []
           
@@ -179,7 +230,10 @@ export default {
     .name
       color #303133
       font-weight 500
-  
+
+  .need-info-alert
+    margin-bottom 20px
+
   .section-title
     font-size 14px
     color #606266
@@ -225,4 +279,25 @@ export default {
     i
       margin-right 10px
       font-size 18px
+
+  .empty-state
+    display flex
+    flex-direction column
+    align-items center
+    justify-content center
+    padding 40px 0
+    color #909399
+
+    i
+      font-size 40px
+      margin-bottom 15px
+
+    p
+      margin 0
+      font-size 14px
+
+    .hint-text
+      margin-top 8px
+      font-size 12px
+      color #C0C4CC
 </style>

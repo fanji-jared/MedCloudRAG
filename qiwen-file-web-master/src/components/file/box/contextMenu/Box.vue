@@ -345,8 +345,7 @@ export default {
 		isSummarySupported() {
 			const supportedExtensions = ['pdf', 'doc', 'docx', 'txt', 'md', 'rtf', 'odt',
 				'xls', 'xlsx', 'csv', 'ppt', 'pptx',
-				'html', 'htm', 'xml', 'json',
-				'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp']
+				'html', 'htm', 'xml', 'json']
 			return (ext) => {
 				if (!ext) return false
 				return supportedExtensions.includes(ext.toLowerCase())

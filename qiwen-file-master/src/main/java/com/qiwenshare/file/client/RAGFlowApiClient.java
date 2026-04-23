@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.qiwenshare.file.service.SystemConfigService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
@@ -161,8 +162,7 @@ public class RAGFlowApiClient {
     private static final Set<String> SUMMARY_SUPPORTED_EXTENSIONS = new HashSet<>(Arrays.asList(
         "pdf", "doc", "docx", "txt", "md", "rtf", "odt",
         "xls", "xlsx", "csv", "ppt", "pptx",
-        "html", "htm", "xml", "json",
-        "jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif", "webp"
+        "html", "htm", "xml", "json"
     ));
 
     public boolean isSummarySupported(String fileExtension) {
@@ -174,15 +174,19 @@ public class RAGFlowApiClient {
         return SUMMARY_SUPPORTED_EXTENSIONS;
     }
 
-    public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
+    public String generateSummary(String docId, String fileTextContent, String fileType, int maxLength) {
         String fileExtension = fileType;
         if (fileExtension == null || fileExtension.isEmpty()) {
-            if (minioPath != null && minioPath.contains(".")) {
-                fileExtension = minioPath.substring(minioPath.lastIndexOf(".") + 1);
-            }
+            log.warn("文件类型为空，无法生成摘要");
+            return null;
         }
         if (!isSummarySupported(fileExtension)) {
             log.warn("不支持的摘要生成文件类型: {}", fileExtension);
+            return null;
+        }
+
+        if (fileTextContent == null || fileTextContent.trim().isEmpty()) {
+            log.warn("文件文本内容为空，无法生成摘要: docId={}", docId);
             return null;
         }
 
@@ -197,14 +201,26 @@ public class RAGFlowApiClient {
             }
         }
 
-        String ragflowPath = convertToRagflowPath(minioPath);
-        String minioUrl = "minio://" + getMinioBucket() + "/" + ragflowPath;
+        int maxContentChars = 8000;
+        String truncatedContent;
+        if (fileTextContent.length() > maxContentChars) {
+            truncatedContent = fileTextContent.substring(0, maxContentChars) + "\n\n[...文件内容过长，已截取前" + maxContentChars + "字符...]";
+        } else {
+            truncatedContent = fileTextContent;
+        }
 
-        String prompt = "请对以下文件内容生成摘要。文件路径：" + minioUrl + "\n" +
-            "要求：\n1. 摘要长度不超过" + maxLength + "字\n2. 突出文件的核心内容和关键信息\n3. 语言简洁专业\n\n请直接输出摘要内容，不要添加额外说明。";
+        String prompt = "请对以下文档内容生成一份结构化摘要。\n\n" +
+            "要求：\n" +
+            "1. 摘要长度不超过" + maxLength + "字\n" +
+            "2. 突出文档的核心内容和关键信息\n" +
+            "3. 如果是医疗相关文档，请重点提取：患者信息、诊断结果、治疗方案、用药信息等关键医疗要素\n" +
+            "4. 语言简洁专业，使用条目式结构\n" +
+            "5. 在摘要末尾必须附加以下免责声明：\n" +
+            "\"⚠️ 免责声明：本摘要由AI自动生成，仅供参考，不能用于实际的医疗诊断、治疗决策或其他医疗用途。如有健康问题，请务必咨询专业医疗人员。\"\n\n" +
+            "文档内容如下：\n---\n" + truncatedContent + "\n---\n\n请直接输出摘要内容。";
 
         try {
-            String response = callLlm(llmConfig, prompt, maxLength);
+            String response = callLlm(llmConfig, prompt, maxLength + 200);
             if (response != null && !response.isEmpty()) {
                 log.info("LLM生成摘要成功: docId={}, length={}", docId, response.length());
                 return response;
@@ -246,8 +262,9 @@ public class RAGFlowApiClient {
         promptBuilder.append("1. 文件名应简洁、专业、能体现文件内容\n");
         promptBuilder.append("2. 保留原始文件扩展名\n");
         promptBuilder.append("3. 如果有医疗元数据（如患者姓名、科室、诊断等），优先体现在文件名中\n");
-        promptBuilder.append("4. 请以JSON格式返回：{\"suggested_name\": \"推荐文件名\", \"alternative_names\": [\"备选1\", \"备选2\"]}\n");
-        promptBuilder.append("5. 只返回JSON，不要添加其他说明文字\n");
+        promptBuilder.append("4. 请生成3-4个不同的候选文件名，风格各异（如：简洁型、详细型、结构化型等）\n");
+        promptBuilder.append("5. 请以JSON格式返回：{\"suggested_name\": \"推荐文件名\", \"alternative_names\": [\"备选1\", \"备选2\", \"备选3\"]}\n");
+        promptBuilder.append("6. 只返回JSON，不要添加其他说明文字\n");
 
         try {
             String response = callLlm(llmConfig, promptBuilder.toString(), 500);
@@ -293,6 +310,9 @@ public class RAGFlowApiClient {
         return result;
     }
 
+    @Value("${deployment.host:localhost}")
+    private String deploymentHost;
+
     private String callLlm(com.qiwenshare.file.domain.ModelConfig llmConfig, String prompt, int maxTokens) {
         if (llmConfig != null) {
             String provider = llmConfig.getProvider();
@@ -309,6 +329,14 @@ public class RAGFlowApiClient {
 
         String defaultModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
         if (defaultModel != null && !defaultModel.isEmpty()) {
+            if (defaultModel.contains("@Ollama") || defaultModel.contains("@ollama")) {
+                String actualModelName = defaultModel.split("@")[0];
+                String ollamaUrl = systemConfigService.getConfigValue("ollama", "api_url");
+                if (ollamaUrl == null || ollamaUrl.isEmpty()) {
+                    ollamaUrl = "http://" + deploymentHost + ":11434";
+                }
+                return callOllama(ollamaUrl, actualModelName, prompt, maxTokens);
+            }
             String ragflowUrl = getRagflowUrl();
             String ragflowApiKey = getRagflowApiKey();
             return callChatCompletion(ragflowUrl, ragflowApiKey, defaultModel, prompt, maxTokens);
@@ -320,7 +348,7 @@ public class RAGFlowApiClient {
 
     private String callOllama(String ollamaUrl, String modelName, String prompt, int maxTokens) {
         if (ollamaUrl == null || ollamaUrl.isEmpty()) {
-            ollamaUrl = "http://localhost:11434";
+            ollamaUrl = "http://" + deploymentHost + ":11434";
         }
         String url = ollamaUrl.replaceAll("/+$", "") + "/api/generate";
 
@@ -1194,7 +1222,7 @@ public class RAGFlowApiClient {
 
     public List<String> getAvailableModelsFromOllama(String ollamaUrl) {
         if (ollamaUrl == null || ollamaUrl.isEmpty()) {
-            ollamaUrl = "http://localhost:11434";
+            ollamaUrl = "http://" + deploymentHost + ":11434";
         }
         String url = ollamaUrl.replaceAll("/+$", "") + "/api/tags";
 
@@ -1230,7 +1258,7 @@ public class RAGFlowApiClient {
     public Map<String, Object> testOllamaConnection(String ollamaUrl, String modelName) {
         Map<String, Object> result = new HashMap<>();
         if (ollamaUrl == null || ollamaUrl.isEmpty()) {
-            ollamaUrl = "http://localhost:11434";
+            ollamaUrl = "http://" + deploymentHost + ":11434";
         }
         String url = ollamaUrl.replaceAll("/+$", "") + "/api/generate";
 
