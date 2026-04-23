@@ -21,6 +21,7 @@ public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocati
     public void init() {
         urlRoleMap.put("/api/admin/watermark/config/public", Arrays.asList("ROLE_ANONYMOUS"));
         urlRoleMap.put("/api/admin/system-config/public", Arrays.asList("ROLE_ANONYMOUS"));
+        urlRoleMap.put("/api/admin/system-config/group/**", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
         urlRoleMap.put("/api/admin/**", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/user/list", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/user/delete", Arrays.asList("ROLE_admin"));
@@ -43,6 +44,8 @@ public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocati
         urlRoleMap.put("/api/knowledge/permission/revoke", Arrays.asList("ROLE_admin", "ROLE_doctor"));
         urlRoleMap.put("/api/knowledge/*/authorize/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
 
+        urlRoleMap.put("/api/model/config", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/model/available", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
         urlRoleMap.put("/api/model/**", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/rag-config/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
     }

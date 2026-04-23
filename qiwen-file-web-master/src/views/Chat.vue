@@ -425,10 +425,8 @@ export default {
         const res = await knowledgeApi.getChatConfig(kbId)
         if ((res.success || res.code === 0 || res.code === 200) && res.data) {
           const config = res.data
-          if (config.quickQuestionMode === 'manual' && config.quickQuestions && config.quickQuestions.length > 0) {
+          if (config.quickQuestions && config.quickQuestions.length > 0) {
             this.quickQuestions = config.quickQuestions.filter(q => q && q.trim())
-          } else if (config.suggestQuestion) {
-            this.quickQuestions = []
           } else {
             this.quickQuestions = []
           }

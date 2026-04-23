@@ -124,7 +124,21 @@ public class UserConfigService extends ServiceImpl<UserChatConfigMapper, UserCha
             "top_p",
             "max_tokens",
             "top_k",
-            "freedom_level"
+            "llm_top_k",
+            "freedom_level",
+            "llm_model",
+            "llm_provider",
+            "llm_api_key",
+            "llm_base_url",
+            "prompt_template",
+            "description",
+            "opener",
+            "empty_response",
+            "top_n",
+            "similarity_threshold",
+            "vector_similarity_weight",
+            "quick_question_mode",
+            "quick_questions"
         );
     }
 
