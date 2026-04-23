@@ -9,13 +9,18 @@ import com.qiwenshare.common.util.PasswordUtil;
 import com.qiwenshare.common.util.security.JwtUser;
 import com.qiwenshare.common.util.security.SessionUtil;
 import com.qiwenshare.file.domain.OperationLogBean;
+import com.qiwenshare.file.domain.StorageBean;
 import com.qiwenshare.file.domain.SystemConfig;
+import com.qiwenshare.file.domain.UpgradeRequest;
 import com.qiwenshare.file.domain.user.UserBean;
+import com.qiwenshare.file.mapper.StorageMapper;
+import com.qiwenshare.file.mapper.UpgradeRequestMapper;
 import com.qiwenshare.file.service.AdminService;
 import com.qiwenshare.file.service.SystemConfigService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -41,6 +46,12 @@ public class AdminController {
 
     @Resource
     private com.qiwenshare.file.client.RAGFlowApiClient ragFlowApiClient;
+
+    @Resource
+    private UpgradeRequestMapper upgradeRequestMapper;
+
+    @Resource
+    private StorageMapper storageMapper;
 
     @GetMapping("/users")
     @Operation(summary = "获取用户列表")
@@ -423,6 +434,111 @@ public class AdminController {
             return false;
         }
         return "admin".equals(user.getRole());
+    }
+
+    @GetMapping("/upgrade-requests")
+    @Operation(summary = "获取升级申请列表")
+    public RestResult<Map<String, Object>> listUpgradeRequests(
+            @RequestParam(required = false, defaultValue = "pending") String status) {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<UpgradeRequest> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+        if (StringUtils.isNotBlank(status)) {
+            wrapper.eq(UpgradeRequest::getStatus, status);
+        }
+        wrapper.orderByDesc(UpgradeRequest::getRequestTime);
+        List<UpgradeRequest> requests = upgradeRequestMapper.selectList(wrapper);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("total", requests.size());
+        result.put("list", requests);
+
+        return RestResult.success().data(result);
+    }
+
+    @PutMapping("/upgrade-request/{id}/approve")
+    @Operation(summary = "批准升级申请")
+    public RestResult<Void> approveUpgradeRequest(@PathVariable Long id, HttpServletRequest request) {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        UpgradeRequest upgradeRequest = upgradeRequestMapper.selectById(id);
+        if (upgradeRequest == null) {
+            return RestResult.fail().message("申请不存在");
+        }
+        if (!"pending".equals(upgradeRequest.getStatus())) {
+            return RestResult.fail().message("该申请已被处理");
+        }
+
+        upgradeRequest.setStatus("approved");
+        upgradeRequest.setProcessTime(DateUtil.getCurrentTime());
+        upgradeRequestMapper.updateById(upgradeRequest);
+
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<StorageBean> storageWrapper =
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+        storageWrapper.eq(StorageBean::getUserId, upgradeRequest.getUserId());
+        StorageBean storageBean = storageMapper.selectOne(storageWrapper);
+        if (storageBean != null) {
+            storageBean.setTotalStorageSize(upgradeRequest.getTargetSizeGB().longValue());
+            storageMapper.updateById(storageBean);
+        }
+
+        logOperation("批准升级申请", "system", "approve_upgrade", String.valueOf(id), upgradeRequest.getUserId(), null, request);
+
+        return RestResult.success();
+    }
+
+    @PutMapping("/upgrade-request/{id}/reject")
+    @Operation(summary = "拒绝升级申请")
+    public RestResult<Void> rejectUpgradeRequest(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            HttpServletRequest request) {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        UpgradeRequest upgradeRequest = upgradeRequestMapper.selectById(id);
+        if (upgradeRequest == null) {
+            return RestResult.fail().message("申请不存在");
+        }
+        if (!"pending".equals(upgradeRequest.getStatus())) {
+            return RestResult.fail().message("该申请已被处理");
+        }
+
+        upgradeRequest.setStatus("rejected");
+        upgradeRequest.setProcessTime(DateUtil.getCurrentTime());
+        if (body != null && body.containsKey("remark")) {
+            upgradeRequest.setProcessRemark(body.get("remark"));
+        }
+        upgradeRequestMapper.updateById(upgradeRequest);
+
+        logOperation("拒绝升级申请", "system", "reject_upgrade", String.valueOf(id), upgradeRequest.getUserId(), null, request);
+
+        return RestResult.success();
+    }
+
+    @PutMapping("/config/registration")
+    @Operation(summary = "开关用户注册")
+    public RestResult<Void> toggleRegistration(@RequestBody Map<String, Boolean> body, HttpServletRequest request) {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        Boolean open = body.get("open");
+        if (open == null) {
+            return RestResult.fail().message("参数错误");
+        }
+
+        systemConfigService.setConfigValue("system", "registration_open", open ? "true" : "false");
+
+        logOperation("切换注册开关", "system", "toggle_registration", null, null, "open: " + open, request);
+
+        return RestResult.success();
     }
 
     private void logOperation(String operation, String module, String operationType,

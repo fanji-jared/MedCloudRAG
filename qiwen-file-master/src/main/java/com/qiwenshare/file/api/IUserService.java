@@ -6,6 +6,7 @@ import com.qiwenshare.file.domain.user.Role;
 import com.qiwenshare.file.domain.user.UserBean;
 
 import java.util.List;
+import java.util.Map;
 
 public interface IUserService extends IService<UserBean> {
 
@@ -13,12 +14,6 @@ public interface IUserService extends IService<UserBean> {
     String getUserIdByToken(String token);
 
 
-    /**
-     * 用户注册
-     *
-     * @param userBean 用户信息
-     * @return 结果
-     */
     RestResult<String> registerUser(UserBean userBean);
 
 
@@ -28,8 +23,9 @@ public interface IUserService extends IService<UserBean> {
     String getSaltByTelephone(String telephone);
     UserBean selectUserByTelephoneAndPassword(String username, String password);
 
-
-
+    String getSaltByUsernameOrTelephone(String input);
+    UserBean selectUserByUsernameOrTelephoneAndPassword(String input, String password);
+    Map<String, Object> getUserFileStats(String userId);
 
 
 

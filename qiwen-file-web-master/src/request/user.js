@@ -25,6 +25,8 @@ export const login = (p) => get('/user/login', p)
 export const checkUserLoginInfo = (p) => get('/user/checkuserlogininfo', p)
 // 用户注册
 export const addUser = (p) => post('/user/register', p)
+// 检查注册是否开放
+export const checkRegistrationOpen = (p) => get('/user/registration-open', p)
 // 获取微信订阅号认证状态
 export const getWeChatAuthState = (p) => get('/user/checkWxAuth', p)
 // 获取用户列表（管理员/医生可用）
@@ -33,3 +35,11 @@ export const getUserList = (p) => get('/user/list', p)
 export const updateProfile = (p) => put('/user/profile', p)
 // 修改密码
 export const changePassword = (p) => put('/user/password', p)
+// 获取用户存储信息
+export const getUserStorageInfo = (p) => get('/user/storage-info', p)
+// 获取用户文件统计
+export const getUserFileStats = (p) => get('/user/file-stats', p)
+// 获取登录记录
+export const getLoginHistory = (p) => get('/user/login-history', p)
+// 登出系统
+export const logoutSystem = (p) => post('/user/logout', p)

@@ -86,7 +86,7 @@
 						<el-form-item prop="username">
 							<el-input
 								v-model="loginForm.username"
-								placeholder="用户名"
+								placeholder="用户名/手机号"
 								prefix-icon="el-icon-user"
 								clearable
 							></el-input>

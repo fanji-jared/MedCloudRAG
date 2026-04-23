@@ -12,14 +12,13 @@ import javax.validation.constraints.Size;
 @Schema(name = "用户注册DTO",required = true)
 public class RegisterDTO {
 
-    @Schema(description = "用户名", required = true, example = "网盘")
+    @Schema(description = "用户名", required = true, example = "zhangsan")
     @NotBlank(message = "用户名不能为空")
-    @Size(min = 1, max = 20, message = "用户名最少1位，最多20位")
+    @Size(min = 2, max = 20, message = "用户名最少2位，最多20位")
     private String username;
 
-    @Schema(description = "手机号", required = true, example = "13911112222")
-    @NotBlank(message = "手机号不能为空")
-    @Pattern(regexp = RegexConstant.PHONE_REGEX, message = "手机号码输入有误")
+    @Schema(description = "手机号", example = "13911112222")
+    @Pattern(regexp = "^$|" + RegexConstant.PHONE_REGEX, message = "手机号码输入有误")
     private String telephone;
 
     @Schema(description = "密码", required = true, example = "password123")

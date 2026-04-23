@@ -174,7 +174,7 @@
 
 <script>
 import CanvasNest from 'canvas-nest.js'
-import { addUser } from '@/request/user.js'
+import { addUser, checkRegistrationOpen } from '@/request/user.js'
 
 const config = {
   color: '91, 155, 213',
@@ -197,7 +197,7 @@ export default {
 
     const validateContact = (rule, value, callback) => {
       if (!value) {
-        callback(new Error('请输入手机号或邮箱'))
+        callback()
       } else {
         const phoneRegex = /^1[3-9]\d{9}$/
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -237,13 +237,13 @@ export default {
           { pattern: /^[\u4e00-\u9fa5a-zA-Z\s]+$/, message: '真实姓名只能包含中文、英文字母和空格', trigger: 'blur' }
         ],
         contact: [
-          { required: true, message: '请输入手机号或邮箱', trigger: 'blur' },
           { validator: validateContact, trigger: 'blur' }
         ]
       },
       registerBtnLoading: false,
       usernameCheckResult: { show: false, type: '', message: '' },
-      passwordStrength: { level: '', width: '0%', text: '' }
+      passwordStrength: { level: '', width: '0%', text: '' },
+      registrationOpen: true
     }
   },
   computed: {
@@ -252,12 +252,12 @@ export default {
              this.registerForm.password &&
              this.registerForm.confirmPassword &&
              this.registerForm.realName &&
-             this.registerForm.contact &&
              this.passwordStrength.level === 'strong' &&
              this.usernameCheckResult.type === 'success'
     }
   },
   mounted() {
+    this.checkRegistrationStatus()
     this.$nextTick(() => {
       const el = document.querySelector('.register-container')
       if (el) new CanvasNest(el, config)
@@ -270,7 +270,7 @@ export default {
           this.registerBtnLoading = true
           try {
             const data = {
-              telephone: this.registerForm.username,
+              username: this.registerForm.username,
               password: this.registerForm.password,
               realName: this.registerForm.realName
             }
@@ -336,6 +336,25 @@ export default {
         this.passwordStrength = { level: 'medium', width: '66%', text: '中等' }
       } else {
         this.passwordStrength = { level: 'strong', width: '100%', text: '强' }
+      }
+    },
+
+    async checkRegistrationStatus() {
+      try {
+        const res = await checkRegistrationOpen()
+        if (res.success || res.code === 0 || res.code === 200) {
+          this.registrationOpen = res.data !== false
+        }
+      } catch (e) {
+        this.registrationOpen = true
+      }
+      if (!this.registrationOpen) {
+        this.$alert('系统当前未开放注册，请联系管理员', '提示', {
+          confirmButtonText: '返回登录',
+          callback: () => {
+            this.$router.push('/login')
+          }
+        })
       }
     }
   }

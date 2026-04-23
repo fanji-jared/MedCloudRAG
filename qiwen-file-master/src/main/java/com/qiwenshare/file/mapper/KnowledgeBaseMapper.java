@@ -32,7 +32,9 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectByUserId(@Param("userId") String userId);
 
-    @Select("SELECT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, kb.visibility, kb.status, " +
+    @Select("SELECT kb.kb_id as kbId, kb.name, kb.description, kb.owner_id as ownerId, " +
+            "COALESCE(u.realName, u.username) as ownerName, " +
+            "kb.visibility, kb.status, " +
             "(SELECT COUNT(*) FROM kb_file_association kfa WHERE kfa.kb_id = kb.kb_id AND (kfa.enabled = 1 OR kfa.enabled IS NULL)) as fileCount, " +
             "(SELECT COALESCE(SUM(f.file_size), 0) FROM kb_file_association kfa " +
             "JOIN userfile uf ON kfa.user_file_id = uf.user_file_id " +
@@ -41,6 +43,8 @@ public interface KnowledgeBaseMapper extends BaseMapper<KnowledgeBase> {
             "kb.parse_mode as parseMode, kb.embedding_model as embeddingModel, kb.llm_model as llmModel, " +
             "kb.top_k as topK, kb.chunk_size as chunkSize, kb.prompt_template as promptTemplate, " +
             "kb.ragflow_dataset_id as ragflowDatasetId, kb.ragflow_chat_id as ragflowChatId, kb.create_time as createTime, kb.update_time as updateTime " +
-            "FROM knowledge_base kb WHERE kb.visibility = 'public' AND (kb.status IS NULL OR kb.status != 'disabled') ORDER BY kb.update_time DESC")
+            "FROM knowledge_base kb " +
+            "LEFT JOIN user u ON kb.owner_id = u.userId " +
+            "WHERE kb.visibility = 'public' AND (kb.status IS NULL OR kb.status != 'disabled') ORDER BY kb.update_time DESC")
     List<KnowledgeBase> selectPublicKnowledgeBases();
 }

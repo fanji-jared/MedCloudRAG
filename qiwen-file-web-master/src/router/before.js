@@ -12,7 +12,7 @@ const ROLE_HOME_ROUTES = {
 const ROLE_ALLOWED_ROUTES = {
 	[USER_ROLES.ADMIN]: ['Admin', 'File', 'KnowledgeBase', 'Chat', 'UserProfile', 'Onlyoffice', 'ModelConfig'],
 	[USER_ROLES.DOCTOR]: ['File', 'KnowledgeBase', 'Chat', 'UserProfile', 'Onlyoffice', 'ModelConfig'],
-	[USER_ROLES.PATIENT]: ['File', 'Chat', 'UserProfile', 'Onlyoffice']
+	[USER_ROLES.PATIENT]: ['File', 'KnowledgeBase', 'Chat', 'UserProfile', 'Onlyoffice', 'ModelConfig']
 }
 
 function checkRoutePermission(role, routeName) {

@@ -37,7 +37,22 @@
                 :key="kb.id"
                 :label="kb.name"
                 :value="kb.id"
-              ></el-option>
+              >
+                <span>{{ kb.name }}</span>
+                <el-tag
+                  v-if="kb.isAuthorized && kb.permission"
+                  :type="getPermissionTagType(kb.permission)"
+                  size="mini"
+                  effect="plain"
+                  style="margin-left: 8px;"
+                >{{ getPermissionLabel(kb.permission) }}</el-tag>
+                <el-tag
+                  v-else-if="isKbOwner(kb)"
+                  size="mini"
+                  effect="plain"
+                  style="margin-left: 8px;"
+                >所有者</el-tag>
+              </el-option>
             </el-select>
             <el-button
               v-if="canAdjustParams"
@@ -359,7 +374,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['userInfo']),
+    ...mapGetters(['userInfo', 'isAdmin', 'isDoctor']),
     currentMessages() {
       return this.messages[this.currentSessionId] || []
     },
@@ -531,12 +546,28 @@ export default {
         ])
 
         if (kbRes.success || kbRes.code === 0 || kbRes.code === 200) {
-          this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
-            ...kb,
-            id: kb.kbId
-          }))
+          const allKbs = (kbRes.data?.list || kbRes.data || [])
+          const kbArray = Array.isArray(allKbs) ? allKbs : []
+          this.knowledgeBaseList = kbArray
+            .filter(kb => {
+              if (this.isAdmin) return true
+              if (String(kb.ownerId) === String(this.userInfo?.userId)) return true
+              if (kb.isAuthorized && kb.permission) return true
+              return false
+            })
+            .map(kb => ({
+              ...kb,
+              id: kb.kbId,
+              isAuthorized: !!kb.isAuthorized,
+              permission: kb.permission || null
+            }))
           if (this.knowledgeBaseList.length > 0) {
-            this.selectedKB = this.knowledgeBaseList[0].id
+            const queryKbId = this.$route.query.kbId
+            if (queryKbId && this.knowledgeBaseList.some(kb => kb.id === queryKbId)) {
+              this.selectedKB = queryKbId
+            } else {
+              this.selectedKB = this.knowledgeBaseList[0].id
+            }
             this.loadQuickQuestions(this.selectedKB)
           }
         }
@@ -900,6 +931,28 @@ export default {
 
     goToModelConfig() {
       this.$router.push('/model-config')
+    },
+    isKbOwner(kb) {
+      if (!kb) return false
+      return String(kb.ownerId) === String(this.userInfo?.userId)
+    },
+    getPermissionTagType(permission) {
+      const typeMap = {
+        'query_only': 'info',
+        'read': '',
+        'full': 'success',
+        'collaborate': 'warning'
+      }
+      return typeMap[permission] || 'info'
+    },
+    getPermissionLabel(permission) {
+      const labelMap = {
+        'query_only': '仅提问',
+        'read': '可查看',
+        'full': '完整访问',
+        'collaborate': '协作管理'
+      }
+      return labelMap[permission] || '已授权'
     }
   },
   mounted() {

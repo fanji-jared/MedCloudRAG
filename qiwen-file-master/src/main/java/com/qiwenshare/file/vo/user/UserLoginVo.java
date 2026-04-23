@@ -53,5 +53,9 @@ public class UserLoginVo {
     private String department;
     @Schema(description = "所属医院", example = "XX医院")
     private String hospital;
+    @Schema(description = "存储配额(字节)", example = "10737418240")
+    private Long storageQuota;
+    @Schema(description = "已用存储(字节)", example = "1073741824")
+    private Long usedStorage;
 
 }

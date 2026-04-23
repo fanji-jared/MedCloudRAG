@@ -28,15 +28,15 @@
         <el-button type="text" size="mini" @click="clearSelection">取消选择</el-button>
       </div>
       <div class="batch-actions">
-        <el-button size="mini" type="success" icon="el-icon-check" @click="handleBatchEnable">启用</el-button>
-        <el-button size="mini" type="warning" icon="el-icon-close" @click="handleBatchDisable">禁用</el-button>
-        <el-divider direction="vertical"></el-divider>
-        <el-button size="mini" type="primary" icon="el-icon-connection" @click="handleBatchAssociate">关联</el-button>
+        <el-button v-if="selectedKbList.some(kb => canEdit(kb))" size="mini" type="success" icon="el-icon-check" @click="handleBatchEnable">启用</el-button>
+        <el-button v-if="selectedKbList.some(kb => canEdit(kb))" size="mini" type="warning" icon="el-icon-close" @click="handleBatchDisable">禁用</el-button>
+        <el-divider v-if="selectedKbList.some(kb => canManageFiles(kb))" direction="vertical"></el-divider>
+        <el-button v-if="selectedKbList.some(kb => canManageFiles(kb))" size="mini" type="primary" icon="el-icon-connection" @click="handleBatchAssociate">关联</el-button>
         <el-button size="mini" icon="el-icon-chat-dot-round" @click="handleBatchChat">问答</el-button>
-        <el-button size="mini" icon="el-icon-user" @click="handleBatchAuthorize">授权</el-button>
-        <el-divider direction="vertical"></el-divider>
-        <el-button size="mini" icon="el-icon-edit" @click="handleBatchEdit">编辑</el-button>
-        <el-button size="mini" type="danger" icon="el-icon-delete" @click="handleBatchDelete">删除</el-button>
+        <el-button v-if="selectedKbList.some(kb => canAuthorize(kb))" size="mini" icon="el-icon-user" @click="handleBatchAuthorize">授权</el-button>
+        <el-divider v-if="selectedKbList.some(kb => canEdit(kb))" direction="vertical"></el-divider>
+        <el-button v-if="selectedKbList.some(kb => canEdit(kb))" size="mini" icon="el-icon-edit" @click="handleBatchEdit">编辑</el-button>
+        <el-button v-if="selectedKbList.some(kb => isOwner(kb) || isAdmin)" size="mini" type="danger" icon="el-icon-delete" @click="handleBatchDelete">删除</el-button>
       </div>
     </div>
 
@@ -66,7 +66,10 @@
                 </div>
                 <div class="kb-name-info">
                   <span class="kb-name-text">{{ scope.row.name }}</span>
-                  <el-tag v-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain" class="authorized-tag-mini">
+                  <el-tag v-if="isOwner(scope.row)" type="" size="mini" effect="plain" class="authorized-tag-mini">
+                    <i class="el-icon-key"></i> 所有者
+                  </el-tag>
+                  <el-tag v-else-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain" class="authorized-tag-mini">
                     <i class="el-icon-share"></i> {{ getPermissionBadgeName(scope.row.permission) }}
                   </el-tag>
                 </div>
@@ -127,21 +130,38 @@
           </el-table-column>
           <el-table-column label="权限" width="100" align="center">
             <template slot-scope="scope">
-              <el-tag v-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain">
+              <el-tag v-if="isOwner(scope.row)" type="" size="mini" effect="plain">所有者</el-tag>
+              <el-tag v-else-if="scope.row.isAuthorized" :type="getPermissionBadgeType(scope.row.permission)" size="mini" effect="plain">
                 {{ getPermissionBadgeName(scope.row.permission) }}
               </el-tag>
-              <el-tag v-else type="" size="mini" effect="plain">所有者</el-tag>
+              <el-tag v-else-if="scope.row.visibility === 'public'" type="info" size="mini" effect="plain">公开</el-tag>
+              <el-tag v-else type="info" size="mini" effect="plain">-</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="100" align="center">
+          <el-table-column label="操作" width="160" align="center">
             <template slot-scope="scope">
+              <el-button
+                v-if="canQuery(scope.row)"
+                type="text"
+                size="mini"
+                icon="el-icon-chat-dot-round"
+                @click.stop="startChat(scope.row)"
+              >问答</el-button>
               <el-button
                 v-if="canAuthorize(scope.row) && scope.row.visibility !== 'public'"
                 type="text"
                 size="mini"
                 icon="el-icon-user"
                 @click.stop="openAuthorizationManager(scope.row)"
-              >权限管理</el-button>
+              >权限</el-button>
+              <el-button
+                v-if="isOwner(scope.row) || isAdmin"
+                type="text"
+                size="mini"
+                icon="el-icon-delete"
+                class="danger-btn"
+                @click.stop="handleDelete(scope.row)"
+              >删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -167,7 +187,16 @@
                   <h3 class="kb-title">
                     {{ kb.name }}
                     <el-tag
-                      v-if="kb.isAuthorized"
+                      v-if="isOwner(kb)"
+                      size="mini"
+                      effect="plain"
+                      class="authorized-tag"
+                    >
+                      <i class="el-icon-key"></i>
+                      所有者
+                    </el-tag>
+                    <el-tag
+                      v-else-if="kb.isAuthorized"
                       :type="getPermissionBadgeType(kb.permission)"
                       size="mini"
                       effect="plain"
@@ -246,7 +275,7 @@
         <li class="right-menu-item" @click="handleContextMenuCommand('view')">
           <i class="el-icon-view"></i> 查看详情
         </li>
-        <li class="right-menu-item" @click="handleContextMenuCommand('chat')">
+        <li v-if="canQuery(contextMenuKB)" class="right-menu-item" @click="handleContextMenuCommand('chat')">
           <i class="el-icon-chat-dot-round"></i> 智能问答
         </li>
         <template v-if="canEdit(contextMenuKB)">
@@ -257,16 +286,16 @@
           <li class="right-menu-item" @click="handleContextMenuCommand('disable')" v-if="contextMenuKB && contextMenuKB.enabled">
             <i class="el-icon-close"></i> 禁用
           </li>
-          <li class="right-menu-item" @click="handleContextMenuCommand('associate')">
+          <li v-if="canManageFiles(contextMenuKB)" class="right-menu-item" @click="handleContextMenuCommand('associate')">
             <i class="el-icon-connection"></i> 关联文件
           </li>
-          <li class="right-menu-item" @click="handleContextMenuCommand('authorize')" v-if="contextMenuKB && contextMenuKB.visibility !== 'public'">
+          <li v-if="canAuthorize(contextMenuKB) && contextMenuKB && contextMenuKB.visibility !== 'public'" class="right-menu-item" @click="handleContextMenuCommand('authorize')">
             <i class="el-icon-user"></i> 授权管理
           </li>
           <li class="right-menu-item" @click="handleContextMenuCommand('edit')">
             <i class="el-icon-edit"></i> 编辑
           </li>
-          <li class="right-menu-item" style="color: #f56c6c;" @click="handleContextMenuCommand('delete')">
+          <li v-if="isOwner(contextMenuKB) || isAdmin" class="right-menu-item" style="color: #f56c6c;" @click="handleContextMenuCommand('delete')">
             <i class="el-icon-delete"></i> 删除
           </li>
         </template>
@@ -351,7 +380,11 @@
                   <i class="el-icon-view"></i>
                   {{ getVisibilityName(selectedKB.visibility) }}
                 </el-tag>
-                <el-tag v-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
+                <el-tag v-if="isOwner(selectedKB)" type="" size="small" effect="plain">
+                  <i class="el-icon-key"></i>
+                  所有者
+                </el-tag>
+                <el-tag v-else-if="selectedKB.isAuthorized" type="warning" size="small" effect="plain">
                   <i class="el-icon-share"></i>
                   {{ getPermissionBadgeName(selectedKB.permission) }} - 由 {{ selectedKB.authorizerName || '未知' }} 授权
                 </el-tag>
@@ -614,13 +647,14 @@
                 <template slot-scope="scope">
                   <el-button type="text" size="mini" icon="el-icon-view" @click="viewFileDetail(scope.row)">详情</el-button>
                   <el-button 
-                    v-if="canParseFile(scope.row)" 
+                    v-if="canParseFile(scope.row) && canManageFiles(selectedKB)" 
                     type="text" 
                     size="mini" 
                     icon="el-icon-refresh" 
                     @click="parseSingleFile(scope.row)"
                   >解析</el-button>
                   <el-button 
+                    v-if="canManageFiles(selectedKB)"
                     type="text" 
                     size="mini" 
                     icon="el-icon-delete" 
@@ -866,6 +900,30 @@ export default {
     }
   },
   methods: {
+    isOwner(kb) {
+      if (!kb) return false
+      return String(kb.ownerId) === String(this.userInfo?.userId)
+    },
+    getPermissionLevel(kb) {
+      if (!kb) return 'none'
+      if (this.isOwner(kb)) return 'owner'
+      if (this.isAdmin) return 'owner'
+      if (kb.isAuthorized && kb.permission) return kb.permission
+      if (kb.visibility === 'public') return 'query_only'
+      return 'none'
+    },
+    canQuery(kb) {
+      const level = this.getPermissionLevel(kb)
+      return ['owner', 'query_only', 'read', 'full', 'collaborate'].includes(level)
+    },
+    canRead(kb) {
+      const level = this.getPermissionLevel(kb)
+      return ['owner', 'read', 'full', 'collaborate'].includes(level)
+    },
+    canDownload(kb) {
+      const level = this.getPermissionLevel(kb)
+      return ['owner', 'full', 'collaborate'].includes(level)
+    },
     async loadRagConfig() {
       this.ragConfigLoading = true
       try {
@@ -906,14 +964,17 @@ export default {
       try {
         const kbRes = await knowledgeApi.getKbList({ currentPage: 1, pageCount: 100 })
         if (kbRes.success || kbRes.code === 0 || kbRes.code === 200) {
-          this.knowledgeBaseList = (kbRes.data.list || []).map(kb => ({
+          const list = kbRes.data?.list || kbRes.data || []
+          this.knowledgeBaseList = (Array.isArray(list) ? list : []).map(kb => ({
             ...kb,
             id: kb.kbId,
             fileCount: kb.fileCount || 0,
             size: kb.totalSize || 0,
             createdTime: kb.createTime || '',
             owner: kb.ownerName || '未知',
-            enabled: kb.status !== 'disabled'
+            enabled: kb.status !== 'disabled',
+            isAuthorized: !!kb.isAuthorized,
+            permission: kb.permission || null
           }))
         } else {
           this.$message.error(kbRes.message || '获取知识库列表失败')
@@ -926,25 +987,29 @@ export default {
       }
     },
     canEdit(kb) {
+      if (!kb) return false
       if (this.isAdmin) return true
-      if (this.isDoctor && kb.ownerId === this.userInfo?.id) return true
+      if (this.isOwner(kb)) return true
+      if (kb.isAuthorized && kb.permission === 'collaborate') return true
       return false
     },
     canAuthorize(kb) {
+      if (!kb) return false
       if (this.isAdmin) return true
-      if (kb.ownerId === this.userInfo?.id) return true
+      if (this.isOwner(kb)) return true
       return false
     },
     canEditKb(kb) {
       if (!kb) return false
       if (this.isAdmin) return true
-      if (kb.ownerId === this.userInfo?.id) return true
+      if (this.isOwner(kb)) return true
+      if (kb.isAuthorized && kb.permission === 'collaborate') return true
       return false
     },
     canManageFiles(kb) {
       if (!kb) return false
       if (this.isAdmin) return true
-      if (kb.ownerId === this.userInfo?.id) return true
+      if (this.isOwner(kb)) return true
       if (kb.isAuthorized && kb.permission === 'collaborate') return true
       return false
     },
@@ -1160,6 +1225,12 @@ export default {
     },
     goToChat(kb) {
       this.$router.push({ path: '/chat', query: { kbId: kb.id } })
+    },
+    startChat(kb) {
+      this.goToChat(kb)
+    },
+    handleDelete(kb) {
+      this.deleteKB(kb)
     },
     async associateFiles(kb) {
       this.selectedKB = kb

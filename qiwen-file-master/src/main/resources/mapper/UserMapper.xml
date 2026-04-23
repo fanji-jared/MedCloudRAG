@@ -37,4 +37,31 @@
         AND password = #{password}
     </select>
 
+    <select id="selectSaltByUsernameOrTelephone" parameterType="java.lang.String" resultType="java.lang.String">
+        SELECT salt
+        FROM user
+        WHERE telephone = #{input} OR username = #{input}
+        LIMIT 1
+    </select>
+
+    <select id="selectUserByUsernameOrTelephoneAndPassword" parameterType="java.lang.String"
+            resultType="com.qiwenshare.file.domain.user.UserBean">
+        SELECT userId, username, telephone, realName, password, salt, role, imageUrl, available
+        FROM user
+        WHERE (telephone = #{input} OR username = #{input})
+        AND password = #{password}
+        LIMIT 1
+    </select>
+
+    <select id="selectFileStatsByUserId" parameterType="java.lang.String" resultType="java.util.Map">
+        SELECT
+            COUNT(*) as totalFiles,
+            COALESCE(SUM(f.file_size), 0) as totalSize,
+            COUNT(CASE WHEN u.is_dir = 0 THEN 1 END) as fileCount,
+            COUNT(CASE WHEN u.is_dir = 1 THEN 1 END) as dirCount
+        FROM userfile u
+        LEFT JOIN file f ON f.file_id = u.file_id
+        WHERE u.user_id = #{userId} AND u.delete_flag = 0
+    </select>
+
 </mapper>

@@ -28,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -75,21 +77,24 @@ public class UserService extends ServiceImpl<UserMapper, UserBean> implements IU
     @Override
     public RestResult<String> registerUser(UserBean userBean) {
 
-        //判断验证码
         String telephone = userBean.getTelephone();
 
         UserController.verificationCodeMap.remove(telephone);
 
+        if (StringUtils.isEmpty(userBean.getUsername())) {
+            return RestResult.fail().message("用户名不能为空！");
+        }
         if (userDealComp.isUserNameExit(userBean)) {
             return RestResult.fail().message("用户名已存在！");
         }
-        if (!userDealComp.isPhoneFormatRight(userBean.getTelephone())){
-            return RestResult.fail().message("手机号格式不正确！");
+        if (StringUtils.isNotEmpty(telephone)) {
+            if (!userDealComp.isPhoneFormatRight(telephone)){
+                return RestResult.fail().message("手机号格式不正确！");
+            }
+            if (userDealComp.isPhoneExit(userBean)) {
+                return RestResult.fail().message("手机号已存在！");
+            }
         }
-        if (userDealComp.isPhoneExit(userBean)) {
-            return RestResult.fail().message("手机号已存在！");
-        }
-
 
         String salt = PasswordUtil.getSaltValue();
         String newPassword = HashUtils.hashHex("MD5", userBean.getPassword(), salt, 1024);
@@ -143,12 +148,37 @@ public class UserService extends ServiceImpl<UserMapper, UserBean> implements IU
 
     @Override
     public String getSaltByTelephone(String telephone) {
-
         return userMapper.selectSaltByTelephone(telephone);
     }
+
     @Override
     public UserBean selectUserByTelephoneAndPassword(String username, String password) {
         return userMapper.selectUserByTelephoneAndPassword(username, password);
+    }
+
+    @Override
+    public String getSaltByUsernameOrTelephone(String input) {
+        return userMapper.selectSaltByUsernameOrTelephone(input);
+    }
+
+    @Override
+    public UserBean selectUserByUsernameOrTelephoneAndPassword(String input, String password) {
+        return userMapper.selectUserByUsernameOrTelephoneAndPassword(input, password);
+    }
+
+    @Override
+    public Map<String, Object> getUserFileStats(String userId) {
+        List<Map<String, Object>> stats = userMapper.selectFileStatsByUserId(userId);
+        Map<String, Object> result = new HashMap<>();
+        if (stats != null && !stats.isEmpty()) {
+            result = stats.get(0);
+        } else {
+            result.put("totalFiles", 0);
+            result.put("totalSize", 0);
+            result.put("fileCount", 0);
+            result.put("dirCount", 0);
+        }
+        return result;
     }
 
 }

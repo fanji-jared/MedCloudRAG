@@ -18,10 +18,6 @@
             <i class="el-icon-folder"></i>
             <span slot="title">文件管理</span>
           </el-menu-item>
-          <el-menu-item index="/knowledge-base">
-            <i class="el-icon-reading"></i>
-            <span slot="title">知识库管理</span>
-          </el-menu-item>
           <el-menu-item index="/chat">
             <i class="el-icon-chat-dot-round"></i>
             <span slot="title">智能问答</span>

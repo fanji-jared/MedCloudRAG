@@ -20,6 +20,10 @@ export const exportLogs = (p) => get('/admin/logs/export', p)
 export const createBackup = () => post('/admin/backup')
 export const getBackupList = () => get('/admin/backup/list')
 export const downloadBackup = (filename) => `/api/admin/backup/download/${filename}`
+export const getUpgradeRequests = (p) => get('/admin/upgrade-requests', p)
+export const approveUpgradeRequest = (id) => put(`/admin/upgrade-request/${id}/approve`)
+export const rejectUpgradeRequest = (id, p) => put(`/admin/upgrade-request/${id}/reject`, p)
+export const toggleRegistration = (p) => put('/admin/config/registration', p)
 
 export default {
   getUserList,
@@ -41,5 +45,9 @@ export default {
   exportLogs,
   createBackup,
   getBackupList,
-  downloadBackup
+  downloadBackup,
+  getUpgradeRequests,
+  approveUpgradeRequest,
+  rejectUpgradeRequest,
+  toggleRegistration
 }

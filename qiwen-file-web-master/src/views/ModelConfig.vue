@@ -2,7 +2,7 @@
   <div class="model-config">
     <div class="config-header">
       <h2>模型配置</h2>
-      <p>配置大语言模型和嵌入模型，用于智能问答和文档处理</p>
+      <p>配置智能问答使用的LLM模型和对话参数，设置后对所有对话生效</p>
     </div>
 
     <el-alert
@@ -13,105 +13,113 @@
       style="margin-bottom: 20px;"
     >
       <template slot="default">
-        注意：此页面配置的是系统级全局默认参数。各知识库可在知识库管理中设置独立的对话参数，
-        知识库配置优先级高于此处设置。用户个人配置优先级最高。
+        此页面配置的是用户个人默认参数，优先级高于系统默认和知识库配置。各知识库可在知识库管理中设置独立的对话参数。
       </template>
     </el-alert>
 
     <el-tabs v-model="activeTab" class="config-tabs">
-      <el-tab-pane label="LLM 模型配置" name="llm">
+      <el-tab-pane label="模型与提示词" name="model">
         <div class="config-section">
           <el-form :model="llmConfig" label-width="120px">
-            <el-form-item label="模型提供商">
-              <el-select v-model="llmConfig.provider" @change="handleProviderChange">
-                <el-option
-                  v-for="provider in llmProviders"
-                  :key="provider.value"
-                  :label="provider.label"
-                  :value="provider.value"
-                >
-                  <span>{{ provider.label }}</span>
-                  <span style="float: right; color: #8492a6; font-size: 12px">
-                    {{ provider.models.length }} 个模型
-                  </span>
-                </el-option>
-              </el-select>
-            </el-form-item>
-            
-            <el-form-item label="模型选择">
-              <el-select v-model="llmConfig.model">
-                <el-option
-                  v-for="model in currentModels"
-                  :key="model"
-                  :label="model"
-                  :value="model"
-                ></el-option>
-              </el-select>
-            </el-form-item>
-            
-            <el-form-item label="API Key">
-              <el-input
-                v-model="llmConfig.apiKey"
-                type="password"
-                show-password
-                placeholder="请输入 API Key"
-              ></el-input>
-            </el-form-item>
-            
-            <el-form-item label="API Base URL">
-              <el-input
-                v-model="llmConfig.baseUrl"
-                placeholder="可选，自定义 API 地址"
-              ></el-input>
-            </el-form-item>
-            
-            <el-divider content-position="left">模型参数</el-divider>
-            
-            <el-form-item label="Temperature">
-              <el-slider
-                v-model="llmConfig.temperature"
-                :min="0"
-                :max="2"
-                :step="0.1"
-                show-input
-              ></el-slider>
-              <div class="param-hint">控制输出的随机性，值越高输出越随机</div>
-            </el-form-item>
-            
-            <el-form-item label="Top-K">
-              <el-input-number
-                v-model="llmConfig.topK"
-                :min="1"
-                :max="100"
-              ></el-input-number>
-              <div class="param-hint">限制每步考虑的词汇数量</div>
-            </el-form-item>
-            
-            <el-form-item label="Top-P">
-              <el-slider
-                v-model="llmConfig.topP"
-                :min="0"
-                :max="1"
-                :step="0.05"
-                show-input
-              ></el-slider>
-              <div class="param-hint">核采样参数，控制输出多样性</div>
-            </el-form-item>
-            
-            <el-form-item label="最大 Token">
-              <el-input-number
-                v-model="llmConfig.maxTokens"
-                :min="100"
-                :max="32000"
-                :step="100"
-              ></el-input-number>
-            </el-form-item>
-            
+            <div class="form-section">
+              <div class="section-title">
+                <i class="el-icon-magic-stick"></i>
+                LLM 模型
+              </div>
+              <el-form-item label="模型提供商">
+                <el-select v-model="llmConfig.provider" @change="handleProviderChange" style="width: 100%">
+                  <el-option
+                    v-for="provider in llmProviders"
+                    :key="provider.value"
+                    :label="provider.label"
+                    :value="provider.value"
+                  >
+                    <span>{{ provider.label }}</span>
+                    <span style="float: right; color: #8492a6; font-size: 12px">
+                      {{ provider.models.length }} 个模型
+                    </span>
+                  </el-option>
+                </el-select>
+              </el-form-item>
+
+              <el-form-item label="模型选择">
+                <el-select v-model="llmConfig.model" style="width: 100%">
+                  <el-option
+                    v-for="model in currentModels"
+                    :key="model"
+                    :label="model"
+                    :value="model"
+                  ></el-option>
+                </el-select>
+              </el-form-item>
+
+              <el-form-item label="API Key">
+                <el-input
+                  v-model="llmConfig.apiKey"
+                  type="password"
+                  show-password
+                  placeholder="请输入 API Key"
+                ></el-input>
+              </el-form-item>
+
+              <el-form-item label="API Base URL">
+                <el-input
+                  v-model="llmConfig.baseUrl"
+                  placeholder="可选，自定义 API 地址"
+                ></el-input>
+              </el-form-item>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">
+                <i class="el-icon-chat-line-round"></i>
+                提示词配置
+              </div>
+              <el-form-item label="提示词模板">
+                <el-input
+                  v-model="promptConfig.systemPrompt"
+                  type="textarea"
+                  :rows="4"
+                  placeholder="设置 AI 助手的角色和行为，需包含 {knowledge} 变量"
+                ></el-input>
+                <div class="param-hint">自定义系统提示词，定义 AI 助手的角色、专业领域和回答风格</div>
+              </el-form-item>
+
+              <el-form-item label="助理描述">
+                <el-input v-model="promptConfig.description" placeholder="可选，AI助理的描述信息"></el-input>
+                <div class="param-hint">AI助理的描述信息，用于标识助理的用途</div>
+              </el-form-item>
+
+              <el-form-item label="开场白">
+                <el-input v-model="promptConfig.opener" placeholder="可选，用户开始对话时的欢迎语"></el-input>
+                <div class="param-hint">用户开始对话时AI自动发送的欢迎语</div>
+              </el-form-item>
+
+              <el-form-item label="空回复">
+                <el-input v-model="promptConfig.emptyResponse" placeholder="可选，知识库中未找到相关内容时的回复"></el-input>
+                <div class="param-hint">当知识库中未找到相关内容时的回复</div>
+              </el-form-item>
+
+              <el-form-item label="医疗领域提示">
+                <el-switch v-model="promptConfig.enableMedicalPrompt"></el-switch>
+                <div class="param-hint">启用后将自动添加医疗领域的专业提示</div>
+              </el-form-item>
+
+              <el-form-item v-if="promptConfig.enableMedicalPrompt" label="医疗提示词">
+                <el-input
+                  v-model="promptConfig.medicalPrompt"
+                  type="textarea"
+                  :rows="3"
+                  placeholder="医疗领域专业提示"
+                ></el-input>
+              </el-form-item>
+            </div>
+
             <el-form-item>
               <el-button type="primary" @click="testLLMConnection" :loading="testing">
                 测试连接
               </el-button>
-              <el-button @click="saveLLMConfig">保存配置</el-button>
+              <el-button type="success" @click="saveModelConfig">保存配置</el-button>
             </el-form-item>
             <el-form-item v-if="testResult">
               <el-alert
@@ -132,121 +140,135 @@
           </el-form>
         </div>
       </el-tab-pane>
-      
-      <el-tab-pane label="嵌入模型配置" name="embedding">
+
+      <el-tab-pane label="检索配置" name="retrieval">
         <div class="config-section">
-          <el-form :model="embeddingConfig" label-width="120px">
-            <el-form-item label="嵌入模型">
-              <el-select v-model="embeddingConfig.model">
-                <el-option
-                  v-for="model in embeddingModels"
-                  :key="model.value"
-                  :label="model.label"
-                  :value="model.value"
-                >
-                  <span>{{ model.label }}</span>
-                  <span style="float: right; color: #8492a6; font-size: 12px">
-                    {{ model.dimension }} 维
-                  </span>
-                </el-option>
-              </el-select>
-            </el-form-item>
-            
-            <el-form-item label="API Key">
-              <el-input
-                v-model="embeddingConfig.apiKey"
-                type="password"
-                show-password
-                placeholder="请输入 API Key"
-              ></el-input>
-            </el-form-item>
-            
-            <el-divider content-position="left">分块参数</el-divider>
-            
-            <el-form-item label="Chunk Size">
-              <el-input-number
-                v-model="embeddingConfig.chunkSize"
-                :min="128"
-                :max="2048"
-                :step="64"
-              ></el-input-number>
-              <div class="param-hint">每个文本块的最大 Token 数</div>
-            </el-form-item>
-            
-            <el-form-item label="Chunk Overlap">
-              <el-input-number
-                v-model="embeddingConfig.chunkOverlap"
-                :min="0"
-                :max="512"
-                :step="16"
-              ></el-input-number>
-              <div class="param-hint">相邻文本块之间的重叠 Token 数</div>
-            </el-form-item>
-            
-            <el-form-item label="分隔符">
-              <el-select v-model="embeddingConfig.separator" style="width: 200px">
-                <el-option label="双换行符 (\\n\\n)" value="\n\n"></el-option>
-                <el-option label="单换行符 (\\n)" value="\n"></el-option>
-                <el-option label="句号 (。)" value="。"></el-option>
-                <el-option label="段落" value="\n\n\n"></el-option>
-              </el-select>
-            </el-form-item>
-            
+          <el-form :model="retrievalConfig" label-width="140px">
+            <div class="form-section">
+              <div class="section-title">
+                <i class="el-icon-search"></i>
+                检索参数
+              </div>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="检索数量 Top N">
+                    <el-input-number v-model="retrievalConfig.topN" :min="1" :max="20" style="width: 100%"></el-input-number>
+                    <div class="param-hint">检索返回的结果数量</div>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="检索参数 Top K">
+                    <el-input-number v-model="retrievalConfig.topK" :min="1" :max="2048" style="width: 100%"></el-input-number>
+                    <div class="param-hint">检索时的搜索范围参数</div>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="相似度阈值">
+                    <el-slider v-model="retrievalConfig.similarityThreshold" :min="0" :max="1" :step="0.05" show-input></el-slider>
+                    <div class="param-hint">低于此阈值的结果将被过滤</div>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="向量相似度权重">
+                    <el-slider v-model="retrievalConfig.vectorSimilarityWeight" :min="0" :max="1" :step="0.05" show-input></el-slider>
+                    <div class="param-hint">向量检索与关键词检索的权重比例</div>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </div>
+
             <el-form-item>
-              <el-button type="primary" @click="testEmbeddingConnection" :loading="testingEmbedding">
-                测试连接
-              </el-button>
-              <el-button @click="saveEmbeddingConfig">保存配置</el-button>
-            </el-form-item>
-            <el-form-item v-if="embeddingTestResult">
-              <el-alert
-                :title="embeddingTestResult.success ? '连接成功' : '连接失败'"
-                :type="embeddingTestResult.success ? 'success' : 'error'"
-                :description="embeddingTestResult.message"
-                show-icon
-                :closable="false"
-              >
-                <template v-if="embeddingTestResult.success">
-                  <div class="test-result-detail">
-                    <span>响应时间: {{ embeddingTestResult.responseTime }}ms</span>
-                  </div>
-                </template>
-              </el-alert>
+              <el-button type="primary" @click="saveRetrievalConfig">保存配置</el-button>
+              <el-button @click="resetRetrievalConfig">重置默认</el-button>
             </el-form-item>
           </el-form>
         </div>
       </el-tab-pane>
-      
-      <el-tab-pane label="系统提示词" name="prompt">
+
+      <el-tab-pane label="生成配置" name="generation">
         <div class="config-section">
-          <el-form :model="promptConfig" label-width="120px">
-            <el-form-item label="系统提示词">
-              <el-input
-                v-model="promptConfig.systemPrompt"
-                type="textarea"
-                :rows="6"
-                placeholder="设置 AI 助手的角色和行为"
-              ></el-input>
-              <div class="param-hint">定义 AI 助手的角色、专业领域和回答风格</div>
-            </el-form-item>
-            
-            <el-form-item label="医疗领域提示">
-              <el-switch v-model="promptConfig.enableMedicalPrompt"></el-switch>
-              <div class="param-hint">启用后将自动添加医疗领域的专业提示</div>
-            </el-form-item>
-            
-            <el-form-item v-if="promptConfig.enableMedicalPrompt">
-              <el-input
-                v-model="promptConfig.medicalPrompt"
-                type="textarea"
-                :rows="4"
-                placeholder="医疗领域专业提示"
-              ></el-input>
-            </el-form-item>
-            
+          <el-form :model="generationConfig" label-width="120px">
+            <div class="form-section">
+              <div class="section-title">
+                <i class="el-icon-odometer"></i>
+                生成参数
+              </div>
+              <el-form-item label="Temperature">
+                <el-slider
+                  v-model="generationConfig.temperature"
+                  :min="0"
+                  :max="2"
+                  :step="0.1"
+                  show-input
+                ></el-slider>
+                <div class="param-hint">控制输出随机性，值越高越随机</div>
+              </el-form-item>
+
+              <el-form-item label="Top P">
+                <el-slider
+                  v-model="generationConfig.topP"
+                  :min="0"
+                  :max="1"
+                  :step="0.05"
+                  show-input
+                ></el-slider>
+                <div class="param-hint">核采样参数，控制输出多样性</div>
+              </el-form-item>
+
+              <el-form-item label="Top K">
+                <el-input-number
+                  v-model="generationConfig.topK"
+                  :min="1"
+                  :max="100"
+                ></el-input-number>
+                <div class="param-hint">限制每步考虑的词汇数量</div>
+              </el-form-item>
+
+              <el-form-item label="最大 Token 数">
+                <el-input-number
+                  v-model="generationConfig.maxTokens"
+                  :min="100"
+                  :max="32000"
+                  :step="100"
+                ></el-input-number>
+                <div class="param-hint">限制单次回答的最大Token数</div>
+              </el-form-item>
+            </div>
+
             <el-form-item>
-              <el-button type="primary" @click="savePromptConfig">保存配置</el-button>
-              <el-button @click="resetPromptConfig">重置默认</el-button>
+              <el-button type="primary" @click="saveGenerationConfig">保存配置</el-button>
+              <el-button @click="resetGenerationConfig">重置默认</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="快速问题" name="quickQuestion">
+        <div class="config-section">
+          <el-form :model="quickQuestionConfig" label-width="120px">
+            <div class="form-section">
+              <div class="section-title">
+                <i class="el-icon-chat-line-round"></i>
+                快速问题设置
+              </div>
+              <div class="param-hint" style="margin-bottom: 16px">手动添加快速问题，用户在对话时可快速选择预设问题</div>
+              <el-form-item v-for="(q, index) in quickQuestionConfig.questions" :key="index" :label="'问题' + (index + 1)">
+                <div style="display: flex; gap: 8px;">
+                  <el-input v-model="quickQuestionConfig.questions[index]" placeholder="请输入快速问题" style="flex: 1" />
+                  <el-button type="danger" icon="el-icon-delete" circle size="mini" @click="removeQuickQuestion(index)" :disabled="quickQuestionConfig.questions.length <= 1"></el-button>
+                </div>
+              </el-form-item>
+              <el-form-item>
+                <el-button type="primary" plain size="small" icon="el-icon-plus" @click="addQuickQuestion" :disabled="quickQuestionConfig.questions.length >= 5">添加问题</el-button>
+                <span class="param-hint" style="margin-left: 8px">最多5个问题</span>
+              </el-form-item>
+            </div>
+
+            <el-form-item>
+              <el-button type="primary" @click="saveQuickQuestionConfig">保存配置</el-button>
             </el-form-item>
           </el-form>
         </div>
@@ -258,42 +280,44 @@
 <script>
 import modelApi from '@/request/model'
 import systemConfigApi from '@/request/systemConfig'
-import { llmProviders as defaultLlmProviders, embeddingModels as defaultEmbeddingModels } from '@/data/ragConfig'
+import { llmProviders as defaultLlmProviders } from '@/data/ragConfig'
 
 export default {
   name: 'ModelConfig',
   data() {
     return {
-      activeTab: 'llm',
+      activeTab: 'model',
       testing: false,
-      testingEmbedding: false,
       llmProviders: defaultLlmProviders,
-      embeddingModels: defaultEmbeddingModels,
       testResult: null,
-      embeddingTestResult: null,
       llmConfig: {
         provider: 'openai',
         model: 'gpt-3.5-turbo',
         apiKey: '',
-        baseUrl: '',
-        temperature: 0.7,
-        topK: 10,
-        topP: 0.9,
-        maxTokens: 2048
-      },
-      embeddingConfig: {
-        provider: 'openai',
-        model: 'text-embedding-ada-002',
-        apiKey: '',
-        baseUrl: '',
-        chunkSize: 512,
-        chunkOverlap: 50,
-        separator: '\n\n'
+        baseUrl: ''
       },
       promptConfig: {
         systemPrompt: '你是一个专业的医疗助手，基于提供的医学知识库回答用户问题。',
+        description: '',
+        opener: '',
+        emptyResponse: '',
         enableMedicalPrompt: true,
         medicalPrompt: '请注意：你的回答应该基于循证医学，如果不确定，请建议用户咨询专业医生。'
+      },
+      retrievalConfig: {
+        topN: 6,
+        topK: 5,
+        similarityThreshold: 0.1,
+        vectorSimilarityWeight: 0.3
+      },
+      generationConfig: {
+        temperature: 0.7,
+        topP: 0.9,
+        topK: 10,
+        maxTokens: 2048
+      },
+      quickQuestionConfig: {
+        questions: ['']
       }
     }
   },
@@ -316,19 +340,13 @@ export default {
             this.llmConfig = {
               ...this.llmConfig,
               provider: res.data.llm.provider || 'openai',
-              model: res.data.llm.model || 'gpt-3.5-turbo',
-              temperature: res.data.llm.temperature || 0.7,
-              topK: res.data.llm.topK || 10,
-              topP: res.data.llm.topP || 0.9,
-              maxTokens: res.data.llm.maxTokens || 2048
+              model: res.data.llm.model || 'gpt-3.5-turbo'
             }
-          }
-          if (res.data.embedding) {
-            this.embeddingConfig = {
-              ...this.embeddingConfig,
-              model: res.data.embedding.model || 'text-embedding-ada-002',
-              chunkSize: res.data.embedding.chunkSize || 512,
-              chunkOverlap: res.data.embedding.chunkOverlap || 50
+            this.generationConfig = {
+              temperature: res.data.llm.temperature || 0.7,
+              topP: res.data.llm.topP || 0.9,
+              topK: res.data.llm.topK || 10,
+              maxTokens: res.data.llm.maxTokens || 2048
             }
           }
         }
@@ -340,19 +358,38 @@ export default {
         if ((configRes.success || configRes.code === 0 || configRes.code === 200) && configRes.data) {
           const data = configRes.data
           if (data.default_llm_model) this.llmConfig.model = data.default_llm_model
-          if (data.default_temperature !== undefined) this.llmConfig.temperature = parseFloat(data.default_temperature)
-          if (data.default_top_p !== undefined) this.llmConfig.topP = parseFloat(data.default_top_p)
-          if (data.default_max_tokens !== undefined) this.llmConfig.maxTokens = parseInt(data.default_max_tokens)
-          if (data.default_top_k !== undefined) this.llmConfig.topK = parseInt(data.default_top_k)
-          if (data.default_embedding_model) this.embeddingConfig.model = data.default_embedding_model
-          if (data.default_chunk_size !== undefined) this.embeddingConfig.chunkSize = parseInt(data.default_chunk_size)
+          if (data.default_temperature !== undefined) this.generationConfig.temperature = parseFloat(data.default_temperature)
+          if (data.default_top_p !== undefined) this.generationConfig.topP = parseFloat(data.default_top_p)
+          if (data.default_max_tokens !== undefined) this.generationConfig.maxTokens = parseInt(data.default_max_tokens)
+          if (data.default_top_k !== undefined) this.generationConfig.topK = parseInt(data.default_top_k)
           if (data.default_prompt_template) this.promptConfig.systemPrompt = data.default_prompt_template
         }
       } catch (e) {
         console.error('加载系统配置失败:', e)
       }
+      try {
+        const userConfigRes = await this.$http.get('/api/chat/user-config')
+        if ((userConfigRes.data?.success || userConfigRes.data?.code === 0 || userConfigRes.data?.code === 200) && userConfigRes.data?.data) {
+          const userConfigs = userConfigRes.data.data.userConfigs || {}
+          if (userConfigs.llm_model) this.llmConfig.model = userConfigs.llm_model
+          if (userConfigs.temperature !== undefined) this.generationConfig.temperature = parseFloat(userConfigs.temperature)
+          if (userConfigs.top_p !== undefined) this.generationConfig.topP = parseFloat(userConfigs.top_p)
+          if (userConfigs.top_k !== undefined) this.generationConfig.topK = parseInt(userConfigs.top_k)
+          if (userConfigs.max_tokens !== undefined) this.generationConfig.maxTokens = parseInt(userConfigs.max_tokens)
+          if (userConfigs.prompt_template) this.promptConfig.systemPrompt = userConfigs.prompt_template
+          if (userConfigs.top_n !== undefined) this.retrievalConfig.topN = parseInt(userConfigs.top_n)
+          if (userConfigs.retrieval_top_k !== undefined) this.retrievalConfig.topK = parseInt(userConfigs.retrieval_top_k)
+          if (userConfigs.similarity_threshold !== undefined) this.retrievalConfig.similarityThreshold = parseFloat(userConfigs.similarity_threshold)
+          if (userConfigs.vector_similarity_weight !== undefined) this.retrievalConfig.vectorSimilarityWeight = parseFloat(userConfigs.vector_similarity_weight)
+          if (userConfigs.description) this.promptConfig.description = userConfigs.description
+          if (userConfigs.opener) this.promptConfig.opener = userConfigs.opener
+          if (userConfigs.empty_response) this.promptConfig.emptyResponse = userConfigs.empty_response
+        }
+      } catch (e) {
+        console.error('加载用户配置失败:', e)
+      }
     },
-    
+
     handleProviderChange() {
       const provider = this.llmProviders.find(p => p.value === this.llmConfig.provider)
       if (provider && provider.models.length > 0) {
@@ -360,7 +397,7 @@ export default {
       }
       this.testResult = null
     },
-    
+
     async testLLMConnection() {
       if (this.llmConfig.provider === 'ollama' && !this.llmConfig.baseUrl) {
         this.$message.warning('请先输入 Ollama API 地址')
@@ -370,7 +407,7 @@ export default {
         this.$message.warning('请先输入 API Key')
         return
       }
-      
+
       this.testing = true
       this.testResult = null
       try {
@@ -396,61 +433,30 @@ export default {
         this.testing = false
       }
     },
-    
-    async testEmbeddingConnection() {
-      if (!this.embeddingConfig.apiKey) {
-        this.$message.warning('请先输入 API Key')
-        return
-      }
-      
-      this.testingEmbedding = true
-      this.embeddingTestResult = null
-      try {
-        const res = await modelApi.testModelConnection({
-          provider: this.embeddingConfig.provider || 'openai',
-          modelName: this.embeddingConfig.model,
-          apiUrl: this.embeddingConfig.baseUrl,
-          apiKey: this.embeddingConfig.apiKey
-        })
-        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
-          this.embeddingTestResult = res.data
-          if (res.data.success) {
-            this.$message.success(`连接测试成功！响应时间: ${res.data.responseTime}ms`)
-          } else {
-            this.$message.error(res.data.message || '连接测试失败')
-          }
-        } else {
-          this.$message.error(res.message || '连接测试失败')
-        }
-      } catch (error) {
-        this.$message.error('连接测试失败：' + error.message)
-      } finally {
-        this.testingEmbedding = false
-      }
-    },
-    
-    async saveLLMConfig() {
+
+    async saveModelConfig() {
       try {
         const res = await modelApi.saveLlmConfig({
           provider: this.llmConfig.provider,
           model: this.llmConfig.model,
           apiKey: this.llmConfig.apiKey,
           apiUrl: this.llmConfig.baseUrl,
-          temperature: this.llmConfig.temperature,
-          topK: this.llmConfig.topK,
-          topP: this.llmConfig.topP,
-          maxTokens: this.llmConfig.maxTokens
+          temperature: this.generationConfig.temperature,
+          topK: this.generationConfig.topK,
+          topP: this.generationConfig.topP,
+          maxTokens: this.generationConfig.maxTokens
         })
         if (res.success || res.code === 0 || res.code === 200) {
-          await this.saveConfigsToBackend([
-            { key: 'default_llm_model', value: this.llmConfig.model, desc: '默认LLM模型' },
-            { key: 'default_temperature', value: String(this.llmConfig.temperature), desc: '默认温度参数' },
-            { key: 'default_top_p', value: String(this.llmConfig.topP), desc: '默认Top-P参数' },
-            { key: 'default_max_tokens', value: String(this.llmConfig.maxTokens), desc: '默认最大Token数' },
-            { key: 'default_top_k', value: String(this.llmConfig.topK), desc: '默认Top-K参数' }
-          ])
-          this.$message.success('LLM 配置已保存')
-          this.$emit('config-saved', { type: 'llm', config: this.llmConfig })
+          const userConfigMap = {
+            llm_model: this.llmConfig.model,
+            prompt_template: this.promptConfig.systemPrompt,
+            description: this.promptConfig.description,
+            opener: this.promptConfig.opener,
+            empty_response: this.promptConfig.emptyResponse
+          }
+          await this.saveUserConfigs(userConfigMap)
+          this.$message.success('模型与提示词配置已保存')
+          this.$emit('config-saved', { type: 'model' })
         } else {
           this.$message.error(res.message || '保存失败')
         }
@@ -458,44 +464,100 @@ export default {
         this.$message.error('保存配置失败')
       }
     },
-    
-    async saveEmbeddingConfig() {
+
+    async saveRetrievalConfig() {
       try {
-        const res = await modelApi.saveEmbeddingConfig({
-          provider: this.embeddingConfig.provider || 'openai',
-          model: this.embeddingConfig.model,
-          apiKey: this.embeddingConfig.apiKey,
-          apiUrl: this.embeddingConfig.baseUrl,
-          chunkSize: this.embeddingConfig.chunkSize,
-          chunkOverlap: this.embeddingConfig.chunkOverlap
-        })
-        if (res.success || res.code === 0 || res.code === 200) {
-          await this.saveConfigsToBackend([
-            { key: 'default_embedding_model', value: this.embeddingConfig.model, desc: '默认嵌入模型' },
-            { key: 'default_chunk_size', value: String(this.embeddingConfig.chunkSize), desc: '默认分块大小' }
-          ])
-          this.$message.success('嵌入模型配置已保存')
-          this.$emit('config-saved', { type: 'embedding', config: this.embeddingConfig })
-        } else {
-          this.$message.error(res.message || '保存失败')
+        const userConfigMap = {
+          top_n: String(this.retrievalConfig.topN),
+          retrieval_top_k: String(this.retrievalConfig.topK),
+          similarity_threshold: String(this.retrievalConfig.similarityThreshold),
+          vector_similarity_weight: String(this.retrievalConfig.vectorSimilarityWeight)
         }
+        await this.saveUserConfigs(userConfigMap)
+        this.$message.success('检索配置已保存')
+        this.$emit('config-saved', { type: 'retrieval' })
       } catch (e) {
-        this.$message.error('保存配置失败')
+        this.$message.error('保存检索配置失败')
       }
     },
-    
-    async savePromptConfig() {
+
+    resetRetrievalConfig() {
+      this.retrievalConfig = {
+        topN: 6,
+        topK: 5,
+        similarityThreshold: 0.1,
+        vectorSimilarityWeight: 0.3
+      }
+      this.$message.success('已重置为默认配置')
+    },
+
+    async saveGenerationConfig() {
       try {
+        const userConfigMap = {
+          temperature: String(this.generationConfig.temperature),
+          top_p: String(this.generationConfig.topP),
+          top_k: String(this.generationConfig.topK),
+          max_tokens: String(this.generationConfig.maxTokens)
+        }
+        await this.saveUserConfigs(userConfigMap)
         await this.saveConfigsToBackend([
-          { key: 'default_prompt_template', value: this.promptConfig.systemPrompt, desc: '默认系统提示词模板' }
+          { key: 'default_temperature', value: String(this.generationConfig.temperature), desc: '默认温度参数' },
+          { key: 'default_top_p', value: String(this.generationConfig.topP), desc: '默认Top-P参数' },
+          { key: 'default_max_tokens', value: String(this.generationConfig.maxTokens), desc: '默认最大Token数' },
+          { key: 'default_top_k', value: String(this.generationConfig.topK), desc: '默认Top-K参数' }
         ])
-        this.$message.success('提示词配置已保存')
-        this.$emit('config-saved', { type: 'prompt', config: this.promptConfig })
+        this.$message.success('生成配置已保存')
+        this.$emit('config-saved', { type: 'generation' })
       } catch (e) {
-        this.$message.error('保存提示词配置失败')
+        this.$message.error('保存生成配置失败')
       }
     },
-    
+
+    resetGenerationConfig() {
+      this.generationConfig = {
+        temperature: 0.7,
+        topP: 0.9,
+        topK: 10,
+        maxTokens: 2048
+      }
+      this.$message.success('已重置为默认配置')
+    },
+
+    addQuickQuestion() {
+      if (this.quickQuestionConfig.questions.length < 5) {
+        this.quickQuestionConfig.questions.push('')
+      }
+    },
+
+    removeQuickQuestion(index) {
+      if (this.quickQuestionConfig.questions.length > 1) {
+        this.quickQuestionConfig.questions.splice(index, 1)
+      }
+    },
+
+    async saveQuickQuestionConfig() {
+      try {
+        const userConfigMap = {
+          quick_question_mode: 'manual',
+          quick_questions: JSON.stringify(this.quickQuestionConfig.questions.filter(q => q.trim()))
+        }
+        await this.saveUserConfigs(userConfigMap)
+        this.$message.success('快速问题配置已保存')
+        this.$emit('config-saved', { type: 'quickQuestion' })
+      } catch (e) {
+        this.$message.error('保存快速问题配置失败')
+      }
+    },
+
+    async saveUserConfigs(configMap) {
+      try {
+        await this.$http.put('/api/chat/user-config', configMap)
+      } catch (e) {
+        console.error('保存用户配置失败:', e)
+        throw e
+      }
+    },
+
     async saveConfigsToBackend(configs) {
       const promises = configs.map(({ key, value, desc }) =>
         systemConfigApi.saveSystemConfig({
@@ -520,37 +582,10 @@ export default {
               icon: item.provider
             }))
           }
-          if (res.data.embedding && res.data.embedding.length > 0) {
-            const dynamicEmbeddingModels = []
-            res.data.embedding.forEach(item => {
-              if (item.models && item.models.length > 0) {
-                item.models.forEach(modelName => {
-                  dynamicEmbeddingModels.push({
-                    value: modelName,
-                    label: `${item.label || item.provider} - ${modelName}`,
-                    provider: item.provider,
-                    dimension: 0
-                  })
-                })
-              }
-            })
-            if (dynamicEmbeddingModels.length > 0) {
-              this.embeddingModels = dynamicEmbeddingModels
-            }
-          }
         }
       } catch (e) {
         console.error('加载可用模型列表失败:', e)
       }
-    },
-
-    resetPromptConfig() {
-      this.promptConfig = {
-        systemPrompt: '你是一个专业的医疗助手，基于提供的医学知识库回答用户问题。',
-        enableMedicalPrompt: true,
-        medicalPrompt: '请注意：你的回答应该基于循证医学，如果不确定，请建议用户咨询专业医生。'
-      }
-      this.$message.success('已重置为默认配置')
     }
   }
 }
@@ -561,32 +596,53 @@ export default {
   padding: 24px;
   background-color: #fff;
   border-radius: 8px;
-  
+
   .config-header {
     margin-bottom: 24px;
-    
+
     h2 {
       margin: 0 0 8px;
       font-size: 20px;
       color: #303133;
     }
-    
+
     p {
       margin: 0;
       color: #909399;
       font-size: 14px;
     }
   }
-  
+
   .config-tabs {
     ::v-deep .el-tabs__content {
       padding: 20px 0;
     }
   }
-  
+
   .config-section {
-    max-width: 600px;
-    
+    max-width: 700px;
+
+    .form-section {
+      margin-bottom: 24px;
+      padding: 20px;
+      background: #f9fafb;
+      border-radius: 8px;
+
+      .section-title {
+        font-size: 15px;
+        font-weight: 500;
+        color: #303133;
+        margin-bottom: 20px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #e4e7ed;
+
+        i {
+          margin-right: 8px;
+          color: #409eff;
+        }
+      }
+    }
+
     .param-hint {
       font-size: 12px;
       color: #909399;
