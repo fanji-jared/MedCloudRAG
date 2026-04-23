@@ -948,7 +948,7 @@ export default {
     getPermissionLabel(permission) {
       const labelMap = {
         'query_only': '仅提问',
-        'read': '可查看',
+        'read': '标准访问',
         'full': '完整访问',
         'collaborate': '协作管理'
       }

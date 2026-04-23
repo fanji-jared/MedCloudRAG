@@ -1037,8 +1037,9 @@ export default {
       return size.toFixed(2) + ' ' + units[i]
     },
     async refreshMonitor() {
-      this.$message.loading('正在刷新数据...')
+      const loading = this.$loading({ text: '正在刷新数据...' })
       await this.loadMonitor()
+      loading.close()
       this.$message.success('数据已刷新')
     },
     async saveConfig() {

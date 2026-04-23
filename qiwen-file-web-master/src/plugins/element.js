@@ -62,7 +62,9 @@ import {
   Card,
   Row,
   Col,
-  ColorPicker
+  ColorPicker,
+  Empty,
+  Badge
 } from 'element-ui'
 
 const element = {
@@ -127,6 +129,8 @@ const element = {
 		Vue.use(Row)
 		Vue.use(Col)
 		Vue.use(ColorPicker)
+		Vue.use(Empty)
+		Vue.use(Badge)
 		Vue.prototype.$loading = Loading.service
 		Vue.prototype.$msgbox = MessageBox
 		Vue.prototype.$alert = MessageBox.alert

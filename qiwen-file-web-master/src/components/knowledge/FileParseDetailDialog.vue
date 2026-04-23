@@ -212,6 +212,7 @@ export default {
       loading: false,
       parsing: false,
       detail: null,
+      currentFileId: null,
       progressData: {},
       progressTimer: null,
       showChunks: false,
@@ -233,9 +234,9 @@ export default {
   methods: {
     async show(fileId) {
       if (fileId) {
-        this.fileId = fileId
+        this.currentFileId = fileId
       }
-      if (!this.fileId) return
+      if (!this.currentFileId) return
       
       this.visible = true
       this.progressData = {}
@@ -246,7 +247,7 @@ export default {
     async loadDetail() {
       this.loading = true
       try {
-        const res = await knowledgeApi.getFileDetail(this.kbId, this.fileId)
+        const res = await knowledgeApi.getFileDetail(this.kbId, this.currentFileId)
         if (res.success || res.code === 0 || res.code === 200) {
           this.detail = res.data
           if (this.detail.status === 'parsing') {
@@ -264,7 +265,7 @@ export default {
     },
     async loadProgress() {
       try {
-        const res = await knowledgeApi.getFileParsingProgress(this.kbId, this.fileId)
+        const res = await knowledgeApi.getFileParsingProgress(this.kbId, this.currentFileId)
         if (res.success || res.code === 0 || res.code === 200) {
           this.progressData = res.data
           if (res.data.status !== 'parsing') {
@@ -273,6 +274,7 @@ export default {
               this.detail.status = 'indexed'
               this.detail.chunkCount = res.data.chunkCount
               this.detail.progress = res.data.progress
+              this.detail.indexedTime = res.data.indexedTime || this.getCurrentTimeStr()
               this.$emit('parsed')
             }
           }
@@ -296,7 +298,7 @@ export default {
     async handleParse() {
       this.parsing = true
       try {
-        const res = await knowledgeApi.parseFile(this.kbId, this.fileId)
+        const res = await knowledgeApi.parseFile(this.kbId, this.currentFileId)
         if (res.success || res.code === 0 || res.code === 200) {
           this.$message.success('已触发解析')
           this.progressData = { status: 'parsing', progress: 0 }
@@ -320,7 +322,7 @@ export default {
     },
     async loadChunks() {
       try {
-        const res = await knowledgeApi.getFileChunks(this.kbId, this.fileId, {
+        const res = await knowledgeApi.getFileChunks(this.kbId, this.currentFileId, {
           page: this.chunksPage,
           pageSize: this.chunksPageSize
         })
@@ -411,6 +413,11 @@ export default {
         picture: '图片解析'
       }
       return names[mode] || mode || '通用解析'
+    },
+    getCurrentTimeStr() {
+      const now = new Date()
+      const pad = (n) => String(n).padStart(2, '0')
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
     }
   }
 }

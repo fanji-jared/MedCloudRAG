@@ -990,7 +990,7 @@ export default {
       if (!kb) return false
       if (this.isAdmin) return true
       if (this.isOwner(kb)) return true
-      if (kb.isAuthorized && kb.permission === 'collaborate') return true
+      if (kb.isAuthorized && (kb.permission === 'collaborate' || kb.permission === 'full')) return true
       return false
     },
     canAuthorize(kb) {

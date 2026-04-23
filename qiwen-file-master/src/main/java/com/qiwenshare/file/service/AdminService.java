@@ -490,17 +490,18 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
 
         ProcessBuilder pb;
         String os = System.getProperty("os.name").toLowerCase();
-        if (os.contains("win")) {
-            pb = new ProcessBuilder("mysqldump", "-h" + host, "-P" + port,
-                    "-u" + dbUser, dbPass.isEmpty() ? "" : "-p" + dbPass,
-                    "--result-file=" + backupPath, dbName);
-        } else {
-            pb = new ProcessBuilder("mysqldump", "-h" + host, "-P" + port,
-                    "-u" + dbUser, dbPass.isEmpty() ? "" : "-p" + dbPass,
-                    dbName);
-            pb.redirectOutput(new File(backupPath));
+        java.util.List<String> command = new java.util.ArrayList<>();
+        command.add("mysqldump");
+        command.add("-h" + host);
+        command.add("-P" + port);
+        command.add("-u" + dbUser);
+        if (!dbPass.isEmpty()) {
+            command.add("-p" + dbPass);
         }
+        command.add("--result-file=" + backupPath);
+        command.add(dbName);
 
+        pb = new ProcessBuilder(command);
         pb.environment().put("MYSQL_PWD", dbPass);
         Process process = pb.start();
         int exitCode = process.waitFor();

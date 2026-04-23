@@ -18,7 +18,7 @@
     </el-alert>
 
     <el-tabs v-model="activeTab" class="config-tabs">
-      <el-tab-pane label="模型与提示词" name="model">
+      <el-tab-pane v-if="!isPatient" label="模型与提示词" name="model">
         <div class="config-section">
           <el-form :model="llmConfig" label-width="120px">
             <div class="form-section">
@@ -281,6 +281,7 @@
 import modelApi from '@/request/model'
 import systemConfigApi from '@/request/systemConfig'
 import { llmProviders as defaultLlmProviders } from '@/data/ragConfig'
+import { mapGetters } from 'vuex'
 
 export default {
   name: 'ModelConfig',
@@ -322,50 +323,61 @@ export default {
     }
   },
   computed: {
+    ...mapGetters(['userInfo']),
+    isPatient() {
+      return this.userInfo && this.userInfo.role === 'patient'
+    },
     currentModels() {
       const provider = this.llmProviders.find(p => p.value === this.llmConfig.provider)
       return provider ? provider.models : []
     }
   },
   created() {
+    if (this.isPatient) {
+      this.activeTab = 'retrieval'
+    }
     this.loadConfig()
-    this.loadAvailableModels()
+    if (!this.isPatient) {
+      this.loadAvailableModels()
+    }
   },
   methods: {
     async loadConfig() {
-      try {
-        const res = await modelApi.getModelConfig()
-        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
-          if (res.data.llm) {
-            this.llmConfig = {
-              ...this.llmConfig,
-              provider: res.data.llm.provider || 'openai',
-              model: res.data.llm.model || 'gpt-3.5-turbo'
-            }
-            this.generationConfig = {
-              temperature: res.data.llm.temperature || 0.7,
-              topP: res.data.llm.topP || 0.9,
-              topK: res.data.llm.topK || 10,
-              maxTokens: res.data.llm.maxTokens || 2048
+      if (!this.isPatient) {
+        try {
+          const res = await modelApi.getModelConfig()
+          if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+            if (res.data.llm) {
+              this.llmConfig = {
+                ...this.llmConfig,
+                provider: res.data.llm.provider || 'openai',
+                model: res.data.llm.model || 'gpt-3.5-turbo'
+              }
+              this.generationConfig = {
+                temperature: res.data.llm.temperature || 0.7,
+                topP: res.data.llm.topP || 0.9,
+                topK: res.data.llm.topK || 10,
+                maxTokens: res.data.llm.maxTokens || 2048
+              }
             }
           }
+        } catch (e) {
+          console.error('加载配置失败:', e)
         }
-      } catch (e) {
-        console.error('加载配置失败:', e)
-      }
-      try {
-        const configRes = await systemConfigApi.getSystemConfigByGroup('ragflow')
-        if ((configRes.success || configRes.code === 0 || configRes.code === 200) && configRes.data) {
-          const data = configRes.data
-          if (data.default_llm_model) this.llmConfig.model = data.default_llm_model
-          if (data.default_temperature !== undefined) this.generationConfig.temperature = parseFloat(data.default_temperature)
-          if (data.default_top_p !== undefined) this.generationConfig.topP = parseFloat(data.default_top_p)
-          if (data.default_max_tokens !== undefined) this.generationConfig.maxTokens = parseInt(data.default_max_tokens)
-          if (data.default_top_k !== undefined) this.generationConfig.topK = parseInt(data.default_top_k)
-          if (data.default_prompt_template) this.promptConfig.systemPrompt = data.default_prompt_template
+        try {
+          const configRes = await systemConfigApi.getSystemConfigByGroup('ragflow')
+          if ((configRes.success || configRes.code === 0 || configRes.code === 200) && configRes.data) {
+            const data = configRes.data
+            if (data.default_llm_model) this.llmConfig.model = data.default_llm_model
+            if (data.default_temperature !== undefined) this.generationConfig.temperature = parseFloat(data.default_temperature)
+            if (data.default_top_p !== undefined) this.generationConfig.topP = parseFloat(data.default_top_p)
+            if (data.default_max_tokens !== undefined) this.generationConfig.maxTokens = parseInt(data.default_max_tokens)
+            if (data.default_top_k !== undefined) this.generationConfig.topK = parseInt(data.default_top_k)
+            if (data.default_prompt_template) this.promptConfig.systemPrompt = data.default_prompt_template
+          }
+        } catch (e) {
+          console.error('加载系统配置失败:', e)
         }
-      } catch (e) {
-        console.error('加载系统配置失败:', e)
       }
       try {
         const userConfigRes = await this.$http.get('/api/chat/user-config')
@@ -500,12 +512,14 @@ export default {
           max_tokens: String(this.generationConfig.maxTokens)
         }
         await this.saveUserConfigs(userConfigMap)
-        await this.saveConfigsToBackend([
-          { key: 'default_temperature', value: String(this.generationConfig.temperature), desc: '默认温度参数' },
-          { key: 'default_top_p', value: String(this.generationConfig.topP), desc: '默认Top-P参数' },
-          { key: 'default_max_tokens', value: String(this.generationConfig.maxTokens), desc: '默认最大Token数' },
-          { key: 'default_top_k', value: String(this.generationConfig.topK), desc: '默认Top-K参数' }
-        ])
+        if (!this.isPatient) {
+          await this.saveConfigsToBackend([
+            { key: 'default_temperature', value: String(this.generationConfig.temperature), desc: '默认温度参数' },
+            { key: 'default_top_p', value: String(this.generationConfig.topP), desc: '默认Top-P参数' },
+            { key: 'default_max_tokens', value: String(this.generationConfig.maxTokens), desc: '默认最大Token数' },
+            { key: 'default_top_k', value: String(this.generationConfig.topK), desc: '默认Top-K参数' }
+          ])
+        }
         this.$message.success('生成配置已保存')
         this.$emit('config-saved', { type: 'generation' })
       } catch (e) {

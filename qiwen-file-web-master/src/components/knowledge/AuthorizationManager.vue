@@ -46,10 +46,10 @@
             <el-col :span="12">
               <el-form-item label="权限级别" prop="permission">
                 <el-select v-model="authorizeForm.permission" style="width: 100%">
-                  <el-option label="仅提问 - 只能问答" value="query_only"></el-option>
+                  <el-option label="仅提问 - 只能进行问答" value="query_only"></el-option>
                   <el-option label="标准访问 - 可提问+查看原文" value="read"></el-option>
-                  <el-option label="完整访问 - 可提问+查看+下载" value="full"></el-option>
-                  <el-option label="协作管理 - 可提问+查看+下载+管理" value="collaborate"></el-option>
+                  <el-option label="完整访问 - 可提问+查看+编辑配置" value="full"></el-option>
+                  <el-option label="协作管理 - 可提问+查看+编辑+管理文件" value="collaborate"></el-option>
                 </el-select>
               </el-form-item>
             </el-col>
@@ -128,10 +128,10 @@
       <el-form ref="editForm" :model="editForm" label-width="80px" size="small">
         <el-form-item label="权限级别">
           <el-select v-model="editForm.permission" style="width: 100%">
-            <el-option label="仅提问 - 只能问答" value="query_only"></el-option>
+            <el-option label="仅提问 - 只能进行问答" value="query_only"></el-option>
             <el-option label="标准访问 - 可提问+查看原文" value="read"></el-option>
-            <el-option label="完整访问 - 可提问+查看+下载" value="full"></el-option>
-            <el-option label="协作管理 - 可提问+查看+下载+管理" value="collaborate"></el-option>
+            <el-option label="完整访问 - 可提问+查看+编辑配置" value="full"></el-option>
+            <el-option label="协作管理 - 可提问+查看+编辑+管理文件" value="collaborate"></el-option>
           </el-select>
         </el-form-item>
         <el-form-item label="过期时间">
@@ -210,7 +210,13 @@ export default {
   methods: {
     show() {
       this.visible = true
+      this.resetForm()
       this.loadAuthorizations()
+      this.$nextTick(() => {
+        if (this.$refs.authorizeForm) {
+          this.$refs.authorizeForm.clearValidate()
+        }
+      })
     },
     handleClose() {
       this.visible = false
