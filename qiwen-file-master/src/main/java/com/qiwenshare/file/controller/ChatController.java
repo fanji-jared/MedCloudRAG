@@ -47,6 +47,46 @@ public class ChatController {
     @Resource
     private UserService userService;
 
+    @GetMapping("/ensure-assistant")
+    @Operation(summary = "确保知识库的Chat Assistant存在，不存在则创建")
+    public RestResult<Map<String, Object>> ensureAssistant(@RequestParam String kbId) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
+        KnowledgeBase kb = knowledgeBaseService.getById(kbId);
+        if (kb == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        boolean created = false;
+        String ragflowChatId = kb.getRagflowChatId();
+
+        if (ragflowChatId == null || ragflowChatId.isEmpty()) {
+            try {
+                ragflowChatId = knowledgeBaseService.createChatAssistantForExistingKb(kb);
+                if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                    kb.setRagflowChatId(ragflowChatId);
+                    knowledgeBaseService.updateById(kb);
+                    created = true;
+                } else {
+                    return RestResult.fail().message("创建Chat Assistant失败，RAGFlow返回空ID");
+                }
+            } catch (Exception e) {
+                log.error("为知识库 {} 创建Chat Assistant失败: {}", kbId, e.getMessage());
+                return RestResult.fail().message("创建Chat Assistant失败: " + e.getMessage());
+            }
+        }
+
+        result.put("created", created);
+        result.put("ragflowChatId", ragflowChatId);
+        result.put("kbId", kbId);
+        result.put("kbName", kb.getName());
+        return RestResult.success().data(result);
+    }
+
     @GetMapping("/adjustable-params")
     @Operation(summary = "获取当前用户可调整的推理参数")
     public RestResult<Map<String, Object>> getAdjustableParams() {

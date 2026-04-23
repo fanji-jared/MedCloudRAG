@@ -385,6 +385,9 @@ export default {
   },
   watch: {
     selectedKB(newKbId) {
+      if (newKbId) {
+        this.ensureAssistantForKb(newKbId)
+      }
       const currentSession = this.sessions.find(s => s.id === this.currentSessionId)
       if (!currentSession || currentSession.kbId !== newKbId) {
         const firstSession = this.sessions.find(s => s.kbId === newKbId)
@@ -401,6 +404,18 @@ export default {
     }
   },
   methods: {
+    async ensureAssistantForKb(kbId) {
+      try {
+        const res = await chatApi.ensureAssistant(kbId)
+        if (res.success || res.code === 0 || res.code === 200) {
+          if (res.data && res.data.created) {
+            this.$message.success(`已为知识库「${res.data.kbName || kbId}」创建对话助手`)
+          }
+        }
+      } catch (e) {
+        console.warn('确保Assistant存在时出错:', e)
+      }
+    },
     async loadQuickQuestions(kbId) {
       if (!kbId) {
         this.quickQuestions = []

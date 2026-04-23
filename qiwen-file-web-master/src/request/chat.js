@@ -14,6 +14,8 @@ export const updateSessionPinned = (sessionId, p) => put(`/chat/session/${sessio
 
 export const getKbConfig = (kbId) => get('/chat/kb-config', { kbId })
 
+export const ensureAssistant = (kbId) => get('/chat/ensure-assistant', { kbId })
+
 export const getAdjustableParams = () => get('/chat/adjustable-params')
 
 export const chatStream = async (params, onChunk, onStart, onError, onComplete, onSources) => {
@@ -109,6 +111,7 @@ export default {
   updateSessionTitle,
   updateSessionPinned,
   getKbConfig,
+  ensureAssistant,
   getAdjustableParams,
   chatStream
 }
