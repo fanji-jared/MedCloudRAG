@@ -210,7 +210,15 @@ public class FiletransferService implements IFiletransferService {
                 String userFileId = cn.hutool.core.util.IdUtil.getSnowflakeNextIdStr();
                 String fileName = qiwenFile.getNameNotExtend() + "." + qiwenFile.getExtendName();
                 
-                String ragflowParentId = getOrCreateRagflowParentId(uploadFileDto.getFilePath(), userId);
+                String ragflowParentId = null;
+                try {
+                    ragflowParentId = getOrCreateRagflowParentId(uploadFileDto.getFilePath(), userId);
+                } catch (Exception e) {
+                    log.warn("获取RAGFlow父文件夹ID失败，将使用默认路径: {}", e.getMessage());
+                }
+                if (ragflowParentId == null || ragflowParentId.isEmpty()) {
+                    ragflowParentId = "default";
+                }
                 String location = fileName;
                 int counter = 0;
                 while (unifiedStorageService.fileExists("files/" + ragflowParentId + "/" + location)) {
@@ -253,14 +261,18 @@ public class FiletransferService implements IFiletransferService {
                     fileDealComp.uploadESByUserFileId(userFile.getUserFileId());
                     
                     String ragflowLocation = "files/" + ragflowParentId + "/" + location;
-                    ragflowApiClient.createRagflowFileRecord(
-                        fileName, 
-                        ragflowLocation, 
-                        ragflowParentId, 
-                        userId, 
-                        uploadFileResult.getFileSize(), 
-                        qiwenFile.getExtendName()
-                    );
+                    try {
+                        ragflowApiClient.createRagflowFileRecord(
+                            fileName, 
+                            ragflowLocation, 
+                            ragflowParentId, 
+                            userId, 
+                            uploadFileResult.getFileSize(), 
+                            qiwenFile.getExtendName()
+                        );
+                    } catch (Exception ragflowEx) {
+                        log.warn("同步RAGFlow文件记录失败，不影响上传: {}", ragflowEx.getMessage());
+                    }
                 } catch (Exception e) {
                     UserFile userFile1 = userFileMapper.selectOne(new QueryWrapper<UserFile>().lambda()
                             .eq(UserFile::getUserId, userFile.getUserId())

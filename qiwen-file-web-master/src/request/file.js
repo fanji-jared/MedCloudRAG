@@ -115,3 +115,5 @@ export const generateFileSummary = (p) => post('/file/ai/summary', p)
 export const generateNamingSuggestion = (p) => post('/file/ai/naming', p)
 // 一键完成AI辅助功能（摘要+命名建议）
 export const completeAiAssist = (p) => post('/file/ai/complete', p)
+// 获取支持AI功能的文件类型
+export const getAiSupportedTypes = () => get('/file/ai/supported-types')

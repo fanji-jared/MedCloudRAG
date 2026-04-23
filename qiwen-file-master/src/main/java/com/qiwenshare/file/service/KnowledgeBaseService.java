@@ -248,7 +248,18 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             Map<String, Object> prompt = new HashMap<>();
             String systemPrompt = updates.getPromptTemplate();
             if (systemPrompt == null || systemPrompt.isEmpty() || !systemPrompt.contains("{knowledge}")) {
-                systemPrompt = "You are an intelligent assistant. Please summarize the content of the dataset to answer the question. Please list the data in the dataset and answer in detail. When all dataset content is irrelevant to the question, your answer must include the sentence \"The answer you are looking for is not found in the dataset!\" Answers need to consider chat history.\nHere is the knowledge base:\n{knowledge}\nThe above is the knowledge base.";
+                String defaultPromptTemplate = systemConfigService.getConfigValue("ragflow", "default_prompt_template");
+                if (defaultPromptTemplate != null && !defaultPromptTemplate.isEmpty() && defaultPromptTemplate.contains("{knowledge}")) {
+                    systemPrompt = defaultPromptTemplate;
+                } else {
+                    systemPrompt = "你是基于Spring Boot+检索增强生成（RAG）技术的智能医疗网盘系统的AI助手。你的职责是基于检索到的医疗知识库内容，为医护人员和患者提供准确、专业的医疗信息咨询服务。\n\n" +
+                        "请严格基于以下检索到的知识内容回答用户的问题。如果知识内容中没有相关信息，请如实告知用户，不要编造或推测医疗信息。\n\n" +
+                        "检索到的知识内容：\n{knowledge}\n\n用户问题：{question}\n\n回答要求：\n" +
+                        "1. 优先引用知识库中的原文内容\n" +
+                        "2. 对于医学专业术语，请同时提供通俗解释\n" +
+                        "3. 如果涉及用药、诊断等关键医疗信息，请提醒用户咨询专业医生\n" +
+                        "4. 回答应当条理清晰，必要时使用编号列表";
+                }
             }
             prompt.put("system", systemPrompt);
             chatUpdates.put("prompt", prompt);
@@ -279,6 +290,28 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                     }
                     if (chatConfigMap.containsKey("vector_similarity_weight")) {
                         chatUpdates.put("vector_similarity_weight", chatConfigMap.get("vector_similarity_weight"));
+                        needUpdateChatAssistant = true;
+                    }
+                    if (chatConfigMap.containsKey("description")) {
+                        chatUpdates.put("description", chatConfigMap.get("description"));
+                        needUpdateChatAssistant = true;
+                    }
+                    Map<String, Object> promptUpdates = null;
+                    if (chatConfigMap.containsKey("opener")) {
+                        if (promptUpdates == null) promptUpdates = new HashMap<>();
+                        promptUpdates.put("prologue", chatConfigMap.get("opener"));
+                    }
+                    if (chatConfigMap.containsKey("empty_response")) {
+                        if (promptUpdates == null) promptUpdates = new HashMap<>();
+                        promptUpdates.put("empty_response", chatConfigMap.get("empty_response"));
+                    }
+                    if (promptUpdates != null) {
+                        Map<String, Object> existingPrompt = (Map<String, Object>) chatUpdates.get("prompt");
+                        if (existingPrompt != null) {
+                            existingPrompt.putAll(promptUpdates);
+                        } else {
+                            chatUpdates.put("prompt", promptUpdates);
+                        }
                         needUpdateChatAssistant = true;
                     }
                 }

@@ -40,6 +40,21 @@
             <el-input v-model="configForm.prompt_template" type="textarea" rows="3" placeholder="可选，留空使用系统默认提示词"></el-input>
             <div class="form-hint">自定义该知识库的系统提示词，需包含 {knowledge} 变量</div>
           </el-form-item>
+
+          <el-form-item label="助理描述">
+            <el-input v-model="configForm.description" placeholder="可选，留空使用系统默认描述"></el-input>
+            <div class="form-hint">AI助理的描述信息，用于标识助理的用途</div>
+          </el-form-item>
+
+          <el-form-item label="开场白">
+            <el-input v-model="configForm.opener" placeholder="可选，留空使用系统默认开场白"></el-input>
+            <div class="form-hint">用户开始对话时AI自动发送的欢迎语</div>
+          </el-form-item>
+
+          <el-form-item label="空回复">
+            <el-input v-model="configForm.empty_response" placeholder="可选，留空使用系统默认空回复"></el-input>
+            <div class="form-hint">当知识库中未找到相关内容时的回复</div>
+          </el-form-item>
         </div>
 
         <div class="form-section">
@@ -179,6 +194,9 @@ export default {
       configForm: {
         llm_model: '',
         prompt_template: '',
+        description: '',
+        opener: '',
+        empty_response: '',
         top_n: 6,
         top_k: 5,
         similarity_threshold: 0.1,
@@ -220,6 +238,9 @@ export default {
           this.configForm = {
             llm_model: res.data.llm_model || '',
             prompt_template: res.data.prompt_template || '',
+            description: res.data.description || '',
+            opener: res.data.opener || '',
+            empty_response: res.data.empty_response || '',
             top_n: res.data.top_n ?? 6,
             top_k: res.data.top_k ?? 5,
             similarity_threshold: res.data.similarity_threshold ?? 0.1,

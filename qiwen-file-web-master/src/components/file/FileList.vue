@@ -220,13 +220,15 @@ export default {
 				pageCount: this.pageData.pageCount
 			}
 			getFileListByPath(data).then((res) => {
+				this.loading = false
 				if (res.success) {
 					this.fileList = res.dataList
 					this.pageData.total = Number(res.total)
-					this.loading = false
 				} else {
 					this.$message.error(res.message)
 				}
+			}).catch(() => {
+				this.loading = false
 			})
 		},
 		/**
@@ -267,13 +269,15 @@ export default {
 				pageCount: this.pageData.pageCount
 			}
 			getMyShareFileList(data).then((res) => {
+				this.loading = false
 				if (res.success) {
 					this.fileList = res.dataList
 					this.pageData.total = Number(res.total)
-					this.loading = false
 				} else {
 					this.$message.error(res.message)
 				}
+			}).catch(() => {
+				this.loading = false
 			})
 		},
 		/**
@@ -287,13 +291,15 @@ export default {
 				pageCount: this.pageData.pageCount
 			}
 			getFileListByType(data).then((res) => {
+				this.loading = false
 				if (res.success) {
 					this.fileList = res.dataList
 					this.pageData.total = Number(res.total)
-					this.loading = false
 				} else {
 					this.$message.error(res.message)
 				}
+			}).catch(() => {
+				this.loading = false
 			})
 		},
 

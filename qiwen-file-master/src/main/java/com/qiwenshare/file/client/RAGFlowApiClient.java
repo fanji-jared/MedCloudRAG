@@ -34,6 +34,9 @@ public class RAGFlowApiClient {
     @Resource
     private SystemConfigService systemConfigService;
 
+    @Resource
+    private com.qiwenshare.file.service.ModelConfigService modelConfigService;
+
     private final RestTemplate restTemplate = new RestTemplate();
     private final StringRedisTemplate redisTemplate;
 
@@ -139,60 +142,257 @@ public class RAGFlowApiClient {
         }
     }
 
+    private static final Set<String> SUMMARY_SUPPORTED_EXTENSIONS = new HashSet<>(Arrays.asList(
+        "pdf", "doc", "docx", "txt", "md", "rtf", "odt",
+        "xls", "xlsx", "csv", "ppt", "pptx",
+        "html", "htm", "xml", "json",
+        "jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif", "webp"
+    ));
+
+    public boolean isSummarySupported(String fileExtension) {
+        if (fileExtension == null) return false;
+        return SUMMARY_SUPPORTED_EXTENSIONS.contains(fileExtension.toLowerCase());
+    }
+
+    public java.util.Set<String> getSummarySupportedExtensions() {
+        return SUMMARY_SUPPORTED_EXTENSIONS;
+    }
+
     public String generateSummary(String docId, String minioPath, String fileType, int maxLength) {
-        String url = getRagflowUrl() + "/api/v1/summary";
+        String fileExtension = fileType;
+        if (fileExtension == null || fileExtension.isEmpty()) {
+            if (minioPath != null && minioPath.contains(".")) {
+                fileExtension = minioPath.substring(minioPath.lastIndexOf(".") + 1);
+            }
+        }
+        if (!isSummarySupported(fileExtension)) {
+            log.warn("不支持的摘要生成文件类型: {}", fileExtension);
+            return null;
+        }
+
+        com.qiwenshare.file.domain.ModelConfig llmConfig = modelConfigService.getDefaultByModelType("llm");
+        if (llmConfig == null) {
+            String defaultModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
+            if (defaultModel != null && !defaultModel.isEmpty()) {
+                log.info("使用系统配置的默认LLM模型: {}", defaultModel);
+            } else {
+                log.error("未配置LLM模型，无法生成摘要");
+                return null;
+            }
+        }
 
         String ragflowPath = convertToRagflowPath(minioPath);
         String minioUrl = "minio://" + getMinioBucket() + "/" + ragflowPath;
 
-        Map<String, Object> body = new HashMap<>();
-        body.put("doc_id", docId);
-        body.put("file_url", minioUrl);
-        body.put("file_type", fileType);
-        body.put("max_length", maxLength);
-
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+        String prompt = "请对以下文件内容生成摘要。文件路径：" + minioUrl + "\n" +
+            "要求：\n1. 摘要长度不超过" + maxLength + "字\n2. 突出文件的核心内容和关键信息\n3. 语言简洁专业\n\n请直接输出摘要内容，不要添加额外说明。";
 
         try {
-            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
-            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
-                JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    JSONObject data = jsonResponse.getJSONObject("data");
-                    if (data != null) {
-                        return data.getString("summary");
-                    }
-                }
+            String response = callLlm(llmConfig, prompt, maxLength);
+            if (response != null && !response.isEmpty()) {
+                log.info("LLM生成摘要成功: docId={}, length={}", docId, response.length());
+                return response;
             }
         } catch (Exception e) {
-            log.error("生成摘要异常: docId={}", docId, e);
+            log.error("LLM生成摘要异常: docId={}", docId, e);
         }
         return null;
     }
 
     public JSONObject generateNamingSuggestion(String originalName, String fileType, Map<String, Object> metadata, String summary) {
-        String url = getRagflowUrl() + "/api/v1/naming_suggest";
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("original_name", originalName);
-        body.put("file_type", fileType);
-        body.put("metadata", metadata != null ? metadata : Collections.emptyMap());
-        if (summary != null) {
-            body.put("summary", summary);
+        com.qiwenshare.file.domain.ModelConfig llmConfig = modelConfigService.getDefaultByModelType("llm");
+        if (llmConfig == null) {
+            String defaultModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
+            if (defaultModel == null || defaultModel.isEmpty()) {
+                log.error("未配置LLM模型，无法生成命名建议");
+                return buildFallbackNamingResult(originalName);
+            }
         }
 
-        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
+        StringBuilder promptBuilder = new StringBuilder();
+        promptBuilder.append("请为以下文件推荐一个简洁、专业、有意义的中文文件名。\n\n");
+        promptBuilder.append("原始文件名：").append(originalName != null ? originalName : "").append("\n");
+        if (fileType != null && !fileType.isEmpty()) {
+            promptBuilder.append("文件类型：").append(fileType).append("\n");
+        }
+        if (metadata != null && !metadata.isEmpty()) {
+            promptBuilder.append("文件元数据：\n");
+            for (Map.Entry<String, Object> entry : metadata.entrySet()) {
+                if (entry.getValue() != null && !entry.getValue().toString().isEmpty()) {
+                    promptBuilder.append("  - ").append(entry.getKey()).append(": ").append(entry.getValue()).append("\n");
+                }
+            }
+        }
+        if (summary != null && !summary.isEmpty()) {
+            promptBuilder.append("文件摘要：").append(summary.length() > 300 ? summary.substring(0, 300) + "..." : summary).append("\n");
+        }
+        promptBuilder.append("\n要求：\n");
+        promptBuilder.append("1. 文件名应简洁、专业、能体现文件内容\n");
+        promptBuilder.append("2. 保留原始文件扩展名\n");
+        promptBuilder.append("3. 如果有医疗元数据（如患者姓名、科室、诊断等），优先体现在文件名中\n");
+        promptBuilder.append("4. 请以JSON格式返回：{\"suggested_name\": \"推荐文件名\", \"alternative_names\": [\"备选1\", \"备选2\"]}\n");
+        promptBuilder.append("5. 只返回JSON，不要添加其他说明文字\n");
+
+        try {
+            String response = callLlm(llmConfig, promptBuilder.toString(), 500);
+            if (response != null && !response.isEmpty()) {
+                String jsonStr = response.trim();
+                if (jsonStr.startsWith("```json")) {
+                    jsonStr = jsonStr.substring(7);
+                }
+                if (jsonStr.startsWith("```")) {
+                    jsonStr = jsonStr.substring(3);
+                }
+                if (jsonStr.endsWith("```")) {
+                    jsonStr = jsonStr.substring(0, jsonStr.length() - 3);
+                }
+                jsonStr = jsonStr.trim();
+                JSONObject result = JSON.parseObject(jsonStr);
+                if (result != null && result.containsKey("suggested_name")) {
+                    log.info("LLM生成命名建议成功: originalName={}", originalName);
+                    return result;
+                }
+            }
+        } catch (Exception e) {
+            log.error("LLM生成命名建议异常: originalName={}", originalName, e);
+        }
+        return buildFallbackNamingResult(originalName);
+    }
+
+    private JSONObject buildFallbackNamingResult(String originalName) {
+        JSONObject result = new JSONObject();
+        if (originalName != null && !originalName.isEmpty()) {
+            String ext = "";
+            String nameWithoutExt = originalName;
+            if (originalName.contains(".")) {
+                ext = originalName.substring(originalName.lastIndexOf("."));
+                nameWithoutExt = originalName.substring(0, originalName.lastIndexOf("."));
+            }
+            result.put("suggested_name", nameWithoutExt + "_重命名" + ext);
+            result.put("alternative_names", Collections.singletonList(nameWithoutExt + "_新文件" + ext));
+        } else {
+            result.put("suggested_name", "未命名文件");
+            result.put("alternative_names", Collections.emptyList());
+        }
+        return result;
+    }
+
+    private String callLlm(com.qiwenshare.file.domain.ModelConfig llmConfig, String prompt, int maxTokens) {
+        if (llmConfig != null) {
+            String provider = llmConfig.getProvider();
+            String modelName = llmConfig.getModelName();
+            String apiUrl = llmConfig.getApiUrl();
+            String apiKey = llmConfig.getApiKey();
+
+            if ("ollama".equalsIgnoreCase(provider)) {
+                return callOllama(apiUrl, modelName, prompt, maxTokens);
+            } else {
+                return callChatCompletion(apiUrl, apiKey, modelName, prompt, maxTokens);
+            }
+        }
+
+        String defaultModel = systemConfigService.getConfigValue("ragflow", "default_llm_model");
+        if (defaultModel != null && !defaultModel.isEmpty()) {
+            String ragflowUrl = getRagflowUrl();
+            String ragflowApiKey = getRagflowApiKey();
+            return callChatCompletion(ragflowUrl, ragflowApiKey, defaultModel, prompt, maxTokens);
+        }
+
+        log.error("无可用的LLM模型配置");
+        return null;
+    }
+
+    private String callOllama(String ollamaUrl, String modelName, String prompt, int maxTokens) {
+        if (ollamaUrl == null || ollamaUrl.isEmpty()) {
+            ollamaUrl = "http://localhost:11434";
+        }
+        String url = ollamaUrl.replaceAll("/+$", "") + "/api/generate";
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", modelName);
+        body.put("prompt", prompt);
+        body.put("stream", false);
+        Map<String, Object> options = new HashMap<>();
+        options.put("num_predict", maxTokens);
+        body.put("options", options);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
 
         try {
             ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
             if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
                 JSONObject jsonResponse = JSON.parseObject(response.getBody());
-                if (jsonResponse.getInteger("code") == 0) {
-                    return jsonResponse.getJSONObject("data");
+                boolean done = jsonResponse.getBooleanValue("done");
+                if (done) {
+                    return jsonResponse.getString("response");
                 }
             }
         } catch (Exception e) {
-            log.error("生成命名建议异常: originalName={}", originalName, e);
+            log.error("Ollama调用失败: url={}, model={}", url, modelName, e);
+        }
+        return null;
+    }
+
+    private String callChatCompletion(String apiUrl, String apiKey, String modelName, String prompt, int maxTokens) {
+        String url;
+        if (apiUrl == null || apiUrl.isEmpty()) {
+            url = "https://api.openai.com/v1/chat/completions";
+        } else {
+            url = apiUrl.replaceAll("/+$", "");
+            if (!url.endsWith("/chat/completions")) {
+                if (url.endsWith("/v1")) {
+                    url += "/chat/completions";
+                } else if (url.endsWith("/v1/")) {
+                    url += "chat/completions";
+                } else {
+                    url += "/v1/chat/completions";
+                }
+            }
+        }
+
+        String actualModelName = modelName;
+        int atIndex = actualModelName.indexOf('@');
+        if (atIndex > 0) {
+            actualModelName = actualModelName.substring(0, atIndex);
+        }
+
+        Map<String, Object> systemMessage = new HashMap<>();
+        systemMessage.put("role", "system");
+        systemMessage.put("content", "你是智能医疗网盘系统的AI助手，请用中文回答。");
+
+        Map<String, Object> userMessage = new HashMap<>();
+        userMessage.put("role", "user");
+        userMessage.put("content", prompt);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", actualModelName);
+        body.put("messages", Arrays.asList(systemMessage, userMessage));
+        body.put("max_tokens", maxTokens);
+        body.put("temperature", 0.3);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (apiKey != null && !apiKey.isEmpty()) {
+            headers.setBearerAuth(apiKey);
+        }
+        HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(url, entity, String.class);
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                JSONArray choices = jsonResponse.getJSONArray("choices");
+                if (choices != null && !choices.isEmpty()) {
+                    JSONObject firstChoice = choices.getJSONObject(0);
+                    if (firstChoice != null && firstChoice.containsKey("message")) {
+                        return firstChoice.getJSONObject("message").getString("content");
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("ChatCompletion调用失败: url={}, model={}", url, actualModelName, e);
         }
         return null;
     }
@@ -349,6 +549,10 @@ public class RAGFlowApiClient {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
         body.put("dataset_ids", Collections.singletonList(datasetId));
+
+        String defaultDescription = systemConfigService.getConfigValue("ragflow", "default_assistant_description");
+        body.put("description", defaultDescription != null && !defaultDescription.isEmpty() ?
+            defaultDescription : "基于智能医疗网盘系统的AI助手，专注于" + name + "领域的知识问答");
         
         if (llmModel != null && !llmModel.isEmpty()) {
             String modelName = llmModel;
@@ -365,16 +569,53 @@ public class RAGFlowApiClient {
         Map<String, Object> prompt = new HashMap<>();
         String systemPrompt = promptTemplate;
         if (systemPrompt == null || systemPrompt.isEmpty() || !systemPrompt.contains("{knowledge}")) {
-            systemPrompt = getDefaultSystemPrompt();
-            log.info("使用默认system prompt，因为提供的prompt不包含{knowledge}变量");
+            systemPrompt = getChineseDefaultSystemPrompt();
+            log.info("使用中文默认system prompt");
         }
         prompt.put("system", systemPrompt);
+
+        String defaultOpener = systemConfigService.getConfigValue("ragflow", "default_opener");
+        prompt.put("prologue", defaultOpener != null && !defaultOpener.isEmpty() ?
+            defaultOpener : "您好！我是" + name + "的AI助手，有什么可以帮您的吗？");
+
+        String defaultEmptyResponse = systemConfigService.getConfigValue("ragflow", "default_empty_response");
+        prompt.put("empty_response", defaultEmptyResponse != null && !defaultEmptyResponse.isEmpty() ?
+            defaultEmptyResponse : "抱歉，在知识库中未找到与您问题相关的内容。请尝试换一种方式提问。");
+
+        prompt.put("quote", true);
+        prompt.put("tts", false);
+        prompt.put("refine_multiturn", true);
+
         body.put("prompt", prompt);
         
-        body.put("top_n", chatParams != null && chatParams.containsKey("top_n") ? chatParams.get("top_n") : 6);
-        body.put("top_k", chatParams != null && chatParams.containsKey("top_k") ? chatParams.get("top_k") : 1024);
-        body.put("similarity_threshold", chatParams != null && chatParams.containsKey("similarity_threshold") ? chatParams.get("similarity_threshold") : 0.1);
-        body.put("vector_similarity_weight", chatParams != null && chatParams.containsKey("vector_similarity_weight") ? chatParams.get("vector_similarity_weight") : 0.3);
+        double defaultSimilarityThreshold = 0.1;
+        String similarityThresholdStr = systemConfigService.getConfigValue("ragflow", "default_similarity_threshold");
+        if (similarityThresholdStr != null && !similarityThresholdStr.isEmpty()) {
+            try { defaultSimilarityThreshold = Double.parseDouble(similarityThresholdStr); } catch (Exception e) { /* ignore */ }
+        }
+
+        double defaultVectorWeight = 0.3;
+        String vectorWeightStr = systemConfigService.getConfigValue("ragflow", "default_vector_similarity_weight");
+        if (vectorWeightStr != null && !vectorWeightStr.isEmpty()) {
+            try { defaultVectorWeight = Double.parseDouble(vectorWeightStr); } catch (Exception e) { /* ignore */ }
+        }
+
+        int defaultTopN = 6;
+        String topNStr = systemConfigService.getConfigValue("ragflow", "default_top_n");
+        if (topNStr != null && !topNStr.isEmpty()) {
+            try { defaultTopN = Integer.parseInt(topNStr); } catch (Exception e) { /* ignore */ }
+        }
+
+        int defaultTopK = 1024;
+        String topKStr = systemConfigService.getConfigValue("ragflow", "default_top_k");
+        if (topKStr != null && !topKStr.isEmpty()) {
+            try { defaultTopK = Integer.parseInt(topKStr); } catch (Exception e) { /* ignore */ }
+        }
+
+        body.put("top_n", chatParams != null && chatParams.containsKey("top_n") ? chatParams.get("top_n") : defaultTopN);
+        body.put("top_k", chatParams != null && chatParams.containsKey("top_k") ? chatParams.get("top_k") : defaultTopK);
+        body.put("similarity_threshold", chatParams != null && chatParams.containsKey("similarity_threshold") ? chatParams.get("similarity_threshold") : defaultSimilarityThreshold);
+        body.put("vector_similarity_weight", chatParams != null && chatParams.containsKey("vector_similarity_weight") ? chatParams.get("vector_similarity_weight") : defaultVectorWeight);
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, createHeaders());
 
@@ -402,15 +643,18 @@ public class RAGFlowApiClient {
         }
     }
     
-    private String getDefaultSystemPrompt() {
-        return "You are an intelligent assistant. Please summarize the content of the dataset to answer the question. " +
-               "Please list the data in the dataset and answer in detail. " +
-               "When all dataset content is irrelevant to the question, your answer must include the sentence " +
-               "\"The answer you are looking for is not found in the dataset!\" " +
-               "Answers need to consider chat history.\n" +
-               "Here is the knowledge base:\n" +
-               "{knowledge}\n" +
-               "The above is the knowledge base.";
+    private String getChineseDefaultSystemPrompt() {
+        String defaultPrompt = systemConfigService.getConfigValue("ragflow", "default_prompt_template");
+        if (defaultPrompt != null && !defaultPrompt.isEmpty() && defaultPrompt.contains("{knowledge}")) {
+            return defaultPrompt;
+        }
+        return "你是基于Spring Boot+检索增强生成（RAG）技术的智能医疗网盘系统的AI助手。你的职责是基于检索到的医疗知识库内容，为医护人员和患者提供准确、专业的医疗信息咨询服务。\n\n" +
+            "请严格基于以下检索到的知识内容回答用户的问题。如果知识内容中没有相关信息，请如实告知用户，不要编造或推测医疗信息。\n\n" +
+            "检索到的知识内容：\n{knowledge}\n\n用户问题：{question}\n\n回答要求：\n" +
+            "1. 优先引用知识库中的原文内容\n" +
+            "2. 对于医学专业术语，请同时提供通俗解释\n" +
+            "3. 如果涉及用药、诊断等关键医疗信息，请提醒用户咨询专业医生\n" +
+            "4. 回答应当条理清晰，必要时使用编号列表";
     }
 
     public boolean updateChatAssistant(String chatId, Map<String, Object> updates) {

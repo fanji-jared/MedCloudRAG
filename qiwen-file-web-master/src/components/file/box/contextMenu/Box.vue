@@ -330,10 +330,10 @@ export default {
 				![6, 8].includes(this.fileType) &&
 				!['Share'].includes(this.routeName) &&
 				this.selectedFile &&
-				!this.selectedFile.isDir
+				!this.selectedFile.isDir &&
+				this.isSummarySupported(this.selectedFile.extendName)
 			)
 		},
-		// 智能命名按钮是否显示
 		smartRenameBtnShow() {
 			return (
 				![6, 8].includes(this.fileType) &&
@@ -341,6 +341,16 @@ export default {
 				this.selectedFile &&
 				!this.selectedFile.isDir
 			)
+		},
+		isSummarySupported() {
+			const supportedExtensions = ['pdf', 'doc', 'docx', 'txt', 'md', 'rtf', 'odt',
+				'xls', 'xlsx', 'csv', 'ppt', 'pptx',
+				'html', 'htm', 'xml', 'json',
+				'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp']
+			return (ext) => {
+				if (!ext) return false
+				return supportedExtensions.includes(ext.toLowerCase())
+			}
 		},
 		// 上传文件组件参数
 		uploadFileParams() {

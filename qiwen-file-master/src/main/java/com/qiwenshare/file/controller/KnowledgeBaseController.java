@@ -563,6 +563,21 @@ public class KnowledgeBaseController {
         if (!chatConfig.containsKey("adjustable_params")) {
             chatConfig.put("adjustable_params", java.util.Arrays.asList("temperature", "top_p", "freedom_level"));
         }
+        if (!chatConfig.containsKey("description")) {
+            String defaultDescription = systemConfigService.getConfigValue("ragflow", "default_assistant_description");
+            chatConfig.put("description", defaultDescription != null && !defaultDescription.isEmpty() ?
+                defaultDescription : "基于智能医疗网盘系统的AI助手，专注于" + kb.getName() + "领域的知识问答");
+        }
+        if (!chatConfig.containsKey("opener")) {
+            String defaultOpener = systemConfigService.getConfigValue("ragflow", "default_opener");
+            chatConfig.put("opener", defaultOpener != null && !defaultOpener.isEmpty() ?
+                defaultOpener : "您好！我是" + kb.getName() + "的AI助手，有什么可以帮您的吗？");
+        }
+        if (!chatConfig.containsKey("empty_response")) {
+            String defaultEmptyResponse = systemConfigService.getConfigValue("ragflow", "default_empty_response");
+            chatConfig.put("empty_response", defaultEmptyResponse != null && !defaultEmptyResponse.isEmpty() ?
+                defaultEmptyResponse : "抱歉，在知识库中未找到与您问题相关的内容。请尝试换一种方式提问。");
+        }
 
         return RestResult.success().data(chatConfig);
     }

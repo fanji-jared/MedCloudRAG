@@ -109,6 +109,7 @@
 				>医疗元数据</el-button
 				>
 				<el-button
+					v-if="isSummarySupported(selectedFiles[0]?.extendName)"
 					size="mini"
 					type="success"
 					icon="el-icon-document-copy"
@@ -353,6 +354,14 @@ export default {
 		this.fileGroupLable = this.fileModel
 	},
 	methods: {
+		isSummarySupported(ext) {
+			if (!ext) return false
+			const supportedExtensions = ['pdf', 'doc', 'docx', 'txt', 'md', 'rtf', 'odt',
+				'xls', 'xlsx', 'csv', 'ppt', 'pptx',
+				'html', 'htm', 'xml', 'json',
+				'jpg', 'jpeg', 'png', 'gif', 'bmp', 'tiff', 'tif', 'webp']
+			return supportedExtensions.includes(ext.toLowerCase())
+		},
 		/**
 		 * 新建文件夹按钮点击事件
 		 * @description 调用新建文件夹服务，并在弹窗确认回调事件中刷新文件列表

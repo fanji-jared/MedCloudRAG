@@ -38,6 +38,14 @@ public class FileMetadataController {
     @Resource
     private RAGFlowApiClient ragFlowApiClient;
 
+    @GetMapping("/ai/supported-types")
+    @Operation(summary = "获取支持AI功能的文件类型列表")
+    public RestResult<Map<String, Object>> getSupportedAiTypes() {
+        Map<String, Object> result = new HashMap<>();
+        result.put("summarySupportedExtensions", ragFlowApiClient.getSummarySupportedExtensions());
+        return RestResult.success().data(result);
+    }
+
     @GetMapping("/metadata/{fileId}")
     @Operation(summary = "获取文件元数据")
     public RestResult<FileMetadata> getMetadata(@PathVariable String fileId) {
@@ -103,6 +111,11 @@ public class FileMetadataController {
         
         String fileUrl = fileBean.getFileUrl();
         String fileType = userFile.getExtendName();
+
+        if (!ragFlowApiClient.isSummarySupported(fileType)) {
+            return RestResult.fail().message("该文件类型不支持摘要生成");
+        }
+
         String minioPath = fileUrl;
         if (fileUrl.startsWith("minio://")) {
             minioPath = fileUrl.replaceFirst("minio://[^/]+/", "");
@@ -143,19 +156,41 @@ public class FileMetadataController {
                 return RestResult.fail().message("文件不存在");
             }
             originalName = userFile.getFileName();
+            if (originalName != null && !originalName.contains(".") && userFile.getExtendName() != null) {
+                originalName = originalName + "." + userFile.getExtendName();
+            }
         }
         
         FileMetadata metadata = fileMetadataService.getByUserFileId(userFileId);
         Map<String, Object> metadataMap = new HashMap<>();
         String summary = null;
+        boolean hasMetadata = false;
         
         if (metadata != null) {
-            metadataMap.put("patient_name", metadata.getPatientName() != null ? metadata.getPatientName() : "");
-            metadataMap.put("patient_id", metadata.getPatientId() != null ? metadata.getPatientId() : "");
-            metadataMap.put("department", metadata.getDepartment() != null ? metadata.getDepartment() : "");
-            metadataMap.put("diagnosis_info", metadata.getDiagnosis() != null ? metadata.getDiagnosis() : "");
-            metadataMap.put("file_category", metadata.getFileCategory() != null ? metadata.getFileCategory() : "");
-            metadataMap.put("visit_date", metadata.getVisitDate() != null ? metadata.getVisitDate() : "");
+            if (metadata.getPatientName() != null && !metadata.getPatientName().isEmpty()) {
+                metadataMap.put("patient_name", metadata.getPatientName());
+                hasMetadata = true;
+            }
+            if (metadata.getPatientId() != null && !metadata.getPatientId().isEmpty()) {
+                metadataMap.put("patient_id", metadata.getPatientId());
+                hasMetadata = true;
+            }
+            if (metadata.getDepartment() != null && !metadata.getDepartment().isEmpty()) {
+                metadataMap.put("department", metadata.getDepartment());
+                hasMetadata = true;
+            }
+            if (metadata.getDiagnosis() != null && !metadata.getDiagnosis().isEmpty()) {
+                metadataMap.put("diagnosis_info", metadata.getDiagnosis());
+                hasMetadata = true;
+            }
+            if (metadata.getFileCategory() != null && !metadata.getFileCategory().isEmpty()) {
+                metadataMap.put("file_category", metadata.getFileCategory());
+                hasMetadata = true;
+            }
+            if (metadata.getVisitDate() != null && !metadata.getVisitDate().isEmpty()) {
+                metadataMap.put("visit_date", metadata.getVisitDate());
+                hasMetadata = true;
+            }
             summary = metadata.getFileSummary();
         }
         
@@ -163,8 +198,13 @@ public class FileMetadataController {
         if (originalName != null && originalName.contains(".")) {
             fileType = originalName.substring(originalName.lastIndexOf(".") + 1);
         }
-        
-        JSONObject namingResult = ragFlowApiClient.generateNamingSuggestion(originalName, fileType, metadataMap, summary);
+
+        JSONObject namingResult;
+        if (!hasMetadata && (summary == null || summary.isEmpty())) {
+            namingResult = buildNamingFromOriginalName(originalName, metadata);
+        } else {
+            namingResult = ragFlowApiClient.generateNamingSuggestion(originalName, fileType, metadataMap, summary);
+        }
         
         Map<String, Object> result = new HashMap<>();
         result.put("userFileId", userFileId);
@@ -181,6 +221,41 @@ public class FileMetadataController {
         }
         
         return RestResult.success().data(result);
+    }
+
+    private JSONObject buildNamingFromOriginalName(String originalName, FileMetadata metadata) {
+        JSONObject result = new JSONObject();
+        String ext = "";
+        String nameWithoutExt = originalName != null ? originalName : "未命名文件";
+        if (originalName != null && originalName.contains(".")) {
+            ext = "." + originalName.substring(originalName.lastIndexOf(".") + 1);
+            nameWithoutExt = originalName.substring(0, originalName.lastIndexOf("."));
+        }
+        
+        StringBuilder suggestedName = new StringBuilder(nameWithoutExt);
+        if (metadata != null) {
+            if (metadata.getPatientName() != null && !metadata.getPatientName().isEmpty()) {
+                suggestedName.append("_").append(metadata.getPatientName());
+            }
+            if (metadata.getDepartment() != null && !metadata.getDepartment().isEmpty()) {
+                suggestedName.append("_").append(metadata.getDepartment());
+            }
+            if (metadata.getVisitDate() != null && !metadata.getVisitDate().isEmpty()) {
+                suggestedName.append("_").append(metadata.getVisitDate());
+            }
+        }
+        suggestedName.append(ext);
+        
+        result.put("suggested_name", suggestedName.toString());
+        
+        java.util.List<String> alternatives = new java.util.ArrayList<>();
+        alternatives.add(nameWithoutExt + "_文件" + ext);
+        if (metadata != null && metadata.getFileCategory() != null && !metadata.getFileCategory().isEmpty()) {
+            alternatives.add(nameWithoutExt + "_" + metadata.getFileCategory() + ext);
+        }
+        result.put("alternative_names", alternatives);
+        
+        return result;
     }
 
     @PostMapping("/ai/complete")

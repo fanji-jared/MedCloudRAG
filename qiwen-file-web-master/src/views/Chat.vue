@@ -355,13 +355,7 @@ export default {
           max_tokens: 2048
         }
       },
-      quickQuestions: [
-        '如何诊断和治疗高血压？',
-        '糖尿病患者的饮食禁忌有哪些？',
-        '心律不齐的常见原因是什么？',
-        '什么是冠心病及其预防措施？',
-        '如何进行高效健康的运动？'
-      ]
+      quickQuestions: []
     }
   },
   computed: {
@@ -388,9 +382,34 @@ export default {
           this.currentSessionId = ''
         }
       }
+      this.loadQuickQuestions(newKbId)
     }
   },
   methods: {
+    async loadQuickQuestions(kbId) {
+      if (!kbId) {
+        this.quickQuestions = []
+        return
+      }
+      try {
+        const res = await knowledgeApi.getChatConfig(kbId)
+        if ((res.success || res.code === 0 || res.code === 200) && res.data) {
+          const config = res.data
+          if (config.quickQuestionMode === 'manual' && config.quickQuestions && config.quickQuestions.length > 0) {
+            this.quickQuestions = config.quickQuestions.filter(q => q && q.trim())
+          } else if (config.suggestQuestion) {
+            this.quickQuestions = []
+          } else {
+            this.quickQuestions = []
+          }
+        } else {
+          this.quickQuestions = []
+        }
+      } catch (e) {
+        console.error('加载快速问题失败:', e)
+        this.quickQuestions = []
+      }
+    },
     async loadAdjustableParams() {
       try {
         const res = await chatApi.getAdjustableParams()
@@ -518,6 +537,7 @@ export default {
           }))
           if (this.knowledgeBaseList.length > 0) {
             this.selectedKB = this.knowledgeBaseList[0].id
+            this.loadQuickQuestions(this.selectedKB)
           }
         }
 
