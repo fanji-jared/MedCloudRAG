@@ -796,7 +796,7 @@ export default {
       }
 
       const userMessage = {
-        id: `msg_${Date.now()}`,
+        id: `msg_user_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
         role: 'user',
         content: this.inputMessage.trim(),
         timestamp: new Date().toISOString()
@@ -810,7 +810,7 @@ export default {
       this.streamingContent = ''
 
       const aiMessage = {
-        id: `msg_${Date.now()}`,
+        id: `msg_ai_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
         role: 'assistant',
         content: '',
         sources: [],

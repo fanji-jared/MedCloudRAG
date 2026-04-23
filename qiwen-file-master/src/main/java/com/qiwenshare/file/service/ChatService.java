@@ -72,23 +72,28 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
     public SseEmitter chat(String sessionId, String kbId, String question, String userId, Map<String, Object> inferenceParams) {
         SseEmitter emitter = new SseEmitter(120000L);
+        final boolean[] emitterCompleted = {false};
+
+        emitter.onCompletion(() -> emitterCompleted[0] = true);
+        emitter.onTimeout(() -> emitterCompleted[0] = true);
+        emitter.onError(e -> emitterCompleted[0] = true);
 
         executor.execute(() -> {
             try {
-                emitter.send(SseEmitter.event().name("start").data(sessionId));
+                safeSend(emitter, "start", sessionId, emitterCompleted);
 
                 long startTime = System.currentTimeMillis();
 
                 KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
                 if (kb == null) {
-                    emitter.send(SseEmitter.event().name("error").data("知识库不存在"));
-                    emitter.complete();
+                    safeSend(emitter, "error", "知识库不存在", emitterCompleted);
+                    safeComplete(emitter, emitterCompleted);
                     return;
                 }
 
                 if (!kbPermissionService.canAccessKb(kbId, userId)) {
-                    emitter.send(SseEmitter.event().name("error").data("您没有权限访问该知识库"));
-                    emitter.complete();
+                    safeSend(emitter, "error", "您没有权限访问该知识库", emitterCompleted);
+                    safeComplete(emitter, emitterCompleted);
                     return;
                 }
 
@@ -110,8 +115,8 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
 
                 if (needCreateAssistant) {
                     if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
-                        emitter.send(SseEmitter.event().name("error").data("该知识库尚未同步到RAGFlow，请联系管理员"));
-                        emitter.complete();
+                        safeSend(emitter, "error", "该知识库尚未同步到RAGFlow，请联系管理员", emitterCompleted);
+                        safeComplete(emitter, emitterCompleted);
                         return;
                     }
 
@@ -130,19 +135,19 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             knowledgeBaseMapper.updateById(kb);
                             log.info("问答时自动修复Chat Assistant成功: kbId={}, chatId={}, assistantName={}", kb.getKbId(), ragflowChatId, kb.getName());
                         } else {
-                            emitter.send(SseEmitter.event().name("error").data("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答"));
-                            emitter.complete();
+                            safeSend(emitter, "error", "该知识库尚未解析任何文件，请先上传并解析文件后再进行问答", emitterCompleted);
+                            safeComplete(emitter, emitterCompleted);
                             return;
                         }
                     } catch (Exception e) {
                         log.warn("问答时自动修复Chat Assistant失败: kbId={}, error={}", kb.getKbId(), e.getMessage());
                         String errorMsg = e.getMessage();
                         if (errorMsg != null && (errorMsg.contains("doesn't own parsed file") || errorMsg.contains("没有已解析的文件"))) {
-                            emitter.send(SseEmitter.event().name("error").data("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答"));
+                            safeSend(emitter, "error", "该知识库尚未解析任何文件，请先上传并解析文件后再进行问答", emitterCompleted);
                         } else {
-                            emitter.send(SseEmitter.event().name("error").data("知识库Chat Assistant创建失败: " + errorMsg));
+                            safeSend(emitter, "error", "知识库Chat Assistant创建失败: " + errorMsg, emitterCompleted);
                         }
-                        emitter.complete();
+                        safeComplete(emitter, emitterCompleted);
                         return;
                     }
                 }
@@ -163,8 +168,8 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                         log.info("为会话创建RAGFlow Session: sessionId={}, ragflowSessionId={}", sessionId, ragflowSessionId);
                     } catch (Exception e) {
                         log.error("创建RAGFlow Session失败: sessionId={}", sessionId, e);
-                        emitter.send(SseEmitter.event().name("error").data("创建对话会话失败: " + e.getMessage()));
-                        emitter.complete();
+                        safeSend(emitter, "error", "创建对话会话失败: " + e.getMessage(), emitterCompleted);
+                        safeComplete(emitter, emitterCompleted);
                         return;
                     }
                 }
@@ -201,23 +206,22 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     kb.getRagflowChatId(), question, finalRagflowSessionId,
                     effectiveInferenceParams,
                     incrementalAnswer -> {
+                        if (emitterCompleted[0]) return;
                         try {
                             answerBuilder.append(incrementalAnswer);
                             emitter.send(SseEmitter.event().name("chunk").data(incrementalAnswer));
-                        } catch (IOException e) {
-                            log.error("发送SSE消息失败", e);
+                        } catch (Exception e) {
+                            log.warn("发送SSE chunk失败: {}", e.getMessage());
                         }
                     },
                     sources -> sourcesBuilder.append(sources),
                     error -> {
-                        try {
-                            emitter.send(SseEmitter.event().name("error").data(error));
-                            emitter.complete();
-                        } catch (IOException e) {
-                            log.error("发送错误消息失败", e);
-                        }
+                        if (emitterCompleted[0]) return;
+                        safeSend(emitter, "error", error, emitterCompleted);
+                        safeComplete(emitter, emitterCompleted);
                     },
                     () -> {
+                        if (emitterCompleted[0]) return;
                         try {
                             long endTime = System.currentTimeMillis();
                             String answer = answerBuilder.toString();
@@ -274,7 +278,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                                         }
                                         chatHistory.setSources(mappedSources.toJSONString());
                                         if (mappedSources.size() > 0) {
-                                            emitter.send(SseEmitter.event().name("sources").data(mappedSources.toJSONString()));
+                                            safeSend(emitter, "sources", mappedSources.toJSONString(), emitterCompleted);
                                         }
                                     }
                                 } catch (Exception e) {
@@ -285,28 +289,20 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             chatHistoryService.save(chatHistory);
                             baseMapper.incrementMessageCount(sessionId);
 
-                            emitter.send(SseEmitter.event().name("done").data(chatHistory.getChatId()));
-                            emitter.complete();
+                            safeSend(emitter, "done", chatHistory.getChatId(), emitterCompleted);
+                            safeComplete(emitter, emitterCompleted);
                         } catch (Exception e) {
                             log.error("保存聊天记录失败", e);
-                            try {
-                                emitter.send(SseEmitter.event().name("error").data("保存聊天记录失败"));
-                                emitter.completeWithError(e);
-                            } catch (IOException ioException) {
-                                log.error("发送错误消息失败", ioException);
-                            }
+                            safeSend(emitter, "error", "保存聊天记录失败", emitterCompleted);
+                            safeCompleteWithError(emitter, e, emitterCompleted);
                         }
                     }
                 );
 
             } catch (Exception e) {
                 log.error("聊天处理失败", e);
-                try {
-                    emitter.send(SseEmitter.event().name("error").data(e.getMessage()));
-                    emitter.completeWithError(e);
-                } catch (IOException ioException) {
-                    log.error("发送错误消息失败", ioException);
-                }
+                safeSend(emitter, "error", e.getMessage(), emitterCompleted);
+                safeCompleteWithError(emitter, e, emitterCompleted);
             }
         });
 
@@ -356,6 +352,36 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
             return false;
         }
         return PREVIEWABLE_EXTENSIONS.contains(extendName.toLowerCase());
+    }
+
+    private void safeSend(SseEmitter emitter, String eventName, Object data, boolean[] emitterCompleted) {
+        if (emitterCompleted[0]) return;
+        try {
+            emitter.send(SseEmitter.event().name(eventName).data(data));
+        } catch (Exception e) {
+            emitterCompleted[0] = true;
+            log.warn("SSE发送失败(event={}): {}", eventName, e.getMessage());
+        }
+    }
+
+    private void safeComplete(SseEmitter emitter, boolean[] emitterCompleted) {
+        if (emitterCompleted[0]) return;
+        try {
+            emitterCompleted[0] = true;
+            emitter.complete();
+        } catch (Exception e) {
+            log.warn("SSE complete失败: {}", e.getMessage());
+        }
+    }
+
+    private void safeCompleteWithError(SseEmitter emitter, Exception error, boolean[] emitterCompleted) {
+        if (emitterCompleted[0]) return;
+        try {
+            emitterCompleted[0] = true;
+            emitter.completeWithError(error);
+        } catch (Exception e) {
+            log.warn("SSE completeWithError失败: {}", e.getMessage());
+        }
     }
 
     public ChatSession createSession(String userId, String kbId, String title) {

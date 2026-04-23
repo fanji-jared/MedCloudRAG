@@ -252,8 +252,7 @@ import {
   getUserFileStats,
   getLoginHistory,
   logoutSystem as logoutSystemApi,
-  submitUpgradeRequest as submitUpgradeRequestApi,
-  checkPendingUpgrade
+  submitUpgradeRequest as submitUpgradeRequestApi
 } from '@/request/user'
 
 export default {
