@@ -84,7 +84,7 @@ export default {
     
     computedColor() {
       const style = this.watermarkStyle || {}
-      const opacity = style.opacity || 0.1
+      const opacity = style.opacity || 0.06
       const color = style.fontColor || '#000000'
       
       const r = parseInt(color.slice(1, 3), 16)
@@ -136,36 +136,37 @@ export default {
       const canvas = document.createElement('canvas')
       const ctx = canvas.getContext('2d')
       
-      const fontSize = style.fontSize || 14
+      const fontSize = style.fontSize || 12
       ctx.font = `${fontSize}px Arial, sans-serif`
       const textLines = this.watermarkText.split('\n')
-      const lineHeight = fontSize * 1.5
+      const lineHeight = fontSize * 1.4
       const maxWidth = Math.max(...textLines.map(line => ctx.measureText(line).width))
-      
-      const canvasWidth = maxWidth + 50
-      const canvasHeight = textLines.length * lineHeight + 30
-      
+
+      const canvasWidth = maxWidth + 40
+      const canvasHeight = textLines.length * lineHeight + 20
+
       canvas.width = canvasWidth
       canvas.height = canvasHeight
-      
+
       ctx.font = `${fontSize}px Arial, sans-serif`
       ctx.fillStyle = this.computedColor
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      
-      const rotate = style.rotate || -20
+
+      const rotate = style.rotate || -22
+
       ctx.translate(canvasWidth / 2, canvasHeight / 2)
       ctx.rotate((rotate * Math.PI) / 180)
-      
+
       textLines.forEach((line, index) => {
         const y = (index - (textLines.length - 1) / 2) * lineHeight
         ctx.fillText(line, 0, y)
       })
-      
+
       const dataUrl = canvas.toDataURL('image/png')
-      
+
       this.removeWatermark()
-      
+
       const watermarkDiv = document.createElement('div')
       watermarkDiv.className = 'watermark-layer'
       watermarkDiv.setAttribute('data-watermark', 'true')
@@ -179,8 +180,8 @@ export default {
         z-index: ${style.zIndex || 9999};
         background-image: url(${dataUrl});
         background-repeat: repeat;
-        background-position: ${(style.gapX || 200) / 2}px ${(style.gapY || 150) / 2}px;
-        background-size: ${style.gapX || 200}px ${style.gapY || 150}px;
+        background-position: ${(style.gapX || 280) / 2}px ${(style.gapY || 200) / 2}px;
+        background-size: ${style.gapX || 280}px ${style.gapY || 200}px;
         user-select: none;
         -webkit-user-select: none;
         -moz-user-select: none;

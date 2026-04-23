@@ -5,21 +5,14 @@
       <p>配置智能问答使用的LLM模型和对话参数，设置后对所有对话生效</p>
     </div>
 
-    <el-alert
-      title="配置优先级说明"
-      type="info"
-      :closable="false"
-      show-icon
-      style="margin-bottom: 20px;"
-    >
-      <template slot="default">
-        此页面配置的是用户个人默认参数，优先级高于系统默认和知识库配置。各知识库可在知识库管理中设置独立的对话参数。
-      </template>
-    </el-alert>
-
     <el-tabs v-model="activeTab" class="config-tabs">
-      <el-tab-pane v-if="!isPatient" label="模型与提示词" name="model">
+      <el-tab-pane v-if="!isPatient" name="model">
+        <span slot="label"><i class="el-icon-magic-stick"></i> 模型与提示词</span>
         <div class="config-section">
+          <div class="priority-tip">
+            <i class="el-icon-info"></i>
+            此页面配置的是用户个人默认参数，优先级高于系统默认和知识库配置。各知识库可在知识库管理中设置独立的对话参数。
+          </div>
           <el-form :model="llmConfig" label-width="120px">
             <div class="form-section">
               <div class="section-title">
@@ -142,6 +135,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="检索配置" name="retrieval">
+        <span slot="label"><i class="el-icon-search"></i> 检索配置</span>
         <div class="config-section">
           <el-form :model="retrievalConfig" label-width="140px">
             <div class="form-section">
@@ -189,6 +183,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="生成配置" name="generation">
+        <span slot="label"><i class="el-icon-odometer"></i> 生成配置</span>
         <div class="config-section">
           <el-form :model="generationConfig" label-width="120px">
             <div class="form-section">
@@ -196,46 +191,58 @@
                 <i class="el-icon-odometer"></i>
                 生成参数
               </div>
-              <el-form-item label="Temperature">
-                <el-slider
-                  v-model="generationConfig.temperature"
-                  :min="0"
-                  :max="2"
-                  :step="0.1"
-                  show-input
-                ></el-slider>
-                <div class="param-hint">控制输出随机性，值越高越随机</div>
-              </el-form-item>
+              <el-row :gutter="24">
+                <el-col :span="12">
+                  <el-form-item label="Temperature">
+                    <el-slider
+                      v-model="generationConfig.temperature"
+                      :min="0"
+                      :max="2"
+                      :step="0.1"
+                      show-input
+                    ></el-slider>
+                    <div class="param-hint">控制输出随机性，值越高越随机</div>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="Top P">
+                    <el-slider
+                      v-model="generationConfig.topP"
+                      :min="0"
+                      :max="1"
+                      :step="0.05"
+                      show-input
+                    ></el-slider>
+                    <div class="param-hint">核采样参数，控制输出多样性</div>
+                  </el-form-item>
+                </el-col>
+              </el-row>
 
-              <el-form-item label="Top P">
-                <el-slider
-                  v-model="generationConfig.topP"
-                  :min="0"
-                  :max="1"
-                  :step="0.05"
-                  show-input
-                ></el-slider>
-                <div class="param-hint">核采样参数，控制输出多样性</div>
-              </el-form-item>
-
-              <el-form-item label="Top K">
-                <el-input-number
-                  v-model="generationConfig.topK"
-                  :min="1"
-                  :max="100"
-                ></el-input-number>
-                <div class="param-hint">限制每步考虑的词汇数量</div>
-              </el-form-item>
-
-              <el-form-item label="最大 Token 数">
-                <el-input-number
-                  v-model="generationConfig.maxTokens"
-                  :min="100"
-                  :max="32000"
-                  :step="100"
-                ></el-input-number>
-                <div class="param-hint">限制单次回答的最大Token数</div>
-              </el-form-item>
+              <el-row :gutter="24">
+                <el-col :span="12">
+                  <el-form-item label="Top K">
+                    <el-input-number
+                      v-model="generationConfig.topK"
+                      :min="1"
+                      :max="100"
+                      style="width: 100%"
+                    ></el-input-number>
+                    <div class="param-hint">限制每步考虑的词汇数量</div>
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="最大 Token 数">
+                    <el-input-number
+                      v-model="generationConfig.maxTokens"
+                      :min="100"
+                      :max="32000"
+                      :step="100"
+                      style="width: 100%"
+                    ></el-input-number>
+                    <div class="param-hint">限制单次回答的最大Token数</div>
+                  </el-form-item>
+                </el-col>
+              </el-row>
             </div>
 
             <el-form-item>
@@ -247,6 +254,7 @@
       </el-tab-pane>
 
       <el-tab-pane label="快速问题" name="quickQuestion">
+        <span slot="label"><i class="el-icon-chat-dot-round"></i> 快速问题</span>
         <div class="config-section">
           <el-form :model="quickQuestionConfig" label-width="120px">
             <div class="form-section">
@@ -448,30 +456,19 @@ export default {
 
     async saveModelConfig() {
       try {
-        const res = await modelApi.saveLlmConfig({
-          provider: this.llmConfig.provider,
-          model: this.llmConfig.model,
-          apiKey: this.llmConfig.apiKey,
-          apiUrl: this.llmConfig.baseUrl,
-          temperature: this.generationConfig.temperature,
-          topK: this.generationConfig.topK,
-          topP: this.generationConfig.topP,
-          maxTokens: this.generationConfig.maxTokens
-        })
-        if (res.success || res.code === 0 || res.code === 200) {
-          const userConfigMap = {
-            llm_model: this.llmConfig.model,
-            prompt_template: this.promptConfig.systemPrompt,
-            description: this.promptConfig.description,
-            opener: this.promptConfig.opener,
-            empty_response: this.promptConfig.emptyResponse
-          }
-          await this.saveUserConfigs(userConfigMap)
-          this.$message.success('模型与提示词配置已保存')
-          this.$emit('config-saved', { type: 'model' })
-        } else {
-          this.$message.error(res.message || '保存失败')
+        const userConfigMap = {
+          llm_model: this.llmConfig.model,
+          llm_provider: this.llmConfig.provider,
+          llm_api_key: this.llmConfig.apiKey,
+          llm_base_url: this.llmConfig.baseUrl,
+          prompt_template: this.promptConfig.systemPrompt,
+          description: this.promptConfig.description,
+          opener: this.promptConfig.opener,
+          empty_response: this.promptConfig.emptyResponse
         }
+        await this.saveUserConfigs(userConfigMap)
+        this.$message.success('模型与提示词配置已保存')
+        this.$emit('config-saved', { type: 'model' })
       } catch (e) {
         this.$message.error('保存配置失败')
       }
@@ -512,14 +509,6 @@ export default {
           max_tokens: String(this.generationConfig.maxTokens)
         }
         await this.saveUserConfigs(userConfigMap)
-        if (!this.isPatient) {
-          await this.saveConfigsToBackend([
-            { key: 'default_temperature', value: String(this.generationConfig.temperature), desc: '默认温度参数' },
-            { key: 'default_top_p', value: String(this.generationConfig.topP), desc: '默认Top-P参数' },
-            { key: 'default_max_tokens', value: String(this.generationConfig.maxTokens), desc: '默认最大Token数' },
-            { key: 'default_top_k', value: String(this.generationConfig.topK), desc: '默认Top-K参数' }
-          ])
-        }
         this.$message.success('生成配置已保存')
         this.$emit('config-saved', { type: 'generation' })
       } catch (e) {
@@ -572,18 +561,6 @@ export default {
       }
     },
 
-    async saveConfigsToBackend(configs) {
-      const promises = configs.map(({ key, value, desc }) =>
-        systemConfigApi.saveSystemConfig({
-          configGroup: 'ragflow',
-          configKey: key,
-          configValue: value,
-          configDesc: desc
-        })
-      )
-      await Promise.all(promises)
-    },
-
     async loadAvailableModels() {
       try {
         const res = await modelApi.getAvailableModels()
@@ -607,66 +584,163 @@ export default {
 
 <style lang="stylus" scoped>
 .model-config {
-  padding: 24px;
+  padding: 28px 32px;
   background-color: #fff;
-  border-radius: 8px;
+  border-radius: 10px;
+  min-height: calc(100vh - 120px);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
 
   .config-header {
-    margin-bottom: 24px;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #f0f0f0;
 
     h2 {
       margin: 0 0 8px;
-      font-size: 20px;
-      color: #303133;
+      font-size: 22px;
+      font-weight: 600;
+      color: #1a1a1a;
     }
 
     p {
       margin: 0;
-      color: #909399;
+      color: #999;
       font-size: 14px;
     }
   }
 
   .config-tabs {
+    ::v-deep .el-tabs__header {
+      margin-bottom: 24px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    ::v-deep .el-tabs__nav-wrap::after {
+      display: none;
+    }
+
+    ::v-deep .el-tabs__active-bar {
+      height: 3px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #409eff, #66b1ff);
+    }
+
+    ::v-deep .el-tabs__item {
+      font-size: 14px;
+      font-weight: 500;
+      color: #606266;
+      padding: 0 20px;
+      height: 44px;
+      line-height: 44px;
+      transition: all 0.3s ease;
+
+      i {
+        margin-right: 5px;
+        font-size: 15px;
+      }
+
+      &:hover {
+        color: #409eff;
+      }
+
+      &.is-active {
+        color: #409eff;
+        font-weight: 600;
+      }
+    }
+
     ::v-deep .el-tabs__content {
-      padding: 20px 0;
+      padding: 4px 0 0;
+    }
+  }
+
+  .priority-tip {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px 16px;
+    margin-bottom: 24px;
+    background: linear-gradient(135deg, #ecf5ff 0%, #f0f7ff 100%);
+    border-left: 3px solid #409eff;
+    border-radius: 6px;
+    font-size: 13px;
+    color: #506e8a;
+    line-height: 1.6;
+
+    i {
+      color: #409eff;
+      font-size: 15px;
+      margin-top: 1px;
+      flex-shrink: 0;
     }
   }
 
   .config-section {
-    max-width: 700px;
+    max-width: 900px;
 
     .form-section {
       margin-bottom: 24px;
-      padding: 20px;
-      background: #f9fafb;
-      border-radius: 8px;
+      padding: 24px 28px;
+      background: #fafbfc;
+      border-radius: 10px;
+      border: 1px solid #eeeef0;
+      transition: box-shadow 0.2s ease;
+
+      &:hover {
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
+      }
 
       .section-title {
+        display: flex;
+        align-items: center;
         font-size: 15px;
-        font-weight: 500;
+        font-weight: 600;
         color: #303133;
-        margin-bottom: 20px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid #e4e7ed;
+        margin-bottom: 22px;
+        padding-bottom: 14px;
+        border-bottom: 1px dashed #e4e7ed;
 
         i {
           margin-right: 8px;
           color: #409eff;
+          font-size: 16px;
+        }
+      }
+
+      ::v-deep .el-row {
+        .el-col {
+          &:not(:last-child) .el-form-item {
+            margin-right: 0;
+          }
         }
       }
     }
 
     .param-hint {
       font-size: 12px;
-      color: #909399;
+      color: #aaa;
       margin-top: 4px;
+      line-height: 1.5;
     }
 
     .test-result-detail {
       margin-top: 8px;
       font-size: 13px;
       color: #606266;
+    }
+
+    ::v-deep .el-form-item {
+      margin-bottom: 20px;
+    }
+
+    ::v-deep .el-form-item__label {
+      color: #555;
+      font-weight: 500;
+    }
+
+    ::v-deep .el-button--primary {
+      border-radius: 6px;
+      padding: 10px 20px;
     }
   }
 }
