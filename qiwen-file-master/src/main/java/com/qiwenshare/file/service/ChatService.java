@@ -57,6 +57,13 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
     @Resource
     private UserFileMapper userFileMapper;
 
+    @Resource
+    private UserConfigService userConfigService;
+
+    public RAGFlowApiClient getRagflowApiClient() {
+        return ragflowApiClient;
+    }
+
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     public SseEmitter chat(String sessionId, String kbId, String question, String userId) {
@@ -85,7 +92,23 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     return;
                 }
 
+                boolean needCreateAssistant = false;
                 if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
+                    needCreateAssistant = true;
+                } else {
+                    try {
+                        com.alibaba.fastjson2.JSONObject assistantInfo = ragflowApiClient.getChatAssistant(kb.getRagflowChatId());
+                        if (assistantInfo == null) {
+                            needCreateAssistant = true;
+                            log.info("chat()检测到Assistant在RAGFlow中不存在(kbId={}, ragflowChatId={})，需要重建", kbId, kb.getRagflowChatId());
+                        }
+                    } catch (Exception e) {
+                        needCreateAssistant = true;
+                        log.warn("chat()验证Assistant是否存在时异常(kbId={}, ragflowChatId={})，将尝试重建: {}", kbId, kb.getRagflowChatId(), e.getMessage());
+                    }
+                }
+
+                if (needCreateAssistant) {
                     if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
                         emitter.send(SseEmitter.event().name("error").data("该知识库尚未同步到RAGFlow，请联系管理员"));
                         emitter.complete();
@@ -153,10 +176,25 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 StringBuilder sourcesBuilder = new StringBuilder();
                 String finalRagflowSessionId = ragflowSessionId;
 
-                Map<String, Object> effectiveInferenceParams = inferenceParams;
+                Map<String, Object> effectiveInferenceParams = new HashMap<>();
 
-                if (effectiveInferenceParams == null || effectiveInferenceParams.isEmpty()) {
-                    effectiveInferenceParams = new HashMap<>();
+                try {
+                    Long userIdLong = null;
+                    try {
+                        userIdLong = Long.parseLong(userId);
+                    } catch (NumberFormatException e) {
+                        // ignore
+                    }
+                    Map<String, Object> mergedParams = userConfigService.getMergedChatParams(kbId, userIdLong);
+                    if (mergedParams != null && !mergedParams.isEmpty()) {
+                        effectiveInferenceParams.putAll(mergedParams);
+                    }
+                } catch (Exception e) {
+                    log.warn("加载合并参数失败，使用默认值: {}", e.getMessage());
+                }
+
+                if (inferenceParams != null && !inferenceParams.isEmpty()) {
+                    effectiveInferenceParams.putAll(inferenceParams);
                 }
 
                 ragflowApiClient.chatCompletionsStream(
@@ -326,7 +364,23 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
             throw new RuntimeException("知识库不存在");
         }
 
+        boolean needCreateAssistant = false;
         if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
+            needCreateAssistant = true;
+        } else {
+            try {
+                com.alibaba.fastjson2.JSONObject assistantInfo = ragflowApiClient.getChatAssistant(kb.getRagflowChatId());
+                if (assistantInfo == null) {
+                    needCreateAssistant = true;
+                    log.info("createSession()检测到Assistant在RAGFlow中不存在(kbId={}, ragflowChatId={})，需要重建", kbId, kb.getRagflowChatId());
+                }
+            } catch (Exception e) {
+                needCreateAssistant = true;
+                log.warn("createSession()验证Assistant是否存在时异常(kbId={}, ragflowChatId={})，将尝试重建: {}", kbId, kb.getRagflowChatId(), e.getMessage());
+            }
+        }
+
+        if (needCreateAssistant) {
             if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
                 throw new RuntimeException("该知识库尚未同步到RAGFlow，请联系管理员");
             }

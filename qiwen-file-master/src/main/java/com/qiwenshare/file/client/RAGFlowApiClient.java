@@ -49,6 +49,22 @@ public class RAGFlowApiClient {
         return (url != null && !url.isEmpty()) ? url : DEFAULT_RAGFLOW_URL;
     }
 
+    private Object toNumber(Object value) {
+        if (value instanceof Number) return value;
+        if (value instanceof String) {
+            try {
+                String s = (String) value;
+                if (s.contains(".") || s.contains("e") || s.contains("E")) {
+                    return Double.parseDouble(s);
+                }
+                return Integer.parseInt(s);
+            } catch (NumberFormatException e) {
+                return value;
+            }
+        }
+        return value;
+    }
+
     private String getRagflowApiKey() {
         String apiKey = systemConfigService.getConfigValue("ragflow", "api_key");
         return (apiKey != null && !apiKey.isEmpty()) ? apiKey : DEFAULT_RAGFLOW_API_KEY;
@@ -827,13 +843,25 @@ public class RAGFlowApiClient {
 
         if (inferenceParams != null && !inferenceParams.isEmpty()) {
             if (inferenceParams.containsKey("temperature")) {
-                body.put("temperature", inferenceParams.get("temperature"));
+                body.put("temperature", toNumber(inferenceParams.get("temperature")));
             }
             if (inferenceParams.containsKey("top_p")) {
-                body.put("top_p", inferenceParams.get("top_p"));
+                body.put("top_p", toNumber(inferenceParams.get("top_p")));
             }
             if (inferenceParams.containsKey("max_tokens")) {
-                body.put("max_tokens", inferenceParams.get("max_tokens"));
+                body.put("max_tokens", toNumber(inferenceParams.get("max_tokens")));
+            }
+            if (inferenceParams.containsKey("top_n")) {
+                body.put("top_n", toNumber(inferenceParams.get("top_n")));
+            }
+            if (inferenceParams.containsKey("top_k")) {
+                body.put("top_k", toNumber(inferenceParams.get("top_k")));
+            }
+            if (inferenceParams.containsKey("similarity_threshold")) {
+                body.put("similarity_threshold", toNumber(inferenceParams.get("similarity_threshold")));
+            }
+            if (inferenceParams.containsKey("vector_similarity_weight")) {
+                body.put("vector_similarity_weight", toNumber(inferenceParams.get("vector_similarity_weight")));
             }
         }
 
@@ -1383,9 +1411,11 @@ public class RAGFlowApiClient {
                     return jsonResponse;
                 }
             }
-            log.error("获取RAGFlow LLM工厂列表失败: response={}", response.getBody());
+            log.warn("获取RAGFlow LLM工厂列表失败: response={}", response.getBody());
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound e) {
+            log.info("RAGFlow版本不支持LLM工厂列表接口(/api/v1/llm/factories)，将使用备用模型列表");
         } catch (Exception e) {
-            log.error("获取RAGFlow LLM工厂列表异常", e);
+            log.warn("获取RAGFlow LLM工厂列表异常: {}", e.getMessage());
         }
         return null;
     }

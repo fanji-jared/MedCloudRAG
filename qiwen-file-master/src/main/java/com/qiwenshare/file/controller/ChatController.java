@@ -64,7 +64,23 @@ public class ChatController {
         boolean created = false;
         String ragflowChatId = kb.getRagflowChatId();
 
+        boolean needCreate = false;
         if (ragflowChatId == null || ragflowChatId.isEmpty()) {
+            needCreate = true;
+        } else {
+            try {
+                com.alibaba.fastjson2.JSONObject assistantInfo = chatService.getRagflowApiClient().getChatAssistant(ragflowChatId);
+                if (assistantInfo == null) {
+                    needCreate = true;
+                    log.info("知识库 {} 的Assistant在RAGFlow中不存在(ragflowChatId={})，需要重建", kbId, ragflowChatId);
+                }
+            } catch (Exception e) {
+                needCreate = true;
+                log.warn("验证知识库 {} 的Assistant是否存在时异常(ragflowChatId={})，将尝试重建: {}", kbId, ragflowChatId, e.getMessage());
+            }
+        }
+
+        if (needCreate) {
             try {
                 ragflowChatId = knowledgeBaseService.createChatAssistantForExistingKb(kb);
                 if (ragflowChatId != null && !ragflowChatId.isEmpty()) {

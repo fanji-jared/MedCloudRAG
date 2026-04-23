@@ -394,11 +394,11 @@ export default {
           if (userConfigs.llm_model) this.llmConfig.model = userConfigs.llm_model
           if (userConfigs.temperature !== undefined) this.generationConfig.temperature = parseFloat(userConfigs.temperature)
           if (userConfigs.top_p !== undefined) this.generationConfig.topP = parseFloat(userConfigs.top_p)
-          if (userConfigs.top_k !== undefined) this.generationConfig.topK = parseInt(userConfigs.top_k)
+          if (userConfigs.llm_top_k !== undefined) this.generationConfig.topK = parseInt(userConfigs.llm_top_k)
           if (userConfigs.max_tokens !== undefined) this.generationConfig.maxTokens = parseInt(userConfigs.max_tokens)
           if (userConfigs.prompt_template) this.promptConfig.systemPrompt = userConfigs.prompt_template
           if (userConfigs.top_n !== undefined) this.retrievalConfig.topN = parseInt(userConfigs.top_n)
-          if (userConfigs.retrieval_top_k !== undefined) this.retrievalConfig.topK = parseInt(userConfigs.retrieval_top_k)
+          if (userConfigs.top_k !== undefined) this.retrievalConfig.topK = parseInt(userConfigs.top_k)
           if (userConfigs.similarity_threshold !== undefined) this.retrievalConfig.similarityThreshold = parseFloat(userConfigs.similarity_threshold)
           if (userConfigs.vector_similarity_weight !== undefined) this.retrievalConfig.vectorSimilarityWeight = parseFloat(userConfigs.vector_similarity_weight)
           if (userConfigs.description) this.promptConfig.description = userConfigs.description
@@ -478,7 +478,7 @@ export default {
       try {
         const userConfigMap = {
           top_n: String(this.retrievalConfig.topN),
-          retrieval_top_k: String(this.retrievalConfig.topK),
+          top_k: String(this.retrievalConfig.topK),
           similarity_threshold: String(this.retrievalConfig.similarityThreshold),
           vector_similarity_weight: String(this.retrievalConfig.vectorSimilarityWeight)
         }
@@ -505,7 +505,7 @@ export default {
         const userConfigMap = {
           temperature: String(this.generationConfig.temperature),
           top_p: String(this.generationConfig.topP),
-          top_k: String(this.generationConfig.topK),
+          llm_top_k: String(this.generationConfig.topK),
           max_tokens: String(this.generationConfig.maxTokens)
         }
         await this.saveUserConfigs(userConfigMap)
