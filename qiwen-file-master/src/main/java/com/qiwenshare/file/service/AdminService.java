@@ -39,6 +39,9 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
     private SystemConfigService systemConfigService;
 
     @Resource
+    private javax.sql.DataSource dataSourceRef;
+
+    @Resource
     private KnowledgeBaseMapper knowledgeBaseMapper;
 
     @Resource
@@ -336,16 +339,33 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
             long usedStorage = 0;
             long fileCount = 0;
 
-            if (userFileMapper != null) {
+            try {
                 com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.qiwenshare.file.domain.UserFile> wrapper =
                         new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
-                wrapper.select("SUM(file_size) as totalSize", "COUNT(*) as fileCount");
+                wrapper.select("COUNT(*) as fileCount");
                 java.util.List<java.util.Map<String, Object>> result = userFileMapper.selectMaps(wrapper);
                 if (result != null && !result.isEmpty() && result.get(0) != null) {
                     Map<String, Object> row = result.get(0);
-                    if (row.get("totalSize") != null) totalStorage = Long.parseLong(row.get("totalSize").toString());
                     if (row.get("fileCount") != null) fileCount = Long.parseLong(row.get("fileCount").toString());
                 }
+            } catch (Exception e) {
+                log.warn("统计文件数量失败: {}", e.getMessage());
+            }
+
+            try {
+                javax.sql.DataSource dataSource = dataSourceRef;
+                if (dataSource != null) {
+                    try (java.sql.Connection conn = dataSource.getConnection();
+                         java.sql.PreparedStatement ps = conn.prepareStatement(
+                                 "SELECT COALESCE(SUM(f.file_size), 0) as totalSize FROM userfile u LEFT JOIN file f ON f.file_id = u.file_id WHERE u.delete_flag = 0");
+                         java.sql.ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            totalStorage = rs.getLong("totalSize");
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("统计存储大小失败: {}", e.getMessage());
             }
 
             String quotaStr = systemConfigService.getConfigValue("system", "default_storage_quota");

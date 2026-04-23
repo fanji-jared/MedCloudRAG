@@ -880,7 +880,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['userInfo', 'role', 'isAdmin', 'isDoctor']),
+    ...mapGetters(['userInfo', 'role', 'isAdmin', 'isDoctor', 'isPatient']),
     canCreate() {
       return this.isDoctor || this.isAdmin
     },
@@ -927,6 +927,12 @@ export default {
     async loadRagConfig() {
       this.ragConfigLoading = true
       try {
+        if (this.isPatient) {
+          this.embeddingModels = getDefaultEmbeddingModels()
+          this.chunkMethods = getDefaultChunkMethods()
+          this.ragConfigDefaults = getDefaultRagConfig()
+          return
+        }
         const config = await fetchRagConfig()
         this.embeddingModels = config.embeddingModels || getDefaultEmbeddingModels()
         this.chunkMethods = config.chunkMethods || getDefaultChunkMethods()

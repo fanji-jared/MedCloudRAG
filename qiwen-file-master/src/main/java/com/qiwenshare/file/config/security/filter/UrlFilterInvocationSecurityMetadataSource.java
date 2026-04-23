@@ -38,7 +38,7 @@ public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocati
         urlRoleMap.put("/api/knowledge/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
         urlRoleMap.put("/api/knowledge/batch/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
         urlRoleMap.put("/api/knowledge/batch/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/chat-config", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/*/chat-config", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
         urlRoleMap.put("/api/knowledge/permission/grant", Arrays.asList("ROLE_admin", "ROLE_doctor"));
         urlRoleMap.put("/api/knowledge/permission/revoke", Arrays.asList("ROLE_admin", "ROLE_doctor"));
         urlRoleMap.put("/api/knowledge/*/authorize/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));

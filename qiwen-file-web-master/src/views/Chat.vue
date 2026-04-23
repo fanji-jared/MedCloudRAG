@@ -567,6 +567,7 @@ export default {
             .filter(kb => {
               if (this.isAdmin) return true
               if (String(kb.ownerId) === String(this.userInfo?.userId)) return true
+              if (kb.visibility === 'public') return true
               if (kb.isAuthorized && kb.permission) return true
               return false
             })
