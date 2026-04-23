@@ -113,8 +113,7 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             kb.getName(),
             kb.getEmbeddingModel(),
             kb.getParseMode(),
-            parserConfig,
-            kb.getLanguage() != null ? kb.getLanguage() : "Chinese"
+            parserConfig
         );
         
         if (ragflowDatasetId == null || ragflowDatasetId.isEmpty()) {
@@ -843,7 +842,6 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                             chunkMap.put("content", chunk.getString("content"));
                             chunkMap.put("documentId", chunk.getString("document_id"));
                             chunkMap.put("documentName", chunk.getString("docnm_kwd"));
-                            chunkMap.put("importantKeywords", chunk.getString("important_keywords"));
                             chunkMap.put("available", chunk.getBoolean("available"));
                             chunkMap.put("positions", chunk.getJSONArray("positions"));
                             result.add(chunkMap);

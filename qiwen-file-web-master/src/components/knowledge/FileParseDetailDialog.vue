@@ -150,10 +150,6 @@
               </el-tag>
             </div>
             <div class="chunk-content">{{ chunk.content }}</div>
-            <div class="chunk-meta" v-if="chunk.importantKeywords">
-              <span class="meta-label">关键词:</span>
-              <span class="meta-value">{{ chunk.importantKeywords }}</span>
-            </div>
           </div>
         </div>
         <div class="chunks-pagination" v-if="chunksTotal > chunksPageSize">
@@ -614,16 +610,6 @@ export default {
           -webkit-box-orient vertical
           overflow hidden
           text-overflow ellipsis
-
-        .chunk-meta
-          margin-top 8px
-          font-size 12px
-
-          .meta-label
-            color #909399
-
-          .meta-value
-            color #606266
 
     .chunks-pagination
       margin-top 12px

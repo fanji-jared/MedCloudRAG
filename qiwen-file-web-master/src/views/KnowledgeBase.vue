@@ -322,14 +322,6 @@
           <el-input-number v-model="newKB.chunkSize" :min="128" :max="2048" :step="64" :placeholder="systemDefaults.chunkSize || 512"></el-input-number>
           <span class="form-hint" v-if="systemDefaults.chunkSize">系统默认: {{ systemDefaults.chunkSize }}</span>
         </el-form-item>
-        <el-form-item label="知识库语言">
-          <el-select v-model="newKB.language" placeholder="请选择知识库语言" style="width: 100%">
-            <el-option label="中文" value="Chinese" />
-            <el-option label="英文" value="English" />
-            <el-option label="中英混合" value="Chinese+English" />
-          </el-select>
-          <div class="form-hint">知识库内容的语言，影响RAGFlow的文档解析和检索效果</div>
-        </el-form-item>
       </el-form>
       <span slot="footer" class="dialog-footer">
         <el-button @click="createDialogVisible = false">取消</el-button>
@@ -844,8 +836,7 @@ export default {
         visibility: 'private',
         parseMode: 'naive',
         embeddingModel: '',
-        chunkSize: 512,
-        language: 'Chinese'
+        chunkSize: 512
       },
       rules: {
         name: [{ required: true, message: '请输入知识库名称', trigger: 'blur' }],
@@ -1124,8 +1115,7 @@ export default {
         visibility: 'private',
         parseMode: this.ragConfigDefaults.parseMode || 'naive',
         embeddingModel: this.ragConfigDefaults.embeddingModel || '',
-        chunkSize: this.ragConfigDefaults.chunkSize || 512,
-        language: 'Chinese'
+        chunkSize: this.ragConfigDefaults.chunkSize || 512
       }
       if (this.$refs.createForm) {
         this.$refs.createForm.clearValidate()
