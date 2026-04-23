@@ -43,3 +43,7 @@ export const getUserFileStats = (p) => get('/user/file-stats', p)
 export const getLoginHistory = (p) => get('/user/login-history', p)
 // 登出系统
 export const logoutSystem = (p) => post('/user/logout', p)
+// 提交升级申请
+export const submitUpgradeRequest = (p) => post('/user/upgrade-request', p)
+// 检查是否有待处理的升级申请
+export const checkPendingUpgrade = (p) => get('/user/upgrade-request/pending', p)

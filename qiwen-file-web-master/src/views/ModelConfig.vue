@@ -288,6 +288,7 @@
 <script>
 import modelApi from '@/request/model'
 import systemConfigApi from '@/request/systemConfig'
+import { getUserConfig, saveUserConfig } from '@/request/chat'
 import { llmProviders as defaultLlmProviders } from '@/data/ragConfig'
 import { mapGetters } from 'vuex'
 
@@ -388,9 +389,9 @@ export default {
         }
       }
       try {
-        const userConfigRes = await this.$http.get('/api/chat/user-config')
-        if ((userConfigRes.data?.success || userConfigRes.data?.code === 0 || userConfigRes.data?.code === 200) && userConfigRes.data?.data) {
-          const userConfigs = userConfigRes.data.data.userConfigs || {}
+        const userConfigRes = await getUserConfig()
+        if ((userConfigRes.success || userConfigRes.code === 0 || userConfigRes.code === 200) && userConfigRes.data) {
+          const userConfigs = userConfigRes.data.userConfigs || {}
           if (userConfigs.llm_model) this.llmConfig.model = userConfigs.llm_model
           if (userConfigs.temperature !== undefined) this.generationConfig.temperature = parseFloat(userConfigs.temperature)
           if (userConfigs.top_p !== undefined) this.generationConfig.topP = parseFloat(userConfigs.top_p)
@@ -554,7 +555,7 @@ export default {
 
     async saveUserConfigs(configMap) {
       try {
-        await this.$http.put('/api/chat/user-config', configMap)
+        await saveUserConfig(configMap)
       } catch (e) {
         console.error('保存用户配置失败:', e)
         throw e

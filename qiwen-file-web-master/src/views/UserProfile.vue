@@ -251,7 +251,9 @@ import {
   getUserStorageInfo,
   getUserFileStats,
   getLoginHistory,
-  logoutSystem as logoutSystemApi
+  logoutSystem as logoutSystemApi,
+  submitUpgradeRequest as submitUpgradeRequestApi,
+  checkPendingUpgrade
 } from '@/request/user'
 
 export default {
@@ -493,7 +495,7 @@ export default {
       }
       this.upgradeSubmitting = true
       try {
-        await this.$http.post('/api/upgrade-request', {
+        await submitUpgradeRequestApi({
           userId: this.currentUser.userId,
           currentQuota: this.storageInfo.totalQuota,
           targetSizeGB: this.upgradeForm.targetSize,
