@@ -21,6 +21,7 @@ export const createBackup = () => post('/admin/backup')
 export const getBackupList = () => get('/admin/backup/list')
 export const downloadBackup = (filename) => `/api/admin/backup/download/${filename}`
 export const getUpgradeRequests = (p) => get('/admin/upgrade-requests', p)
+export const getPendingUpgradeCount = () => get('/admin/upgrade-requests/pending-count')
 export const approveUpgradeRequest = (id) => put(`/admin/upgrade-request/${id}/approve`)
 export const rejectUpgradeRequest = (id, p) => put(`/admin/upgrade-request/${id}/reject`, p)
 export const toggleRegistration = (p) => put('/admin/config/registration', p)
@@ -47,6 +48,7 @@ export default {
   getBackupList,
   downloadBackup,
   getUpgradeRequests,
+  getPendingUpgradeCount,
   approveUpgradeRequest,
   rejectUpgradeRequest,
   toggleRegistration

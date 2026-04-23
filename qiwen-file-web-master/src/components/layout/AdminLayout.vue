@@ -56,13 +56,18 @@
           <div class="header-right">
             <el-dropdown @command="handleCommand">
               <span class="user-dropdown">
-                <el-avatar :size="32" icon="el-icon-user-solid"></el-avatar>
+                <el-badge :value="pendingUpgradeCount" :hidden="pendingUpgradeCount === 0" class="avatar-badge">
+                  <el-avatar :size="32" icon="el-icon-user-solid"></el-avatar>
+                </el-badge>
                 <span class="username">{{ userName }}</span>
                 <el-tag size="mini" type="danger">{{ roleName }}</el-tag>
                 <i class="el-icon-arrow-down el-icon--right"></i>
               </span>
               <el-dropdown-menu slot="dropdown">
-                <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                <el-dropdown-item command="profile">
+                  个人中心
+                  <el-badge :value="pendingUpgradeCount" :hidden="pendingUpgradeCount === 0" class="menu-badge" />
+                </el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </el-dropdown>
@@ -83,7 +88,7 @@ import common from '@/libs/globalFunction/common.js'
 export default {
   name: 'AdminLayout',
   computed: {
-    ...mapGetters(['userInfo', 'roleName']),
+    ...mapGetters(['userInfo', 'roleName', 'pendingUpgradeCount']),
     activeMenu() {
       return this.$route.path
     },
@@ -172,11 +177,16 @@ export default {
         display flex
         align-items center
         cursor pointer
+        .avatar-badge
+          line-height normal
         .username
           margin 0 8px
           font-size 14px
         .el-tag
           margin-right 5px
+      .menu-badge
+        margin-left 8px
+        vertical-align middle
   .admin-main
     background #f0f2f5
     padding 20px

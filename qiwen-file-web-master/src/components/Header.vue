@@ -12,7 +12,9 @@
       <template v-if="isLogin">
         <el-dropdown class="user-dropdown" @command="handleUserCommand" v-if="screenWidth > 768">
           <span class="user-info">
-            <el-avatar :size="28" icon="el-icon-user-solid"></el-avatar>
+            <el-badge :value="pendingUpgradeCount" :hidden="pendingUpgradeCount === 0" class="avatar-badge">
+              <el-avatar :size="28" icon="el-icon-user-solid"></el-avatar>
+            </el-badge>
             <span class="username">{{ username }}</span>
             <el-tag size="mini" :type="roleTagType">{{ roleName }}</el-tag>
             <i class="el-icon-arrow-down el-icon--right"></i>
@@ -20,6 +22,7 @@
           <el-dropdown-menu slot="dropdown">
             <el-dropdown-item command="profile">
               <i class="el-icon-user"></i> 个人中心
+              <el-badge :value="pendingUpgradeCount" :hidden="pendingUpgradeCount === 0" class="tab-badge" />
             </el-dropdown-item>
             <el-dropdown-item command="logout" divided>
               <i class="el-icon-switch-button"></i> 退出登录
@@ -57,7 +60,7 @@ export default {
     }
   },
   computed: {
-    ...mapGetters(['isLogin', 'username', 'roleName']),
+    ...mapGetters(['isLogin', 'username', 'roleName', 'pendingUpgradeCount']),
     activeIndex() {
       const routeName = this.$route.name
       return routeName || 'File'
@@ -175,6 +178,10 @@ export default {
           background-color: rgba(0, 0, 0, 0.025);
         }
         
+        .avatar-badge {
+          line-height: normal;
+        }
+        
         .username {
           margin: 0 8px;
           font-size: 14px;
@@ -185,6 +192,11 @@ export default {
           margin-right: 5px;
         }
       }
+    }
+
+    .tab-badge {
+      margin-left: 8px;
+      vertical-align: middle;
     }
   }
 }

@@ -1,7 +1,7 @@
 import { checkUserLoginInfo } from '_r/user.js'
+import { getPendingUpgradeCount } from '_r/admin.js'
 import { USER_ROLES, ROLE_PERMISSIONS, ROLE_NAMES } from '@/data/user'
 
-// 角色对应的默认路由
 const ROLE_ROUTES = {
   [USER_ROLES.ADMIN]: '/admin',
   [USER_ROLES.DOCTOR]: '/',
@@ -13,7 +13,8 @@ export default {
 		isLogin: false,
 		userInfoObj: {},
 		role: null,
-		permissions: []
+		permissions: [],
+		pendingUpgradeCount: 0
 	},
 	getters: {
 		isLogin: (state) => state.isLogin,
@@ -28,14 +29,13 @@ export default {
 			if (state.permissions.includes('*')) return true
 			return state.permissions.includes(permission)
 		},
-		// 获取角色默认路由
 		defaultRoute: (state) => {
 			return ROLE_ROUTES[state.role] || '/login'
 		},
-		// 获取用户名
 		username: (state) => {
 			return state.userInfoObj.username || state.userInfoObj.realName || ''
-		}
+		},
+		pendingUpgradeCount: (state) => state.pendingUpgradeCount
 	},
 	mutations: {
 		changeIsLogin(state, data) {
@@ -48,11 +48,15 @@ export default {
 			state.role = role
 			state.permissions = ROLE_PERMISSIONS[role] || []
 		},
+		setPendingUpgradeCount(state, count) {
+			state.pendingUpgradeCount = count
+		},
 		clearUserState(state) {
 			state.isLogin = false
 			state.userInfoObj = {}
 			state.role = null
 			state.permissions = []
+			state.pendingUpgradeCount = 0
 		}
 	},
 	actions: {
@@ -62,10 +66,8 @@ export default {
 					const userData = res.data || res
 					context.commit('changeIsLogin', true)
 					
-					// 优先使用后端返回的角色
 					let role = userData.role
 					if (!role) {
-						// 管理员判断
 						if (userData.username === 'admin' || userData.userName === 'admin' || userData.email?.includes('admin')) {
 							role = 'admin'
 						} else if (userData.department) {
@@ -75,7 +77,6 @@ export default {
 						}
 					}
 					
-					// 将后端用户信息转换为前端格式
 					const userInfo = {
 						userId: userData.userId,
 						username: userData.userName || userData.username,
@@ -93,6 +94,10 @@ export default {
 					if (userInfo.role) {
 						context.commit('setUserRole', userInfo.role)
 					}
+
+					if (role === 'admin') {
+						context.dispatch('fetchPendingUpgradeCount')
+					}
 				} else {
 					context.commit('changeIsLogin', false)
 				}
@@ -100,11 +105,22 @@ export default {
 				context.commit('changeIsLogin', false)
 			})
 		},
+		fetchPendingUpgradeCount(context) {
+			if (context.state.role !== 'admin') return
+			getPendingUpgradeCount().then(res => {
+				if (res.success && res.data) {
+					context.commit('setPendingUpgradeCount', res.data.count || 0)
+				}
+			}).catch(() => {})
+		},
 		loginSuccess(context, userData) {
 			context.commit('changeIsLogin', true)
 			context.commit('changeUserInfoObj', userData)
 			if (userData.role) {
 				context.commit('setUserRole', userData.role)
+			}
+			if (userData.role === 'admin') {
+				context.dispatch('fetchPendingUpgradeCount')
 			}
 		},
 		logout(context) {

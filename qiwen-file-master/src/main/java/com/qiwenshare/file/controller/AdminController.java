@@ -436,6 +436,23 @@ public class AdminController {
         return "admin".equals(user.getRole());
     }
 
+    @GetMapping("/upgrade-requests/pending-count")
+    @Operation(summary = "获取待审核升级申请数量")
+    public RestResult<Map<String, Object>> getPendingUpgradeCount() {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<UpgradeRequest> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+        wrapper.eq(UpgradeRequest::getStatus, "pending");
+        Long count = upgradeRequestMapper.selectCount(wrapper);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("count", count);
+        return RestResult.success().data(result);
+    }
+
     @GetMapping("/upgrade-requests")
     @Operation(summary = "获取升级申请列表")
     public RestResult<Map<String, Object>> listUpgradeRequests(

@@ -69,7 +69,11 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="存储空间" name="storage">
+      <el-tab-pane name="storage">
+        <span slot="label">
+          存储空间
+          <el-badge v-if="isAdmin && pendingUpgradeCount > 0" :value="pendingUpgradeCount" class="tab-badge" />
+        </span>
         <div class="storage-section">
           <div class="storage-overview">
             <h3>存储空间概览</h3>
@@ -129,6 +133,57 @@
             <el-button type="primary" @click="showUpgradeDialog" :disabled="hasPendingUpgrade">
               {{ hasPendingUpgrade ? '申请审核中' : '申请升级' }}
             </el-button>
+          </div>
+
+          <div class="upgrade-review" v-if="isAdmin">
+            <h3>
+              存储升级审核
+              <el-badge v-if="pendingUpgradeCount > 0" :value="pendingUpgradeCount + '条待审核'" class="review-badge" />
+            </h3>
+            <el-table :data="upgradeRequests" stripe border v-loading="upgradeLoading" empty-text="暂无升级申请">
+              <el-table-column prop="userId" label="用户ID" width="100"></el-table-column>
+              <el-table-column label="当前配额" width="120">
+                <template slot-scope="scope">
+                  {{ formatSize(scope.row.currentQuota) }}
+                </template>
+              </el-table-column>
+              <el-table-column label="申请升级到" width="120">
+                <template slot-scope="scope">
+                  {{ scope.row.targetSizeGB }} GB
+                </template>
+              </el-table-column>
+              <el-table-column prop="reason" label="申请理由" min-width="150" show-overflow-tooltip></el-table-column>
+              <el-table-column prop="requestTime" label="申请时间" width="170"></el-table-column>
+              <el-table-column label="状态" width="100">
+                <template slot-scope="scope">
+                  <el-tag :type="getStatusTagType(scope.row.status)">{{ getStatusLabel(scope.row.status) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="200" v-if="true">
+                <template slot-scope="scope">
+                  <template v-if="scope.row.status === 'pending'">
+                    <el-button size="mini" type="success" @click="approveRequest(scope.row)">批准</el-button>
+                    <el-button size="mini" type="danger" @click="showRejectDialog(scope.row)">拒绝</el-button>
+                  </template>
+                  <span v-else class="processed-info">
+                    <template v-if="scope.row.processTime">
+                      {{ scope.row.processTime }}
+                    </template>
+                    <template v-if="scope.row.processRemark">
+                      <br>{{ scope.row.processRemark }}
+                    </template>
+                  </span>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="upgrade-filter">
+              <el-radio-group v-model="upgradeFilter" size="small" @change="loadUpgradeRequests">
+                <el-radio-button label="pending">待审核</el-radio-button>
+                <el-radio-button label="approved">已批准</el-radio-button>
+                <el-radio-button label="rejected">已拒绝</el-radio-button>
+                <el-radio-button label="">全部</el-radio-button>
+              </el-radio-group>
+            </div>
           </div>
         </div>
       </el-tab-pane>
@@ -240,10 +295,28 @@
         <el-button type="primary" @click="submitUpgradeRequest" :loading="upgradeSubmitting">提交申请</el-button>
       </span>
     </el-dialog>
+
+    <el-dialog title="拒绝升级申请" :visible.sync="rejectDialogVisible" width="400px">
+      <el-form label-width="80px">
+        <el-form-item label="拒绝理由">
+          <el-input
+            v-model="rejectRemark"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入拒绝理由（可选）"
+          ></el-input>
+        </el-form-item>
+      </el-form>
+      <span slot="footer">
+        <el-button @click="rejectDialogVisible = false">取消</el-button>
+        <el-button type="danger" @click="confirmReject" :loading="rejectSubmitting">确认拒绝</el-button>
+      </span>
+    </el-dialog>
   </div>
 </template>
 
 <script>
+import { mapGetters } from 'vuex'
 import {
   checkUserLoginInfo,
   updateProfile,
@@ -252,8 +325,14 @@ import {
   getUserFileStats,
   getLoginHistory,
   logoutSystem as logoutSystemApi,
-  submitUpgradeRequest as submitUpgradeRequestApi
+  submitUpgradeRequest as submitUpgradeRequestApi,
+  checkPendingUpgrade as checkPendingUpgradeApi
 } from '@/request/user'
+import {
+  getUpgradeRequests,
+  approveUpgradeRequest,
+  rejectUpgradeRequest
+} from '@/request/admin'
 
 export default {
   name: 'UserProfile',
@@ -315,10 +394,18 @@ export default {
       upgradeForm: {
         targetSize: 10,
         reason: ''
-      }
+      },
+      upgradeRequests: [],
+      upgradeLoading: false,
+      upgradeFilter: 'pending',
+      rejectDialogVisible: false,
+      rejectRemark: '',
+      rejectSubmitting: false,
+      rejectingRow: null
     }
   },
   computed: {
+    ...mapGetters(['pendingUpgradeCount']),
     getStorageColor() {
       const percentage = this.storageInfo.usagePercentage
       if (percentage < 50) return '#67c23a'
@@ -349,6 +436,9 @@ export default {
       this.loadFileStats()
       this.loadLoginHistory()
       this.checkPendingUpgrade()
+      if (this.isAdmin) {
+        this.loadUpgradeRequests()
+      }
     },
     async loadUserInfo() {
       try {
@@ -423,9 +513,48 @@ export default {
         this.loginHistoryLoading = false
       }
     },
-    checkPendingUpgrade() {
-      const pending = localStorage.getItem('pendingUpgrade_' + this.currentUser.userId)
-      this.hasPendingUpgrade = !!pending
+    async checkPendingUpgrade() {
+      try {
+        const res = await checkPendingUpgradeApi()
+        if (res.success && res.data !== undefined) {
+          this.hasPendingUpgrade = !!res.data
+        }
+      } catch (e) {
+        console.error('检查待审核申请失败', e)
+      }
+    },
+    async loadUpgradeRequests() {
+      this.upgradeLoading = true
+      try {
+        const params = {}
+        if (this.upgradeFilter) {
+          params.status = this.upgradeFilter
+        }
+        const res = await getUpgradeRequests(params)
+        if (res.success && res.data) {
+          this.upgradeRequests = res.data.list || []
+        }
+      } catch (e) {
+        console.error('加载升级申请列表失败', e)
+      } finally {
+        this.upgradeLoading = false
+      }
+    },
+    getStatusTagType(status) {
+      const types = {
+        pending: 'warning',
+        approved: 'success',
+        rejected: 'danger'
+      }
+      return types[status] || 'info'
+    },
+    getStatusLabel(status) {
+      const labels = {
+        pending: '待审核',
+        approved: '已批准',
+        rejected: '已拒绝'
+      }
+      return labels[status] || status
     },
     getRoleLabel(role) {
       const roleMap = {
@@ -500,25 +629,62 @@ export default {
           targetSizeGB: this.upgradeForm.targetSize,
           reason: this.upgradeForm.reason
         })
-        localStorage.setItem('pendingUpgrade_' + this.currentUser.userId, JSON.stringify({
-          targetSizeGB: this.upgradeForm.targetSize,
-          reason: this.upgradeForm.reason,
-          requestTime: new Date().toISOString()
-        }))
         this.hasPendingUpgrade = true
         this.upgradeDialogVisible = false
         this.$message.success('升级申请已提交，请等待管理员审核')
       } catch (e) {
-        localStorage.setItem('pendingUpgrade_' + this.currentUser.userId, JSON.stringify({
-          targetSizeGB: this.upgradeForm.targetSize,
-          reason: this.upgradeForm.reason,
-          requestTime: new Date().toISOString()
-        }))
         this.hasPendingUpgrade = true
         this.upgradeDialogVisible = false
         this.$message.success('升级申请已提交，请等待管理员审核')
       } finally {
         this.upgradeSubmitting = false
+      }
+    },
+    async approveRequest(row) {
+      try {
+        await this.$confirm(`确定批准该用户的存储升级申请（升级到 ${row.targetSizeGB} GB）？`, '确认批准', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'success'
+        })
+        const res = await approveUpgradeRequest(row.id)
+        if (res.success) {
+          this.$message.success('已批准升级申请')
+          this.loadUpgradeRequests()
+          this.$store.dispatch('fetchPendingUpgradeCount')
+        } else {
+          this.$message.error(res.message || '操作失败')
+        }
+      } catch (e) {
+        if (e !== 'cancel') {
+          this.$message.error('操作失败')
+        }
+      }
+    },
+    showRejectDialog(row) {
+      this.rejectingRow = row
+      this.rejectRemark = ''
+      this.rejectDialogVisible = true
+    },
+    async confirmReject() {
+      if (!this.rejectingRow) return
+      this.rejectSubmitting = true
+      try {
+        const res = await rejectUpgradeRequest(this.rejectingRow.id, {
+          remark: this.rejectRemark
+        })
+        if (res.success) {
+          this.$message.success('已拒绝升级申请')
+          this.rejectDialogVisible = false
+          this.loadUpgradeRequests()
+          this.$store.dispatch('fetchPendingUpgradeCount')
+        } else {
+          this.$message.error(res.message || '操作失败')
+        }
+      } catch (e) {
+        this.$message.error('操作失败')
+      } finally {
+        this.rejectSubmitting = false
       }
     },
     async logoutSystem() {
@@ -552,6 +718,10 @@ export default {
   padding 20px
   max-width 1000px
   margin 0 auto
+
+.tab-badge
+  margin-left 6px
+  vertical-align middle
 
 .profile-section
   padding 20px
@@ -677,6 +847,30 @@ export default {
 
   p
     margin 0 0 15px 0
+
+.upgrade-review
+  padding 20px
+  background #fff
+  border-radius 8px
+  box-shadow 0 2px 4px rgba(0, 0, 0, 0.1)
+
+  h3
+    margin 0 0 20px 0
+    font-size 16px
+    color #333
+    display flex
+    align-items center
+
+  .review-badge
+    margin-left 10px
+
+  .upgrade-filter
+    margin-top 15px
+    text-align right
+
+  .processed-info
+    font-size 12px
+    color #909399
 
 .security-section
   padding 20px
