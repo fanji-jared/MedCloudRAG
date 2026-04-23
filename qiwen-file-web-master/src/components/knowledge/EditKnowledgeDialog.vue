@@ -76,38 +76,6 @@
             <div class="form-hint">文本分块时使用的分隔符</div>
           </el-form-item>
         </div>
-
-        <div class="form-section">
-          <div class="section-title">
-            <i class="el-icon-magic-stick"></i>
-            增强处理
-          </div>
-
-          <el-form-item label="自动关键词">
-            <el-input-number
-              v-model="editForm.autoKeywords"
-              :min="0"
-              :max="32"
-              style="width: 100%"
-            ></el-input-number>
-            <div class="form-hint">自动提取的关键词数量，0 表示不提取</div>
-          </el-form-item>
-
-          <el-form-item label="自动问题">
-            <el-input-number
-              v-model="editForm.autoQuestions"
-              :min="0"
-              :max="10"
-              style="width: 100%"
-            ></el-input-number>
-            <div class="form-hint">自动生成的问题数量，0 表示不生成</div>
-          </el-form-item>
-
-          <el-form-item label="知识图谱">
-            <el-switch v-model="editForm.enableGraphRag"></el-switch>
-            <div class="form-hint">启用后将在解析时构建知识图谱，增强检索效果</div>
-          </el-form-item>
-        </div>
       </el-form>
     </div>
     
@@ -142,10 +110,7 @@ export default {
         parseMode: 'naive',
         embeddingModel: '',
         chunkSize: 512,
-        delimiter: '\\n',
-        autoKeywords: 0,
-        autoQuestions: 0,
-        enableGraphRag: false
+        delimiter: '\\n'
       },
       rules: {
         parseMode: [
@@ -187,10 +152,7 @@ export default {
           parseMode: this.knowledgeBase.parseMode || this.ragConfigDefaults.parseMode || 'naive',
           embeddingModel: this.knowledgeBase.embeddingModel || this.ragConfigDefaults.embeddingModel || '',
           chunkSize: this.knowledgeBase.chunkSize || this.ragConfigDefaults.chunkSize || 512,
-          delimiter: parserConfig.delimiter || '\\n',
-          autoKeywords: parserConfig.auto_keywords ?? 0,
-          autoQuestions: parserConfig.auto_questions ?? 0,
-          enableGraphRag: parserConfig.graphrag?.use_graphrag ?? false
+          delimiter: parserConfig.delimiter || '\\n'
         }
       }
     },
@@ -215,12 +177,7 @@ export default {
           embeddingModel: this.editForm.embeddingModel,
           chunkSize: this.editForm.chunkSize,
           parserConfig: {
-            delimiter: this.editForm.delimiter,
-            auto_keywords: this.editForm.autoKeywords,
-            auto_questions: this.editForm.autoQuestions,
-            graphrag: {
-              use_graphrag: this.editForm.enableGraphRag
-            }
+            delimiter: this.editForm.delimiter
           }
         }
         const res = await knowledgeApi.updateKb(this.knowledgeBase.id || this.knowledgeBase.kbId, submitData)

@@ -447,34 +447,6 @@
                 {{ selectedKB.chunkSize || 512 }}
               </div>
             </div>
-            <div class="config-item">
-              <div class="config-label">分隔符</div>
-              <div class="config-value">
-                <i class="el-icon-sort"></i>
-                {{ getDelimiterName(selectedKB.parserConfig?.delimiter) }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">自动关键词</div>
-              <div class="config-value">
-                <i class="el-icon-price-tag"></i>
-                {{ selectedKB.parserConfig?.auto_keywords ?? 0 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">自动问题</div>
-              <div class="config-value">
-                <i class="el-icon-question"></i>
-                {{ selectedKB.parserConfig?.auto_questions ?? 0 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">知识图谱</div>
-              <div class="config-value">
-                <i class="el-icon-share"></i>
-                {{ selectedKB.parserConfig?.graphrag?.use_graphrag ? '已启用' : '未启用' }}
-              </div>
-            </div>
           </div>
         </div>
 
@@ -502,52 +474,10 @@
               </div>
             </div>
             <div class="config-item">
-              <div class="config-label">检索 Top N</div>
-              <div class="config-value">
-                <i class="el-icon-data-line"></i>
-                {{ selectedKB.chatConfig?.top_n ?? 6 }}
-              </div>
-            </div>
-            <div class="config-item">
               <div class="config-label">检索 Top K</div>
               <div class="config-value">
                 <i class="el-icon-data-line"></i>
                 {{ selectedKB.chatConfig?.top_k ?? selectedKB.topK ?? 5 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">相似度阈值</div>
-              <div class="config-value">
-                <i class="el-icon-aim"></i>
-                {{ selectedKB.chatConfig?.similarity_threshold ?? 0.1 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">向量相似度权重</div>
-              <div class="config-value">
-                <i class="el-icon-aim"></i>
-                {{ selectedKB.chatConfig?.vector_similarity_weight ?? 0.3 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">Temperature</div>
-              <div class="config-value">
-                <i class="el-icon-odometer"></i>
-                {{ selectedKB.chatConfig?.temperature ?? 0.7 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">Top P</div>
-              <div class="config-value">
-                <i class="el-icon-pie-chart"></i>
-                {{ selectedKB.chatConfig?.top_p ?? 0.9 }}
-              </div>
-            </div>
-            <div class="config-item">
-              <div class="config-label">最大Token数</div>
-              <div class="config-value">
-                <i class="el-icon-tickets"></i>
-                {{ selectedKB.chatConfig?.max_tokens ?? 2048 }}
               </div>
             </div>
           </div>
