@@ -98,6 +98,7 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                 }
 
                 boolean needCreateAssistant = false;
+                boolean needFixAssistant = false;
                 if (kb.getRagflowChatId() == null || kb.getRagflowChatId().isEmpty()) {
                     needCreateAssistant = true;
                 } else {
@@ -106,10 +107,66 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                         if (assistantInfo == null) {
                             needCreateAssistant = true;
                             log.info("chat()检测到Assistant在RAGFlow中不存在(kbId={}, ragflowChatId={})，需要重建", kbId, kb.getRagflowChatId());
+                        } else {
+                            boolean hasCorrectDataset = false;
+                            com.alibaba.fastjson2.JSONArray datasets = assistantInfo.getJSONArray("datasets");
+                            if (datasets != null && !datasets.isEmpty() && kb.getRagflowDatasetId() != null) {
+                                for (int i = 0; i < datasets.size(); i++) {
+                                    com.alibaba.fastjson2.JSONObject ds = datasets.getJSONObject(i);
+                                    if (ds != null && kb.getRagflowDatasetId().equals(ds.getString("id"))) {
+                                        hasCorrectDataset = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!hasCorrectDataset) {
+                                needFixAssistant = true;
+                                log.warn("chat()检测到Assistant缺少正确的dataset(kbId={}, ragflowChatId={})，需要修复", kbId, kb.getRagflowChatId());
+                            }
+                            com.alibaba.fastjson2.JSONObject promptObj = assistantInfo.getJSONObject("prompt");
+                            if (promptObj != null) {
+                                String promptText = promptObj.getString("prompt");
+                                if (promptText == null || !promptText.contains("{knowledge}")) {
+                                    needFixAssistant = true;
+                                    log.warn("chat()检测到Assistant的prompt缺少{{knowledge}}占位符(kbId={})，需要修复", kbId);
+                                }
+                            } else {
+                                needFixAssistant = true;
+                            }
                         }
                     } catch (Exception e) {
                         needCreateAssistant = true;
                         log.warn("chat()验证Assistant是否存在时异常(kbId={}, ragflowChatId={})，将尝试重建: {}", kbId, kb.getRagflowChatId(), e.getMessage());
+                    }
+                }
+
+                if (needFixAssistant && !needCreateAssistant) {
+                    try {
+                        Map<String, Object> fixUpdates = new HashMap<>();
+                        fixUpdates.put("dataset_ids", Collections.singletonList(kb.getRagflowDatasetId()));
+                        Map<String, Object> promptFix = new HashMap<>();
+                        String fixPromptText = kb.getPromptTemplate();
+                        if (fixPromptText == null || fixPromptText.isEmpty() || !fixPromptText.contains("{knowledge}")) {
+                            fixPromptText = ragflowApiClient.getChineseDefaultSystemPrompt();
+                        }
+                        promptFix.put("prompt", fixPromptText);
+                        fixUpdates.put("prompt", promptFix);
+                        if (kb.getLlmModel() != null && !kb.getLlmModel().isEmpty()) {
+                            Map<String, Object> llmFix = new HashMap<>();
+                            llmFix.put("model_name", kb.getLlmModel());
+                            llmFix.put("model_type", "chat");
+                            fixUpdates.put("llm", llmFix);
+                        }
+                        boolean fixed = ragflowApiClient.updateChatAssistant(kb.getRagflowChatId(), fixUpdates);
+                        if (fixed) {
+                            log.info("chat()修复Assistant配置成功: kbId={}, chatId={}", kbId, kb.getRagflowChatId());
+                        } else {
+                            log.warn("chat()修复Assistant配置失败，将尝试重建: kbId={}", kbId);
+                            needCreateAssistant = true;
+                        }
+                    } catch (Exception e) {
+                        log.warn("chat()修复Assistant配置异常，将尝试重建: kbId={}, error={}", kbId, e.getMessage());
+                        needCreateAssistant = true;
                     }
                 }
 
@@ -121,6 +178,13 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     }
 
                     try {
+                        if (kb.getRagflowChatId() != null && !kb.getRagflowChatId().isEmpty()) {
+                            boolean deleted = ragflowApiClient.deleteChatAssistant(kb.getRagflowChatId());
+                            if (deleted) {
+                                log.info("chat()删除旧Assistant成功: chatId={}", kb.getRagflowChatId());
+                            }
+                        }
+
                         String ragflowChatId = ragflowApiClient.createChatAssistant(
                             kb.getName(),
                             kb.getRagflowDatasetId(),
@@ -217,7 +281,14 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     sources -> sourcesBuilder.append(sources),
                     error -> {
                         if (emitterCompleted[0]) return;
-                        safeSend(emitter, "error", error, emitterCompleted);
+                        if (error != null && (error.contains("don't own") || error.contains("doesn't exist"))) {
+                            log.warn("chat()检测到Assistant不可用(kbId={}, chatId={}, error={})，清除ragflowChatId", kbId, kb.getRagflowChatId(), error);
+                            kb.setRagflowChatId(null);
+                            knowledgeBaseMapper.updateById(kb);
+                            safeSend(emitter, "error", "知识库Assistant配置异常，请重新发起对话以自动修复", emitterCompleted);
+                        } else {
+                            safeSend(emitter, "error", error, emitterCompleted);
+                        }
                         safeComplete(emitter, emitterCompleted);
                     },
                     () -> {

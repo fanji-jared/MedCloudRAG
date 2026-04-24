@@ -239,7 +239,10 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         Map<String, Object> chatUpdates = new HashMap<>();
         
         if (updates.getLlmModel() != null && !updates.getLlmModel().equals(existing.getLlmModel())) {
-            chatUpdates.put("llm", updates.getLlmModel());
+            Map<String, Object> llm = new HashMap<>();
+            llm.put("model_name", updates.getLlmModel());
+            llm.put("model_type", "chat");
+            chatUpdates.put("llm", llm);
             needUpdateChatAssistant = true;
         }
         
@@ -305,6 +308,11 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
                         promptUpdates.put("empty_response", chatConfigMap.get("empty_response"));
                     }
                     if (promptUpdates != null) {
+                        String effectiveSystemPrompt = existing.getPromptTemplate();
+                        if (effectiveSystemPrompt == null || effectiveSystemPrompt.isEmpty() || !effectiveSystemPrompt.contains("{knowledge}")) {
+                            effectiveSystemPrompt = ragflowApiClient.getChineseDefaultSystemPrompt();
+                        }
+                        promptUpdates.put("prompt", effectiveSystemPrompt);
                         Map<String, Object> existingPrompt = (Map<String, Object>) chatUpdates.get("prompt");
                         if (existingPrompt != null) {
                             existingPrompt.putAll(promptUpdates);
@@ -320,6 +328,9 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
         }
         
         if (needUpdateChatAssistant && existing.getRagflowChatId() != null) {
+            if (existing.getRagflowDatasetId() != null && !existing.getRagflowDatasetId().isEmpty()) {
+                chatUpdates.put("dataset_ids", Collections.singletonList(existing.getRagflowDatasetId()));
+            }
             try {
                 boolean success = ragflowApiClient.updateChatAssistant(existing.getRagflowChatId(), chatUpdates);
                 if (success) {
@@ -978,6 +989,11 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
     public String createChatAssistantForExistingKb(KnowledgeBase kb) {
         if (kb.getRagflowDatasetId() == null || kb.getRagflowDatasetId().isEmpty()) {
             throw new RuntimeException("知识库未关联RAGFlow数据集");
+        }
+
+        if (kb.getRagflowChatId() != null && !kb.getRagflowChatId().isEmpty()) {
+            ragflowApiClient.deleteChatAssistant(kb.getRagflowChatId());
+            log.info("删除旧Assistant: chatId={}", kb.getRagflowChatId());
         }
         
         String ragflowChatId = ragflowApiClient.createChatAssistant(

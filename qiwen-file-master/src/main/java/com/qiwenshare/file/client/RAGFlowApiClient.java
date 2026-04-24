@@ -599,14 +599,9 @@ public class RAGFlowApiClient {
             defaultDescription : "基于智能医疗网盘系统的AI助手，专注于" + name + "领域的知识问答");
         
         if (llmModel != null && !llmModel.isEmpty()) {
-            String modelName = llmModel;
-            int atIndex = modelName.indexOf('@');
-            if (atIndex > 0) {
-                modelName = modelName.substring(0, atIndex);
-                log.info("LLM模型名称去除后缀: 原始={}, 处理后={}", llmModel, modelName);
-            }
             Map<String, Object> llm = new HashMap<>();
-            llm.put("model_name", modelName);
+            llm.put("model_name", llmModel);
+            llm.put("model_type", "chat");
             body.put("llm", llm);
         }
         
@@ -616,7 +611,7 @@ public class RAGFlowApiClient {
             systemPrompt = getChineseDefaultSystemPrompt();
             log.info("使用中文默认system prompt");
         }
-        prompt.put("system", systemPrompt);
+        prompt.put("prompt", systemPrompt);
 
         String defaultOpener = systemConfigService.getConfigValue("ragflow", "default_opener");
         prompt.put("prologue", defaultOpener != null && !defaultOpener.isEmpty() ?
@@ -687,7 +682,7 @@ public class RAGFlowApiClient {
         }
     }
     
-    private String getChineseDefaultSystemPrompt() {
+    public String getChineseDefaultSystemPrompt() {
         String defaultPrompt = systemConfigService.getConfigValue("ragflow", "default_prompt_template");
         if (defaultPrompt != null && !defaultPrompt.isEmpty() && defaultPrompt.contains("{knowledge}")) {
             return defaultPrompt;
@@ -864,6 +859,7 @@ public class RAGFlowApiClient {
 
         Map<String, Object> body = new HashMap<>();
         body.put("question", question);
+        body.put("content", question);
         body.put("stream", true);
         if (ragflowSessionId != null && !ragflowSessionId.isEmpty()) {
             body.put("session_id", ragflowSessionId);
@@ -921,8 +917,10 @@ public class RAGFlowApiClient {
                                 int code = json.getIntValue("code");
                                 if (code != 0) {
                                     String message = json.getString("message");
-                                    onError.accept(message != null ? message : "Unknown error");
-                                    continue;
+                                    String errorMsg = message != null ? message : "Unknown error";
+                                    log.error("RAGFlow completions返回错误: code={}, message={}", code, errorMsg);
+                                    onError.accept(errorMsg);
+                                    break;
                                 }
                             }
 
