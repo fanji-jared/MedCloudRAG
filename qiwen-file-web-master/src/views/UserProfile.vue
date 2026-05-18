@@ -719,6 +719,9 @@ export default {
   max-width 1000px
   margin 0 auto
 
+  ::v-deep .el-tabs.el-tabs--top .el-tabs__content
+    width 100%
+
 .tab-badge
   margin-left 6px
   vertical-align middle

@@ -1081,6 +1081,9 @@ export default {
 .admin-container
   padding 20px
 
+  ::v-deep .el-tabs.el-tabs--top .el-tabs__content
+    width 100%
+
 .tab-content
   padding 20px 0
 
