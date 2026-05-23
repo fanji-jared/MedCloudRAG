@@ -562,11 +562,13 @@
           </template>
         </el-table-column>
         <el-table-column prop="createTime" label="备份时间" width="180"></el-table-column>
-        <el-table-column label="状态" width="80">
+        <el-table-column label="状态" width="100">
           <template slot-scope="scope">
-            <el-tag :type="scope.row.status === 'completed' ? 'success' : 'danger'" size="small">
-              {{ scope.row.status === 'completed' ? '完成' : '失败' }}
+            <el-tag v-if="scope.row.status === 'completed'" type="success" size="small">完成</el-tag>
+            <el-tag v-else-if="scope.row.status === 'running'" type="warning" size="small">
+              <i class="el-icon-loading"></i> 执行中
             </el-tag>
+            <el-tag v-else type="danger" size="small">失败</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="100" :resizable="false">
@@ -647,6 +649,7 @@ export default {
       backupList: [],
       backupDialogVisible: false,
       backupLoading: false,
+      backupPollingTimer: null,
       newUserForm: {
         username: '',
         password: '',
@@ -994,7 +997,7 @@ export default {
       return '#f56c6c'
     },
     async createBackup() {
-      this.$confirm('确定创建备份吗？', '提示', {
+      this.$confirm('确定创建备份吗？备份将包含MySQL、MinIO、Elasticsearch和Redis的完整数据，执行过程可能需要几分钟。', '创建备份', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'info'
@@ -1002,7 +1005,11 @@ export default {
         try {
           const res = await adminApi.createBackup()
           if (res.success || res.code === 0 || res.code === 200) {
-            this.$message.success('备份已启动，请稍候...')
+            this.$message.success('备份任务已启动，请稍候...')
+            // Open backup dialog and start polling
+            this.backupDialogVisible = true
+            await this.loadBackupList()
+            this.startBackupPolling(res.data.backupId)
           } else {
             this.$message.error(res.message || '备份失败')
           }
@@ -1010,6 +1017,33 @@ export default {
           this.$message.error('创建备份失败')
         }
       }).catch(() => {})
+    },
+    startBackupPolling(backupId) {
+      this.stopBackupPolling()
+      this.backupPollingTimer = setInterval(async () => {
+        try {
+          const res = await adminApi.getBackupStatus(backupId)
+          if (res.success || res.code === 0 || res.code === 200) {
+            const status = res.data.status
+            await this.loadBackupList()
+            if (status === 'completed') {
+              this.$message.success('备份完成！')
+              this.stopBackupPolling()
+            } else if (status === 'failed') {
+              this.$message.error('备份失败: ' + (res.data.message || ''))
+              this.stopBackupPolling()
+            }
+          }
+        } catch (e) {
+          console.error('查询备份状态失败', e)
+        }
+      }, 3000)
+    },
+    stopBackupPolling() {
+      if (this.backupPollingTimer) {
+        clearInterval(this.backupPollingTimer)
+        this.backupPollingTimer = null
+      }
     },
     async viewBackupRecords() {
       this.backupDialogVisible = true
@@ -1021,6 +1055,11 @@ export default {
         const res = await adminApi.getBackupList()
         if (res.success || res.code === 0 || res.code === 200) {
           this.backupList = res.data || []
+          // Auto-poll if there are running tasks
+          const runningTask = this.backupList.find(b => b.status === 'running')
+          if (runningTask && !this.backupPollingTimer) {
+            this.startBackupPolling(runningTask.backupId)
+          }
         } else {
           this.$message.error(res.message || '获取备份记录失败')
         }
@@ -1086,6 +1125,9 @@ export default {
   },
   mounted() {
     this.loadData()
+  },
+  beforeDestroy() {
+    this.stopBackupPolling()
   }
 }
 </script>

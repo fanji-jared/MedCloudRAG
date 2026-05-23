@@ -19,11 +19,19 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import javax.sql.DataSource;
-import java.io.File;
+import java.io.*;
 import java.lang.management.ManagementFactory;
 import java.lang.management.OperatingSystemMXBean;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @Slf4j
 @Service
@@ -463,118 +471,230 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
         }
     }
 
+    // ===== Backup related fields =====
+    private static final String BACKUP_DIR = System.getProperty("user.home") + File.separator + "medcloud-backups";
+    private static final String BACKUP_SCRIPT_PATH = getBackupScriptPath();
+    private final ConcurrentHashMap<String, Map<String, Object>> backupTasks = new ConcurrentHashMap<>();
+    private final ExecutorService backupExecutor = Executors.newFixedThreadPool(2);
+
+    private static String getBackupScriptPath() {
+        // Try to find the backup script relative to the project directory
+        String projectDir = System.getProperty("user.dir");
+        String scriptPath = projectDir + File.separator + "backup" + File.separator + "scripts" + File.separator + "backup_service.ps1";
+        if (new File(scriptPath).exists()) {
+            return scriptPath;
+        }
+        // Fallback: try parent directory
+        File parentDir = new File(projectDir).getParentFile();
+        if (parentDir != null) {
+            String altPath = parentDir.getAbsolutePath() + File.separator + "backup" + File.separator + "scripts" + File.separator + "backup_service.ps1";
+            if (new File(altPath).exists()) {
+                return altPath;
+            }
+        }
+        return scriptPath; // Return default, will fail gracefully
+    }
+
     public Map<String, Object> createDatabaseBackup() throws Exception {
-        String backupDir = System.getProperty("user.home") + File.separator + "medcloud-backups";
-        File dir = new File(backupDir);
+        String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss").format(new java.util.Date());
+        String backupId = "backup_" + timestamp;
+
+        // Ensure backup directory exists
+        File dir = new File(BACKUP_DIR);
         if (!dir.exists()) {
             dir.mkdirs();
         }
 
-        String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss").format(new java.util.Date());
-        String backupFileName = "medcloud_backup_" + timestamp + ".sql";
-        String backupPath = backupDir + File.separator + backupFileName;
+        // Initialize task status
+        Map<String, Object> taskInfo = new HashMap<>();
+        taskInfo.put("backupId", backupId);
+        taskInfo.put("status", "running");
+        taskInfo.put("message", "Backup task started");
+        taskInfo.put("progress", "0%");
+        taskInfo.put("createTime", DateUtil.getCurrentTime());
+        taskInfo.put("fileName", "medcloud_backup_" + timestamp + ".zip");
+        backupTasks.put(backupId, taskInfo);
 
-        String jdbcUrl = null;
-        String dbUser = null;
-        String dbPass = null;
-        String dbName = "medcloud";
-
-        try (Connection conn = dataSource.getConnection()) {
-            jdbcUrl = conn.getMetaData().getURL();
-            dbUser = conn.getMetaData().getUserName();
-        }
-
-        if (jdbcUrl != null) {
-            int dbIndex = jdbcUrl.lastIndexOf("/");
-            if (dbIndex > 0) {
-                dbName = jdbcUrl.substring(dbIndex + 1);
-                int paramIndex = dbName.indexOf("?");
-                if (paramIndex > 0) {
-                    dbName = dbName.substring(0, paramIndex);
+        // Execute backup asynchronously
+        CompletableFuture.runAsync(() -> {
+            try {
+                executeBackupScript(backupId, timestamp);
+            } catch (Exception e) {
+                log.error("Backup execution failed for {}", backupId, e);
+                Map<String, Object> failedTask = backupTasks.get(backupId);
+                if (failedTask != null) {
+                    failedTask.put("status", "failed");
+                    failedTask.put("message", "Backup failed: " + e.getMessage());
                 }
             }
-        }
+        }, backupExecutor);
 
-        dbPass = systemConfigService.getConfigValue("database", "password");
-        if (dbPass == null) dbPass = "";
-
-        String host = "localhost";
-        String port = "3306";
-        if (jdbcUrl != null) {
-            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("//([^:/]+):(\\d+)").matcher(jdbcUrl);
-            if (matcher.find()) {
-                host = matcher.group(1);
-                port = matcher.group(2);
-            }
-        }
-
-        ProcessBuilder pb;
-        String os = System.getProperty("os.name").toLowerCase();
-        java.util.List<String> command = new java.util.ArrayList<>();
-        command.add("mysqldump");
-        command.add("-h" + host);
-        command.add("-P" + port);
-        command.add("-u" + dbUser);
-        if (!dbPass.isEmpty()) {
-            command.add("-p" + dbPass);
-        }
-        command.add("--result-file=" + backupPath);
-        command.add(dbName);
-
-        pb = new ProcessBuilder(command);
-        pb.environment().put("MYSQL_PWD", dbPass);
-        Process process = pb.start();
-        int exitCode = process.waitFor();
-
-        File backupFile = new File(backupPath);
         Map<String, Object> result = new HashMap<>();
-        result.put("backupId", "backup_" + timestamp);
-        result.put("fileName", backupFileName);
+        result.put("backupId", backupId);
+        result.put("status", "running");
+        result.put("message", "Backup task started");
         result.put("createTime", DateUtil.getCurrentTime());
-        result.put("status", exitCode == 0 && backupFile.exists() ? "completed" : "failed");
+        return result;
+    }
 
-        if (backupFile.exists()) {
-            result.put("fileSize", backupFile.length());
-        }
+    private void executeBackupScript(String backupId, String timestamp) {
+        try {
+            ProcessBuilder pb;
+            String os = System.getProperty("os.name").toLowerCase();
 
-        if (exitCode != 0) {
-            java.io.BufferedReader reader = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(process.getErrorStream()));
-            StringBuilder errorMsg = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                errorMsg.append(line);
+            if (os.contains("win")) {
+                pb = new ProcessBuilder(
+                    "powershell", "-ExecutionPolicy", "Bypass", "-File",
+                    BACKUP_SCRIPT_PATH,
+                    "-BackupDir", BACKUP_DIR,
+                    "-BackupId", backupId
+                );
+            } else {
+                // For Linux, would need a bash equivalent script
+                log.error("Backup script only supports Windows currently");
+                Map<String, Object> task = backupTasks.get(backupId);
+                if (task != null) {
+                    task.put("status", "failed");
+                    task.put("message", "Unsupported operating system");
+                }
+                return;
             }
-            result.put("errorMessage", errorMsg.toString());
-        }
 
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+
+            // Read output in a separate thread to prevent blocking
+            StringBuilder output = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    output.append(line).append("\n");
+                    log.debug("[Backup {}] {}", backupId, line);
+                }
+            }
+
+            int exitCode = process.waitFor();
+            log.info("Backup script exited with code {} for {}", exitCode, backupId);
+
+            // Read status file written by the script
+            File statusFile = new File(BACKUP_DIR, backupId + ".status");
+            Map<String, Object> task = backupTasks.get(backupId);
+
+            if (task != null) {
+                if (exitCode == 0 && statusFile.exists()) {
+                    String statusContent = new String(Files.readAllBytes(statusFile.toPath()), StandardCharsets.UTF_8);
+                    // Parse the JSON status
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    try {
+                        Map<String, Object> scriptStatus = mapper.readValue(statusContent, Map.class);
+                        task.put("status", scriptStatus.getOrDefault("status", "completed"));
+                        task.put("message", scriptStatus.getOrDefault("message", ""));
+                        task.put("progress", scriptStatus.getOrDefault("progress", "100%"));
+                    } catch (Exception e) {
+                        task.put("status", "completed");
+                        task.put("progress", "100%");
+                    }
+                } else {
+                    task.put("status", "failed");
+                    task.put("message", "Backup script failed with exit code " + exitCode);
+                }
+
+                // Check if the zip file was actually created
+                String expectedZip = "medcloud_backup_" + timestamp + ".zip";
+                File zipFile = new File(BACKUP_DIR, expectedZip);
+                if (zipFile.exists()) {
+                    task.put("fileSize", zipFile.length());
+                    task.put("fileName", expectedZip);
+                    task.put("status", "completed");
+                    task.put("message", "Backup completed successfully");
+                } else if ("completed".equals(task.get("status"))) {
+                    task.put("status", "failed");
+                    task.put("message", "Backup zip file not found");
+                }
+            }
+
+            // Clean up status file
+            if (statusFile.exists()) {
+                statusFile.delete();
+            }
+
+        } catch (Exception e) {
+            log.error("Error executing backup script for {}", backupId, e);
+            Map<String, Object> task = backupTasks.get(backupId);
+            if (task != null) {
+                task.put("status", "failed");
+                task.put("message", "Backup execution error: " + e.getMessage());
+            }
+        }
+    }
+
+    public Map<String, Object> getBackupStatus(String backupId) {
+        Map<String, Object> task = backupTasks.get(backupId);
+        if (task != null) {
+            return new HashMap<>(task);
+        }
+        // Check if it's a completed backup from file system
+        Map<String, Object> result = new HashMap<>();
+        result.put("backupId", backupId);
+        result.put("status", "not_found");
         return result;
     }
 
     public List<Map<String, Object>> listBackups() {
-        String backupDir = System.getProperty("user.home") + File.separator + "medcloud-backups";
-        File dir = new File(backupDir);
+        File dir = new File(BACKUP_DIR);
         List<Map<String, Object>> list = new ArrayList<>();
 
         if (!dir.exists() || !dir.isDirectory()) {
             return list;
         }
 
-        File[] files = dir.listFiles((d, name) -> name.endsWith(".sql"));
-        if (files == null) return list;
+        // List zip files (new format)
+        File[] zipFiles = dir.listFiles((d, name) -> name.endsWith(".zip"));
+        if (zipFiles != null) {
+            java.util.Arrays.sort(zipFiles, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (File file : zipFiles) {
+                Map<String, Object> backup = new HashMap<>();
+                String name = file.getName();
+                // Extract timestamp from filename: medcloud_backup_yyyyMMdd_HHmmss.zip
+                String id = name.replace("medcloud_backup_", "").replace(".zip", "");
+                backup.put("backupId", "backup_" + id);
+                backup.put("fileName", name);
+                backup.put("fileSize", file.length());
+                backup.put("createTime", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
+                        .format(new java.util.Date(file.lastModified())));
 
-        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                // Check if this backup has a running task
+                String taskKey = "backup_" + id;
+                Map<String, Object> task = backupTasks.get(taskKey);
+                if (task != null) {
+                    backup.put("status", task.getOrDefault("status", "completed"));
+                    backup.put("message", task.getOrDefault("message", ""));
+                } else {
+                    backup.put("status", "completed");
+                }
+                list.add(backup);
+            }
+        }
 
-        for (File file : files) {
-            Map<String, Object> backup = new HashMap<>();
-            String name = file.getName();
-            backup.put("backupId", name.replace("medcloud_backup_", "").replace(".sql", ""));
-            backup.put("fileName", name);
-            backup.put("fileSize", file.length());
-            backup.put("createTime", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss")
-                    .format(new java.util.Date(file.lastModified())));
-            backup.put("status", "completed");
-            list.add(backup);
+        // Also include running tasks that haven't produced a zip file yet
+        for (Map.Entry<String, Map<String, Object>> entry : backupTasks.entrySet()) {
+            String taskId = entry.getKey();
+            Map<String, Object> task = entry.getValue();
+            if ("running".equals(task.get("status"))) {
+                // Check if this task is already in the list (zip file exists)
+                boolean alreadyListed = list.stream()
+                        .anyMatch(b -> taskId.equals(b.get("backupId")));
+                if (!alreadyListed) {
+                    Map<String, Object> runningBackup = new HashMap<>();
+                    runningBackup.put("backupId", taskId);
+                    runningBackup.put("fileName", task.getOrDefault("fileName", ""));
+                    runningBackup.put("fileSize", 0L);
+                    runningBackup.put("createTime", task.getOrDefault("createTime", ""));
+                    runningBackup.put("status", "running");
+                    runningBackup.put("message", task.getOrDefault("message", ""));
+                    list.add(0, runningBackup); // Add to front
+                }
+            }
         }
 
         return list;

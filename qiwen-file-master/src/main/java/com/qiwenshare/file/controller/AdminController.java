@@ -369,6 +369,22 @@ public class AdminController {
         }
     }
 
+    @GetMapping("/backup/status/{backupId}")
+    @Operation(summary = "查询备份状态")
+    public RestResult<Map<String, Object>> backupStatus(@PathVariable String backupId) {
+        if (!checkAdminRole()) {
+            return RestResult.fail().message("权限不足");
+        }
+
+        try {
+            Map<String, Object> status = adminService.getBackupStatus(backupId);
+            return RestResult.success().data(status);
+        } catch (Exception e) {
+            log.error("查询备份状态失败", e);
+            return RestResult.fail().message("查询备份状态失败: " + e.getMessage());
+        }
+    }
+
     @GetMapping("/backup/list")
     @Operation(summary = "获取备份列表")
     public RestResult<List<Map<String, Object>>> backupList() {
@@ -406,7 +422,8 @@ public class AdminController {
                 return ResponseEntity.status(403).build();
             }
 
-            if (!filename.endsWith(".sql")) {
+            // Allow both .sql and .zip backup files
+            if (!filename.endsWith(".sql") && !filename.endsWith(".zip")) {
                 return ResponseEntity.status(400).build();
             }
 

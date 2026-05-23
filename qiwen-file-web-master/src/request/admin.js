@@ -18,6 +18,7 @@ export const testRagflowConnection = () => post('/admin/config/ragflow/test')
 export const getLogs = (p) => get('/admin/logs', p)
 export const exportLogs = (p) => get('/admin/logs/export', p)
 export const createBackup = () => post('/admin/backup')
+export const getBackupStatus = (backupId) => get(`/admin/backup/status/${backupId}`)
 export const getBackupList = () => get('/admin/backup/list')
 export const downloadBackup = (filename) => `/api/admin/backup/download/${filename}`
 export const getUpgradeRequests = (p) => get('/admin/upgrade-requests', p)
@@ -45,6 +46,7 @@ export default {
   getLogs,
   exportLogs,
   createBackup,
+  getBackupStatus,
   getBackupList,
   downloadBackup,
   getUpgradeRequests,
