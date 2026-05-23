@@ -500,7 +500,7 @@ public class AdminController {
         storageWrapper.eq(StorageBean::getUserId, upgradeRequest.getUserId());
         StorageBean storageBean = storageMapper.selectOne(storageWrapper);
         if (storageBean != null) {
-            storageBean.setTotalStorageSize(upgradeRequest.getTargetSizeGB().longValue());
+            storageBean.setTotalStorageSize(upgradeRequest.getTargetSizeGB().longValue() * 1024);
             storageMapper.updateById(storageBean);
         }
 

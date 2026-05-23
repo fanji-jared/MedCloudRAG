@@ -93,6 +93,11 @@ public class FiletransferController {
 
         JwtUser sessionUserBean = SessionUtil.getSession();
 
+        boolean isCheckSuccess = storageService.checkStorage(SessionUtil.getUserId(), uploadFileDto.getTotalSize());
+        if (!isCheckSuccess) {
+            return RestResult.fail().message("存储空间不足");
+        }
+
         filetransferService.uploadFile(request, uploadFileDto, sessionUserBean.getUserId());
 
         UploadFileVo uploadFileVo = new UploadFileVo();

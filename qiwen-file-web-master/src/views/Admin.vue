@@ -456,12 +456,16 @@
             <span class="label">当前配额：</span>
             <span class="value">{{ (editingUser.storageQuota / 1024 / 1024 / 1024).toFixed(2) }} GB</span>
           </div>
+          <div class="info-row">
+            <span class="label">已用存储：</span>
+            <span class="value">{{ (editingUser.usedStorage / 1024 / 1024 / 1024).toFixed(2) }} GB</span>
+          </div>
         </div>
         <el-form label-width="100px">
           <el-form-item label="新配额(GB)">
             <el-input-number
               v-model="newQuota"
-              :min="1"
+              :min="usedStorageGB"
               :max="1000"
               style="width: 100%"
             ></el-input-number>
@@ -690,6 +694,10 @@ export default {
         groups[provider].options.push(model)
       })
       return Object.values(groups)
+    },
+    usedStorageGB() {
+      if (!this.editingUser || !this.editingUser.usedStorage) return 1
+      return Math.ceil(this.editingUser.usedStorage / (1024 * 1024 * 1024))
     }
   },
   methods: {
@@ -921,6 +929,11 @@ export default {
       this.quotaDialogVisible = true
     },
     async saveQuota() {
+      const usedGB = this.editingUser.usedStorage / (1024 * 1024 * 1024)
+      if (this.newQuota < usedGB) {
+        this.$message.warning('新配额不能小于当前已用存储量 ' + usedGB.toFixed(2) + ' GB')
+        return
+      }
       try {
         const res = await adminApi.updateUserQuota(this.editingUser.id, {
           totalQuota: this.newQuota * 1024 * 1024 * 1024

@@ -275,7 +275,7 @@
         <el-form-item label="期望升级到">
           <el-input-number
             v-model="upgradeForm.targetSize"
-            :min="1"
+            :min="currentQuotaGB"
             :max="100"
             :step="1"
           ></el-input-number>
@@ -417,6 +417,10 @@ export default {
     },
     isAdmin() {
       return this.currentUser.role === 'admin'
+    },
+    currentQuotaGB() {
+      if (!this.storageInfo || !this.storageInfo.totalQuota) return 1
+      return Math.ceil(this.storageInfo.totalQuota / (1024 * 1024 * 1024))
     }
   },
   methods: {
@@ -619,6 +623,11 @@ export default {
     async submitUpgradeRequest() {
       if (!this.upgradeForm.reason.trim()) {
         this.$message.warning('请填写申请理由')
+        return
+      }
+      const currentGB = this.storageInfo.totalQuota / (1024 * 1024 * 1024)
+      if (this.upgradeForm.targetSize < currentGB) {
+        this.$message.warning('申请配额不能小于当前配额 ' + Math.ceil(currentGB) + ' GB')
         return
       }
       this.upgradeSubmitting = true

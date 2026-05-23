@@ -68,9 +68,9 @@
     </select>
 
     <select id="selectStorageSizeByUserId" resultType="java.lang.Long" parameterType="java.lang.String">
-        SELECT SUM(file_size) FROM userfile
+        SELECT COALESCE(SUM(file_size), 0) FROM userfile
         LEFT JOIN file ON file.file_id = userfile.file_id
-        WHERE userfile.user_id = #{userId}
+        WHERE userfile.user_id = #{userId} AND userfile.delete_flag = 0
     </select>
 
 </mapper>

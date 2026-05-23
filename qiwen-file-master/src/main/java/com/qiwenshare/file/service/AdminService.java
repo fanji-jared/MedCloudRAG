@@ -581,6 +581,16 @@ public class AdminService extends ServiceImpl<UserMapper, UserBean> {
     }
 
     public void updateUserQuota(String userId, Long totalQuotaBytes) {
+        // 校验新配额不得小于当前已用存储
+        if (totalQuotaBytes != null) {
+            Long usedSize = userFileMapper.selectStorageSizeByUserId(userId);
+            long usedStorage = usedSize != null ? usedSize : 0L;
+            if (totalQuotaBytes < usedStorage) {
+                double usedGB = usedStorage / (1024.0 * 1024 * 1024);
+                throw new RuntimeException("新配额不能小于当前已用存储量 " + String.format("%.2f", usedGB) + " GB");
+            }
+        }
+
         StorageBean storageBean = storageMapper.selectOne(
                 new LambdaQueryWrapper<StorageBean>().eq(StorageBean::getUserId, userId));
         if (storageBean == null) {

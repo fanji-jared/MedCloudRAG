@@ -298,10 +298,24 @@ public class UserController {
             return RestResult.fail().message("您已有待审核的升级申请，请等待管理员处理");
         }
 
+        // 校验申请配额不得小于当前配额
+        StorageBean storageBean = storageMapper.selectOne(
+                new LambdaQueryWrapper<StorageBean>().eq(StorageBean::getUserId, userId));
+        long currentQuotaGB;
+        if (storageBean != null && storageBean.getTotalStorageSize() != null) {
+            currentQuotaGB = storageBean.getTotalStorageSize() / 1024;
+        } else {
+            currentQuotaGB = 10;
+        }
+        int targetSizeGB = request.get("targetSizeGB") != null ? Integer.parseInt(request.get("targetSizeGB").toString()) : 10;
+        if (targetSizeGB < currentQuotaGB) {
+            return RestResult.fail().message("申请配额不能小于当前配额 " + currentQuotaGB + " GB");
+        }
+
         UpgradeRequest upgradeRequest = new UpgradeRequest();
         upgradeRequest.setUserId(userId);
         upgradeRequest.setCurrentQuota(request.get("currentQuota") != null ? Long.parseLong(request.get("currentQuota").toString()) : 0L);
-        upgradeRequest.setTargetSizeGB(request.get("targetSizeGB") != null ? Integer.parseInt(request.get("targetSizeGB").toString()) : 10);
+        upgradeRequest.setTargetSizeGB(targetSizeGB);
         upgradeRequest.setReason(request.get("reason") != null ? request.get("reason").toString() : "");
         upgradeRequest.setStatus("pending");
         upgradeRequest.setRequestTime(DateUtil.getCurrentTime());
