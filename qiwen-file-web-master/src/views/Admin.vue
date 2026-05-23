@@ -1070,12 +1070,14 @@ export default {
         this.backupLoading = false
       }
     },
-    downloadBackupFile(filename) {
-      const url = adminApi.downloadBackup(filename)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      link.click()
+    async downloadBackupFile(filename) {
+      try {
+        await adminApi.downloadBackup(filename)
+        this.$message.success('下载成功')
+      } catch (e) {
+        console.error('下载备份文件失败', e)
+        this.$message.error('下载备份文件失败')
+      }
     },
     formatFileSize(bytes) {
       if (!bytes || bytes === 0) return '0 B'

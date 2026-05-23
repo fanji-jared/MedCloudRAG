@@ -1,4 +1,4 @@
-import { get, post, put, axiosDelete } from './http'
+import { get, post, put, axiosDelete, downloadFile } from './http'
 
 export const getUserList = (p) => get('/admin/users', p)
 export const createUser = (p) => post('/admin/user', p)
@@ -20,7 +20,7 @@ export const exportLogs = (p) => get('/admin/logs/export', p)
 export const createBackup = () => post('/admin/backup')
 export const getBackupStatus = (backupId) => get(`/admin/backup/status/${backupId}`)
 export const getBackupList = () => get('/admin/backup/list')
-export const downloadBackup = (filename) => `/api/admin/backup/download/${filename}`
+export const downloadBackup = (filename) => downloadFile(`/admin/backup/download/${filename}`, filename)
 export const getUpgradeRequests = (p) => get('/admin/upgrade-requests', p)
 export const getPendingUpgradeCount = () => get('/admin/upgrade-requests/pending-count')
 export const approveUpgradeRequest = (id) => put(`/admin/upgrade-request/${id}/approve`)

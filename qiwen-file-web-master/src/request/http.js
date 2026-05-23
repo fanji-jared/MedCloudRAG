@@ -168,3 +168,31 @@ export function axiosDelete(url, params = {}) {
 			})
 	})
 }
+
+/**
+ * 封装 downloadFile 方法，以Blob方式下载文件（携带Token）
+ * @param {string} url 请求url
+ * @param {string} filename 保存的文件名
+ * @returns {Promise}
+ */
+export function downloadFile(url, filename) {
+	return new Promise((resolve, reject) => {
+		axios
+			.get(url, {
+				responseType: 'blob',
+				timeout: 300000
+			})
+			.then((res) => {
+				const blob = new Blob([res.data])
+				const link = document.createElement('a')
+				link.href = URL.createObjectURL(blob)
+				link.download = filename
+				link.click()
+				URL.revokeObjectURL(link.href)
+				resolve()
+			})
+			.catch((err) => {
+				reject(err)
+			})
+	})
+}
