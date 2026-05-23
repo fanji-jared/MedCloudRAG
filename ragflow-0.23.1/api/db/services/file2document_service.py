@@ -88,6 +88,14 @@ class File2DocumentService(CommonService):
         if f2d:
             file = File.get_by_id(f2d[0].file_id)
             if not file.source_type or file.source_type == FileSource.LOCAL:
+                # For synced documents, location contains the full storage_path
+                # (e.g., "8a3b2c1d4e5f/test.pdf") and parent_id is a kb_folder UUID.
+                # We must return (None, location) so the MinIO use_prefix_path decorator
+                # constructs the correct path: prefix_path/location = "files/8a3b2c1d4e5f/test.pdf"
+                # Returning (parent_id, location) would incorrectly insert the kb_folder UUID
+                # into the path: "files/kb_folder_uuid/8a3b2c1d4e5f/test.pdf"
+                if '/' in file.location:
+                    return None, file.location
                 return file.parent_id, file.location
             doc_id = f2d[0].document_id
 

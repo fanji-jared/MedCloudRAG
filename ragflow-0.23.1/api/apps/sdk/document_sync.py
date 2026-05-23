@@ -177,50 +177,29 @@ async def sync_document(tenant_id):
             try:
                 doc = DocumentService.insert(doc_data)
                 
-                path_parts = storage_path.split('/')
-                if len(path_parts) > 1:
-                    ragflow_parent_id = path_parts[0]
-                    file_name_in_path = '/'.join(path_parts[1:])
-                else:
-                    ragflow_parent_id = None
-                    file_name_in_path = storage_path
+                # Always create a new, independent File record for this document.
+                # Do NOT reuse existing File records to avoid File2Document mapping
+                # conflicts (e.g., same-name files in different directories).
+                kb_folder = FileService.get_kb_folder(tenant_id)
+                if not kb_folder:
+                    kb_folder = FileService.new_a_file_from_kb(
+                        tenant_id, kb.name, FileService.get_root_folder(tenant_id)["id"]
+                    )
                 
-                existing_file = FileService.query(location=file_name_in_path, tenant_id=tenant_id)
-                if not existing_file:
-                    existing_file = FileService.query(location=storage_path, tenant_id=tenant_id)
-                if not existing_file:
-                    existing_file = FileService.query(location=f"files/{storage_path}", tenant_id=tenant_id)
-                
-                if existing_file:
-                    file_id = existing_file[0].id
-                    FileService.update_by_id(file_id, {
-                        "location": file_name_in_path,
-                        "source_type": "",
-                    })
-                    logging.info(f"Found and updated existing File record: file_id={file_id}, location={file_name_in_path}")
-                else:
-                    if not ragflow_parent_id:
-                        kb_folder = FileService.get_kb_folder(tenant_id)
-                        if not kb_folder:
-                            kb_folder = FileService.new_a_file_from_kb(
-                                tenant_id, kb.name, FileService.get_root_folder(tenant_id)["id"]
-                            )
-                        ragflow_parent_id = kb_folder["id"]
-                    
-                    file_id = get_uuid()
-                    file_record = {
-                        "id": file_id,
-                        "parent_id": ragflow_parent_id,
-                        "tenant_id": tenant_id,
-                        "created_by": tenant_id,
-                        "name": name,
-                        "type": file_type,
-                        "size": size,
-                        "location": file_name_in_path,
-                        "source_type": "",
-                    }
-                    FileService.save(**file_record)
-                    logging.info(f"Created new File record for document: {doc_id}, file_id={file_id}, parent_id={ragflow_parent_id}, location={file_name_in_path}")
+                file_id = get_uuid()
+                file_record = {
+                    "id": file_id,
+                    "parent_id": kb_folder["id"],
+                    "tenant_id": tenant_id,
+                    "created_by": tenant_id,
+                    "name": name,
+                    "type": file_type,
+                    "size": size,
+                    "location": storage_path,
+                    "source_type": "",
+                }
+                FileService.save(**file_record)
+                logging.info(f"Created new File record for document: {doc_id}, file_id={file_id}, location={storage_path}")
                 
                 f2d_id = get_uuid()
                 File2DocumentService.save(**{
@@ -374,6 +353,7 @@ async def sync_documents_batch(tenant_id):
                     }
                     DocumentService.insert(new_doc_data)
                     
+                    # Always create a new, independent File record for this document.
                     kb_folder = FileService.get_kb_folder(tenant_id)
                     if not kb_folder:
                         kb_folder = FileService.new_a_file_from_kb(
@@ -391,8 +371,8 @@ async def sync_documents_batch(tenant_id):
                         "name": name,
                         "type": file_type,
                         "size": size,
-                        "location": url,
-                        "source_type": FileSource.KNOWLEDGEBASE,
+                        "location": storage_path,
+                        "source_type": "",
                     }
                     FileService.save(**file_record)
                     
