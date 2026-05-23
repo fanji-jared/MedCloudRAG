@@ -66,12 +66,12 @@
             </el-table-column>
             <el-table-column label="存储配额" width="120">
               <template slot-scope="scope">
-                {{ (scope.row.storageQuota / 1024 / 1024 / 1024).toFixed(2) }} GB
+                {{ formatFileSize(scope.row.storageQuota) }}
               </template>
             </el-table-column>
             <el-table-column label="已用存储" width="120">
               <template slot-scope="scope">
-                {{ (scope.row.usedStorage / 1024 / 1024 / 1024).toFixed(2) }} GB
+                {{ formatFileSize(scope.row.usedStorage) }}
               </template>
             </el-table-column>
             <el-table-column label="状态" width="80">
@@ -454,11 +454,11 @@
           </div>
           <div class="info-row">
             <span class="label">当前配额：</span>
-            <span class="value">{{ (editingUser.storageQuota / 1024 / 1024 / 1024).toFixed(2) }} GB</span>
+            <span class="value">{{ formatFileSize(editingUser.storageQuota) }}</span>
           </div>
           <div class="info-row">
             <span class="label">已用存储：</span>
-            <span class="value">{{ (editingUser.usedStorage / 1024 / 1024 / 1024).toFixed(2) }} GB</span>
+            <span class="value">{{ formatFileSize(editingUser.usedStorage) }}</span>
           </div>
         </div>
         <el-form label-width="100px">
