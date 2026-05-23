@@ -271,11 +271,8 @@ public class KbPermissionService extends ServiceImpl<KbPermissionMapper, KbPermi
             return true;
         }
 
-        if ("shared".equals(kb.getVisibility())) {
-            String permission = getPermission(kbId, userId);
-            return permission != null;
-        }
-
-        return false;
+        // Check permission record regardless of visibility (private, shared, etc.)
+        String permission = getPermission(kbId, userId);
+        return permission != null;
     }
 }

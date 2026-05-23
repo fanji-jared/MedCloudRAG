@@ -200,6 +200,14 @@ public class KnowledgeBaseController {
     @PutMapping("/{kbId}")
     @Operation(summary = "更新知识库")
     public RestResult<KnowledgeBase> update(@PathVariable String kbId, @RequestBody Map<String, Object> updateMap) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         KnowledgeBase existing = knowledgeBaseService.getById(kbId);
         if (existing == null) {
             return RestResult.fail().message("知识库不存在");
@@ -230,6 +238,21 @@ public class KnowledgeBaseController {
     @DeleteMapping("/{kbId}")
     @Operation(summary = "删除知识库")
     public RestResult<Void> delete(@PathVariable String kbId) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        KnowledgeBase kbToDelete = knowledgeBaseService.getById(kbId);
+        if (kbToDelete == null) {
+            return RestResult.fail().message("知识库不存在");
+        }
+        if (!kbToDelete.getOwnerId().equals(jwtUser.getUserId())) {
+            UserBean currentUser = userService.getById(jwtUser.getUserId());
+            if (currentUser == null || !"admin".equals(currentUser.getRole())) {
+                return RestResult.fail().message("只有知识库所有者或管理员才能删除");
+            }
+        }
+
         knowledgeBaseService.deleteKnowledgeBase(kbId);
         return RestResult.success();
     }
@@ -241,6 +264,14 @@ public class KnowledgeBaseController {
             @RequestParam(required = false, defaultValue = "1") Long currentPage,
             @RequestParam(required = false, defaultValue = "10") Long pageCount,
             @RequestParam(required = false) String status) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
 
         if (currentPage == null) currentPage = 1L;
         if (pageCount == null) pageCount = 10L;
@@ -271,6 +302,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @RequestBody Map<String, List<String>> request) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         List<String> userFileIds = request.get("userFileIds");
         if (userFileIds == null || userFileIds.isEmpty()) {
             return RestResult.fail().message("请选择要关联的文件");
@@ -291,6 +330,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @PathVariable String fileId) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         knowledgeBaseService.removeFileAssociation(kbId, fileId);
         return RestResult.success();
     }
@@ -300,6 +347,14 @@ public class KnowledgeBaseController {
     public RestResult<KbFileAssociation> getFileStatus(
             @PathVariable String kbId,
             @PathVariable String fileId) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
 
         KbFileAssociation association = knowledgeBaseService.getFileStatus(kbId, fileId);
         if (association == null) {
@@ -314,6 +369,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @PathVariable String fileId) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
+
         Map<String, Object> detail = knowledgeBaseService.getFileDetail(kbId, fileId);
         if (detail == null) {
             return RestResult.fail().message("文件未关联到知识库");
@@ -327,6 +390,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @PathVariable String fileId) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         knowledgeBaseService.enableFile(kbId, fileId);
         return RestResult.success();
     }
@@ -336,6 +407,14 @@ public class KnowledgeBaseController {
     public RestResult<Void> disableFile(
             @PathVariable String kbId,
             @PathVariable String fileId) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
 
         knowledgeBaseService.disableFile(kbId, fileId);
         return RestResult.success();
@@ -347,6 +426,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @PathVariable String fileId) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         knowledgeBaseService.parseFile(kbId, fileId);
         return RestResult.success();
     }
@@ -356,6 +443,14 @@ public class KnowledgeBaseController {
     public RestResult<Map<String, Object>> batchEnableFiles(
             @PathVariable String kbId,
             @RequestBody Map<String, List<String>> request) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
 
         List<String> fileIds = request.get("fileIds");
         if (fileIds == null || fileIds.isEmpty()) {
@@ -376,6 +471,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @RequestBody Map<String, List<String>> request) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         List<String> fileIds = request.get("fileIds");
         if (fileIds == null || fileIds.isEmpty()) {
             return RestResult.fail().message("请选择要禁用的文件");
@@ -394,6 +497,14 @@ public class KnowledgeBaseController {
     public RestResult<Map<String, Object>> batchParseFiles(
             @PathVariable String kbId,
             @RequestBody Map<String, List<String>> request) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
 
         List<String> fileIds = request.get("fileIds");
         if (fileIds == null || fileIds.isEmpty()) {
@@ -414,6 +525,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @RequestBody Map<String, List<String>> request) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         List<String> fileIds = request.get("fileIds");
         if (fileIds == null || fileIds.isEmpty()) {
             return RestResult.fail().message("请选择要移除的文件");
@@ -433,6 +552,14 @@ public class KnowledgeBaseController {
             @PathVariable String kbId,
             @PathVariable String fileId) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
+
         Map<String, Object> progress = knowledgeBaseService.getDocumentParsingProgress(kbId, fileId);
         if (progress == null) {
             return RestResult.fail().message("文件未关联到知识库");
@@ -447,6 +574,14 @@ public class KnowledgeBaseController {
             @PathVariable String fileId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
 
         List<Map<String, Object>> chunks = knowledgeBaseService.getDocumentChunks(kbId, fileId, page, pageSize);
         int totalCount = knowledgeBaseService.getDocumentChunkCount(kbId, fileId);
@@ -463,6 +598,14 @@ public class KnowledgeBaseController {
     @PutMapping("/{kbId}/enable")
     @Operation(summary = "启用知识库")
     public RestResult<Void> enableKnowledgeBase(@PathVariable String kbId) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "full")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         knowledgeBaseService.enableKnowledgeBase(kbId);
         return RestResult.success();
     }
@@ -470,6 +613,14 @@ public class KnowledgeBaseController {
     @PutMapping("/{kbId}/disable")
     @Operation(summary = "禁用知识库")
     public RestResult<Void> disableKnowledgeBase(@PathVariable String kbId) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "full")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         knowledgeBaseService.disableKnowledgeBase(kbId);
         return RestResult.success();
     }
@@ -478,6 +629,11 @@ public class KnowledgeBaseController {
     @Operation(summary = "批量启用知识库")
     public RestResult<Map<String, Object>> batchEnableKnowledgeBases(
             @RequestBody Map<String, List<String>> request) {
+
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
 
         List<String> kbIds = request.get("kbIds");
         if (kbIds == null || kbIds.isEmpty()) {
@@ -497,6 +653,11 @@ public class KnowledgeBaseController {
     public RestResult<Map<String, Object>> batchDisableKnowledgeBases(
             @RequestBody Map<String, List<String>> request) {
 
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+
         List<String> kbIds = request.get("kbIds");
         if (kbIds == null || kbIds.isEmpty()) {
             return RestResult.fail().message("请选择要禁用的知识库");
@@ -513,6 +674,14 @@ public class KnowledgeBaseController {
     @GetMapping("/{kbId}/chat-config")
     @Operation(summary = "获取知识库对话配置")
     public RestResult<Map<String, Object>> getChatConfig(@PathVariable String kbId) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
+
         KnowledgeBase kb = knowledgeBaseService.getById(kbId);
         if (kb == null) {
             return RestResult.fail().message("知识库不存在");
@@ -585,6 +754,14 @@ public class KnowledgeBaseController {
     @PutMapping("/{kbId}/chat-config")
     @Operation(summary = "保存知识库对话配置")
     public RestResult<Void> saveChatConfig(@PathVariable String kbId, @RequestBody Map<String, Object> configMap) {
+        JwtUser jwtUser = requireLogin();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), "collaborate")) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+
         KnowledgeBase kb = knowledgeBaseService.getById(kbId);
         if (kb == null) {
             return RestResult.fail().message("知识库不存在");
@@ -617,5 +794,31 @@ public class KnowledgeBaseController {
             log.error("保存知识库对话配置失败: kbId={}", kbId, e);
             return RestResult.fail().message("保存失败: " + e.getMessage());
         }
+    }
+
+    private RestResult<Void> checkLoginAndPermission(String kbId, String requiredPermission) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.hasPermission(kbId, jwtUser.getUserId(), requiredPermission)) {
+            return RestResult.fail().message("您没有权限执行此操作");
+        }
+        return null;
+    }
+
+    private RestResult<Void> checkLoginAndAccess(String kbId) {
+        JwtUser jwtUser = SessionUtil.getSession();
+        if (jwtUser == null) {
+            return RestResult.fail().message("用户未登录");
+        }
+        if (!kbPermissionService.canAccessKb(kbId, jwtUser.getUserId())) {
+            return RestResult.fail().message("您没有权限访问该知识库");
+        }
+        return null;
+    }
+
+    private JwtUser requireLogin() {
+        return SessionUtil.getSession();
     }
 }

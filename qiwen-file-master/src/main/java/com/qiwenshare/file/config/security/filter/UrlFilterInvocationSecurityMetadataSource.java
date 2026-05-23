@@ -29,20 +29,22 @@ public class UrlFilterInvocationSecurityMetadataSource implements FilterInvocati
         urlRoleMap.put("/api/user/updateuser", Arrays.asList("ROLE_admin"));
         urlRoleMap.put("/api/user/updateuserrole", Arrays.asList("ROLE_admin"));
 
-        urlRoleMap.put("/api/knowledge/create", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/associate", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/files/*/parse", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/files/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/files/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/files/batch/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/batch/enable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/batch/disable", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/create", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/associate", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/files/*/parse", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/files/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/files/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/files/batch/**", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/files/*", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/enable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/disable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/batch/enable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/batch/disable", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
         urlRoleMap.put("/api/knowledge/*/chat-config", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
-        urlRoleMap.put("/api/knowledge/permission/grant", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/permission/revoke", Arrays.asList("ROLE_admin", "ROLE_doctor"));
-        urlRoleMap.put("/api/knowledge/*/authorize/**", Arrays.asList("ROLE_admin", "ROLE_doctor"));
+        urlRoleMap.put("/api/knowledge/permission/grant", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/permission/revoke", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*/authorize/**", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
+        urlRoleMap.put("/api/knowledge/*", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
 
         urlRoleMap.put("/api/model/config", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
         urlRoleMap.put("/api/model/available", Arrays.asList("ROLE_admin", "ROLE_doctor", "ROLE_patient"));
