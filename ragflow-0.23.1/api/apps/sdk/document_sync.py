@@ -203,9 +203,7 @@ async def sync_document(tenant_id):
                         kb_folder = FileService.get_kb_folder(tenant_id)
                         if not kb_folder:
                             kb_folder = FileService.new_a_file_from_kb(
-                                tenant_id, 
-                                kb.name, 
-                                FileService.get_root_folder(tenant_id)["id"]
+                                tenant_id, kb.name, FileService.get_root_folder(tenant_id)["id"]
                             )
                         ragflow_parent_id = kb_folder["id"]
                     
@@ -333,13 +331,15 @@ async def sync_documents_batch(tenant_id):
                 parser_id = doc_data.get('parser_id', 'naive')
                 metadata = doc_data.get('metadata', {})
                 
+                minio_bucket, storage_path = parse_minio_url(url)
+                
                 existing_doc = DocumentService.query(id=doc_id)
                 existing_f2d = File2DocumentService.get_by_document_id(doc_id) if existing_doc else None
                 
                 if existing_doc and existing_f2d:
                     update_data = {
                         "name": name,
-                        "location": url,
+                        "location": storage_path,
                         "size": size,
                         "type": file_type,
                         "meta_fields": metadata,
@@ -363,7 +363,7 @@ async def sync_documents_batch(tenant_id):
                         "type": file_type,
                         "created_by": tenant_id,
                         "name": name,
-                        "location": url,
+                        "location": storage_path,
                         "size": size,
                         "suffix": suffix,
                         "meta_fields": metadata,

@@ -16,11 +16,13 @@
 
 
 import os
+import logging
 from quart import request
 from common.constants import RetCode, LLMType, StatusEnum
 from api.db.services.llm_service import LLMService
 from api.db.services.tenant_llm_service import TenantLLMService
-from api.utils.api_utils import get_json_result, server_error_response, token_required
+from api.db.db_models import TenantLLM
+from api.utils.api_utils import get_json_result, get_error_data_result, server_error_response, token_required, get_request_json
 
 
 @manager.route("/model/list", methods=["GET"])  # noqa: F821
@@ -132,4 +134,96 @@ def list_factories(tenant_id):
         
         return get_json_result(data=list(factories))
     except Exception as e:
+        return server_error_response(e)
+
+
+@manager.route("/model/add", methods=["POST"])  # noqa: F821
+@token_required
+async def add_llm(tenant_id):
+    """
+    Register an LLM model for the tenant.
+    This allows external systems (e.g., SpringBoot) to ensure a model
+    is available in RAGFlow's tenant_llm table before creating chat assistants.
+    ---
+    tags:
+      - LLM
+    security:
+      - ApiKeyAuth: []
+    parameters:
+      - in: body
+        name: body
+        required: true
+        schema:
+          type: object
+          properties:
+            llm_factory:
+              type: string
+              description: LLM factory/provider name (e.g., "Ollama", "OpenAI")
+            llm_name:
+              type: string
+              description: Model name (e.g., "qwen3-vl:235b-cloud")
+            model_type:
+              type: string
+              description: Model type (e.g., "chat", "embedding", "rerank")
+              default: "chat"
+            api_key:
+              type: string
+              description: API key for the model (optional for local providers)
+            api_base:
+              type: string
+              description: API base URL (optional)
+            max_tokens:
+              type: integer
+              description: Maximum tokens (optional)
+    responses:
+      200:
+        description: Model registered successfully.
+    """
+    try:
+        req = await get_request_json()
+
+        llm_factory = req.get("llm_factory")
+        llm_name = req.get("llm_name")
+        model_type = req.get("model_type", "chat")
+        api_key = req.get("api_key", "x")
+        api_base = req.get("api_base", "")
+        max_tokens = req.get("max_tokens", 8192)
+
+        if not llm_factory or not llm_name:
+            return get_error_data_result(
+                message="`llm_factory` and `llm_name` are required",
+                code=RetCode.ARGUMENT_ERROR
+            )
+
+        # Check if model already exists for this tenant
+        existing = TenantLLMService.query(
+            tenant_id=tenant_id,
+            llm_name=llm_name,
+            llm_factory=llm_factory,
+            model_type=model_type
+        )
+        if existing:
+            # Update existing record
+            TenantLLMService.filter_update(
+                [TenantLLM.tenant_id == tenant_id, TenantLLM.llm_factory == llm_factory, TenantLLM.llm_name == llm_name],
+                {"api_key": api_key, "api_base": api_base, "max_tokens": max_tokens, "status": StatusEnum.VALID.value}
+            )
+            logging.info(f"Updated existing LLM model: {llm_name}@{llm_factory} for tenant {tenant_id}")
+        else:
+            # Create new record
+            TenantLLMService.save(
+                tenant_id=tenant_id,
+                llm_factory=llm_factory,
+                llm_name=llm_name,
+                model_type=model_type,
+                api_key=api_key,
+                api_base=api_base,
+                max_tokens=max_tokens,
+            )
+            logging.info(f"Registered new LLM model: {llm_name}@{llm_factory} for tenant {tenant_id}")
+
+        return get_json_result(data=True)
+
+    except Exception as e:
+        logging.exception(f"Failed to register LLM model: {e}")
         return server_error_response(e)

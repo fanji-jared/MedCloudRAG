@@ -185,12 +185,28 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                             }
                         }
 
-                        String ragflowChatId = ragflowApiClient.createChatAssistant(
-                            kb.getName(),
-                            kb.getRagflowDatasetId(),
-                            kb.getLlmModel(),
-                            kb.getPromptTemplate()
-                        );
+                        String ragflowChatId = null;
+                        try {
+                            ragflowChatId = ragflowApiClient.createChatAssistant(
+                                kb.getName(),
+                                kb.getRagflowDatasetId(),
+                                kb.getLlmModel(),
+                                kb.getPromptTemplate()
+                            );
+                        } catch (RuntimeException e) {
+                            // If creation failed due to model issue, retry without specifying model
+                            if (e.getMessage() != null && e.getMessage().contains("doesn't exist")) {
+                                log.warn("chat()创建Assistant因模型问题失败，尝试使用默认模型: kbId={}, error={}", kb.getKbId(), e.getMessage());
+                                ragflowChatId = ragflowApiClient.createChatAssistant(
+                                    kb.getName(),
+                                    kb.getRagflowDatasetId(),
+                                    null,
+                                    kb.getPromptTemplate()
+                                );
+                            } else {
+                                throw e;
+                            }
+                        }
 
                         if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
                             kb.setRagflowChatId(ragflowChatId);
@@ -500,15 +516,36 @@ public class ChatService extends ServiceImpl<ChatSessionMapper, ChatSession> {
                     throw new RuntimeException("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答");
                 }
             } catch (RuntimeException e) {
-                throw e;
-            } catch (Exception e) {
-                log.warn("创建会话时自动创建Chat Assistant失败: kbId={}, error={}", kb.getKbId(), e.getMessage());
                 String errorMsg = e.getMessage();
-                if (errorMsg != null && (errorMsg.contains("doesn't own parsed file") || errorMsg.contains("没有已解析的文件"))) {
+                // If creation failed due to model issue, retry without specifying model
+                if (errorMsg != null && errorMsg.contains("doesn't exist")) {
+                    log.warn("创建Assistant因模型问题失败，尝试使用RAGFlow默认模型重建: kbId={}, error={}", kb.getKbId(), errorMsg);
+                    try {
+                        String ragflowChatId = ragflowApiClient.createChatAssistant(
+                            kb.getName(),
+                            kb.getRagflowDatasetId(),
+                            null,  // 不指定模型，使用RAGFlow默认模型
+                            kb.getPromptTemplate()
+                        );
+                        if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                            kb.setRagflowChatId(ragflowChatId);
+                            kb.setStatus("ready");
+                            kb.setUpdateTime(DateUtil.getCurrentTime());
+                            knowledgeBaseMapper.updateById(kb);
+                            log.info("使用默认模型创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                        }
+                    } catch (Exception retryEx) {
+                        log.error("使用默认模型创建Assistant也失败: kbId={}", kb.getKbId(), retryEx);
+                        throw new RuntimeException("知识库Chat Assistant创建失败(模型不可用): " + retryEx.getMessage());
+                    }
+                } else if (errorMsg != null && (errorMsg.contains("doesn't own parsed file") || errorMsg.contains("没有已解析的文件"))) {
                     throw new RuntimeException("该知识库尚未解析任何文件，请先上传并解析文件后再进行问答");
                 } else {
-                    throw new RuntimeException("知识库Chat Assistant创建失败: " + errorMsg);
+                    throw e;
                 }
+            } catch (Exception e) {
+                log.warn("创建会话时自动创建Chat Assistant失败: kbId={}, error={}", kb.getKbId(), e.getMessage());
+                throw new RuntimeException("知识库Chat Assistant创建失败: " + e.getMessage());
             }
         }
 

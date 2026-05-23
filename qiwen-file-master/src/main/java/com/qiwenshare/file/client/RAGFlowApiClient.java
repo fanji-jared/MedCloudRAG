@@ -598,11 +598,18 @@ public class RAGFlowApiClient {
         body.put("description", defaultDescription != null && !defaultDescription.isEmpty() ?
             defaultDescription : "基于智能医疗网盘系统的AI助手，专注于" + name + "领域的知识问答");
         
+        // Only pass llm parameter if the model is available in RAGFlow's tenant_llm table
+        // Otherwise, let RAGFlow use the tenant's default LLM model
         if (llmModel != null && !llmModel.isEmpty()) {
-            Map<String, Object> llm = new HashMap<>();
-            llm.put("model_name", llmModel);
-            llm.put("model_type", "chat");
-            body.put("llm", llm);
+            if (isModelAvailableInRagflow(llmModel, "chat")) {
+                Map<String, Object> llm = new HashMap<>();
+                llm.put("model_name", llmModel);
+                llm.put("model_type", "chat");
+                body.put("llm", llm);
+                log.info("使用指定模型创建Assistant: {}", llmModel);
+            } else {
+                log.warn("模型 {} 在RAGFlow中不可用，将使用RAGFlow默认模型创建Assistant", llmModel);
+            }
         }
         
         Map<String, Object> prompt = new HashMap<>();
@@ -679,6 +686,51 @@ public class RAGFlowApiClient {
         } catch (Exception e) {
             log.error("创建RAGFlow Chat Assistant异常: name={}, datasetId={}", name, datasetId, e);
             throw new RuntimeException("创建RAGFlow Chat Assistant异常: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Check if a model is available in RAGFlow's tenant_llm table.
+     * Model name format: "modelName@FactoryName" (e.g., "qwen3-vl:235b-cloud@Ollama")
+     * Uses RAGFlow's /api/v1/model/list endpoint to verify availability.
+     */
+    private boolean isModelAvailableInRagflow(String llmModel, String modelType) {
+        try {
+            String url = getRagflowUrl() + "/api/v1/model/list?model_type=" + modelType;
+            HttpEntity<Void> entity = new HttpEntity<>(createHeaders());
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            
+            if (response.getStatusCode() == HttpStatus.OK && response.getBody() != null) {
+                JSONObject jsonResponse = JSON.parseObject(response.getBody());
+                if (jsonResponse.getInteger("code") == 0) {
+                    JSONObject data = jsonResponse.getJSONObject("data");
+                    if (data != null) {
+                        // data is a map of factory -> [model_list]
+                        for (String factoryKey : data.keySet()) {
+                            com.alibaba.fastjson2.JSONArray models = data.getJSONArray(factoryKey);
+                            if (models != null) {
+                                for (int i = 0; i < models.size(); i++) {
+                                    JSONObject model = models.getJSONObject(i);
+                                    String modelName = model.getString("llm_name");
+                                    String factory = model.getString("fid");
+                                    boolean available = model.getBooleanValue("available");
+                                    if (available && llmModel.equals(modelName + "@" + factory)) {
+                                        log.info("模型 {} 在RAGFlow中可用", llmModel);
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    log.info("模型 {} 在RAGFlow中不可用", llmModel);
+                    return false;
+                }
+            }
+            log.warn("查询RAGFlow模型列表失败，假定模型不可用: {}", llmModel);
+            return false;
+        } catch (Exception e) {
+            log.warn("查询RAGFlow模型列表异常，假定模型不可用: {}", llmModel, e);
+            return false;
         }
     }
     

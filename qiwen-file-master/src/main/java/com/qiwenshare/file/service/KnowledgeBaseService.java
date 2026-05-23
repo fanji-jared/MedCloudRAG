@@ -981,6 +981,30 @@ public class KnowledgeBaseService extends ServiceImpl<KnowledgeBaseMapper, Knowl
             } else {
                 log.warn("文件解析完成后自动创建Chat Assistant返回空ID: kbId={}", kb.getKbId());
             }
+        } catch (RuntimeException e) {
+            // If creation failed due to model issue, retry without specifying model
+            if (e.getMessage() != null && e.getMessage().contains("doesn't exist")) {
+                log.warn("自动创建Assistant因模型问题失败，尝试使用默认模型: kbId={}, error={}", kb.getKbId(), e.getMessage());
+                try {
+                    String ragflowChatId = ragflowApiClient.createChatAssistant(
+                        kb.getName(),
+                        kb.getRagflowDatasetId(),
+                        null,
+                        kb.getPromptTemplate()
+                    );
+                    if (ragflowChatId != null && !ragflowChatId.isEmpty()) {
+                        kb.setRagflowChatId(ragflowChatId);
+                        kb.setStatus("ready");
+                        kb.setUpdateTime(DateUtil.getCurrentTime());
+                        updateById(kb);
+                        log.info("使用默认模型自动创建Chat Assistant成功: kbId={}, chatId={}", kb.getKbId(), ragflowChatId);
+                    }
+                } catch (Exception retryEx) {
+                    log.warn("使用默认模型自动创建Chat Assistant也失败，不影响解析流程: kbId={}, error={}", kb.getKbId(), retryEx.getMessage());
+                }
+            } else {
+                log.warn("文件解析完成后自动创建Chat Assistant失败，不影响解析流程: kbId={}, error={}", kb.getKbId(), e.getMessage());
+            }
         } catch (Exception e) {
             log.warn("文件解析完成后自动创建Chat Assistant失败，不影响解析流程: kbId={}, error={}", kb.getKbId(), e.getMessage());
         }
